@@ -3,6 +3,9 @@ experiment:
   results_root: results
   seed: 11
 
+runtime:
+  device: auto
+
 model:
   name: poisson_ar_ssm
   time_steps: 24
@@ -32,4 +35,3 @@ evaluation:
   n_latent_per_theta: 2
   n_latent_samples: 8
   theta_modes: ["true"]
-

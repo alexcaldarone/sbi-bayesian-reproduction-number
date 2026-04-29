@@ -3,6 +3,9 @@ experiment:
   results_root: results
   seed: 303
 
+runtime:
+  device: auto
+
 model:
   name: hawkes_count
   time_steps: 100
@@ -33,4 +36,3 @@ evaluation:
   n_latent_per_theta: 4
   n_latent_samples: 128
   theta_modes: ["true", "sbi_samples", "sbi_mean", "prior"]
-

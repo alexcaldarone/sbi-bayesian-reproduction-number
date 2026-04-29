@@ -3,6 +3,9 @@ experiment:
   results_root: results
   seed: 123
 
+runtime:
+  device: auto
+
 model:
   name: epidemic_relaxed_multinomial
   time_steps: 63
@@ -39,4 +42,3 @@ evaluation:
   n_latent_per_theta: 4
   n_latent_samples: 128
   theta_modes: ["true", "sbi_samples", "sbi_mean", "prior"]
-

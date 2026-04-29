@@ -23,4 +23,3 @@ def train_npe(theta: torch.Tensor, obs: torch.Tensor, config: dict):
         show_train_summary=False,
     )
     return inference.build_posterior(density)
-
