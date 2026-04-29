@@ -1,0 +1,25 @@
+[project]
+name = "sbi-bayesian-reproduction-number"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "arviz==0.22.0",
+    "ipykernel>=7.2.0",
+    "ipywidgets>=8.1.8",
+    "jupyter>=1.1.1",
+    "lampe>=0.9.0",
+    "matplotlib>=3.10.8",
+    "numpy>=2.4.3",
+    "pandas>=3.0.1",
+    "plotly>=6.6.0",
+    "pytest>=8.0.0",
+    "pyro-ppl>=1.9.1",
+    "pyyaml>=6.0.3",
+    "sbi>=0.22.0",
+    "scipy>=1.17.1",
+    "seaborn>=0.13.2",
+    "torch>=2.11.0",
+    "tqdm>=4.67.3",
+]

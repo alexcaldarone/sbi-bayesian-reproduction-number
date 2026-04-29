@@ -1,0 +1,36 @@
+experiment:
+  name: hawkes_count
+  results_root: results
+  seed: 303
+
+model:
+  name: hawkes_count
+  time_steps: 100
+  mu_bounds: [0.5, 8.0]
+  alpha_bounds: [0.0, 0.8]
+  kernel: [0.55, 0.25, 0.12, 0.06, 0.02]
+
+data:
+  n_train: 3000
+  n_val: 300
+  n_test: 200
+
+sbi:
+  epochs: 60
+  batch_size: 128
+  density_estimator: maf
+  n_eval: 512
+
+svi:
+  epochs: 100
+  batch_size: 128
+  lr: 0.001
+  hidden_dim: 64
+  n_particles: 2
+
+evaluation:
+  n_theta_samples: 128
+  n_latent_per_theta: 4
+  n_latent_samples: 128
+  theta_modes: ["true", "sbi_samples", "sbi_mean", "prior"]
+
