@@ -21,7 +21,7 @@ def main() -> None:
     print(f"Using device: {device}")
     run_dir = Path(args.run_dir)
     train = load_batch(run_dir / "train.pt")
-    posterior = train_npe(train.theta.float().to(device), train.obs.float().to(device), config.get("sbi", {}))
+    posterior = train_npe(train.theta.float().to(device), train.obs.float().to(device), config.get("sbi", {}), device=device)
     torch.save(posterior, run_dir / "sbi_posterior.pt")
 
     val = load_batch(run_dir / "val.pt")

@@ -12,9 +12,10 @@ def make_box_prior(theta: torch.Tensor) -> BoxUniform:
     return BoxUniform(low=low - pad, high=high + pad)
 
 
-def train_npe(theta: torch.Tensor, obs: torch.Tensor, config: dict):
+def train_npe(theta: torch.Tensor, obs: torch.Tensor, config: dict, device: torch.device | str = "cpu"):
     prior = make_box_prior(theta)
-    inference = SNPE(prior=prior, density_estimator=config.get("density_estimator", "maf"))
+    prior = prior.to(device)
+    inference = SNPE(prior=prior, density_estimator=config.get("density_estimator", "maf"), device=device)
     inference = inference.append_simulations(theta.float(), obs.float())
     density = inference.train(
         training_batch_size=int(config.get("batch_size", 128)),
