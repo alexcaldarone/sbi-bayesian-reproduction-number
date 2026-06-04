@@ -22,4 +22,7 @@ dependencies = [
     "seaborn>=0.13.2",
     "torch>=2.11.0",
     "tqdm>=4.67.3",
+    "nvidia-cudnn-cu12>=9.23.0.39",
+    "nvidia-cusparse-cu12>=12.5.10.65",
+    "nvidia-cusparselt-cu12>=0.8.1",
 ]
