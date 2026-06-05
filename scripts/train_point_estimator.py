@@ -20,6 +20,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--config", required=True)
     p.add_argument("--results-dir", default=None)
+    p.add_argument("--dataset-path", default=None)
     p.add_argument("--num-sims", type=int, default=None)
     p.add_argument("--name", default=None)
     args = p.parse_args()
@@ -31,7 +32,7 @@ def main():
     from sbi_bayesianreproductionnumber.simulator.io import load_simulated_dataset
     from sbi_bayesianreproductionnumber.training.custom_loops import train_point_estimator
 
-    ds_path = Path(cfg["dataset"]["path"])
+    ds_path = Path(args.dataset_path or cfg["dataset"]["path"])
     if not ds_path.is_absolute():
         ds_path = REPO_ROOT / ds_path
     ds = load_simulated_dataset(ds_path)

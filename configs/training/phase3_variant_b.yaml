@@ -12,8 +12,7 @@ dataset:
   path: data/simulated/<set-me>
 
 L_tau_prior:
-  low_L: -3.0
-  high_L: 3.0
+  L_sd: 1.5         # per-coord N(0, L_sd^2)
   low_tau: 0.005
   high_tau: 1.0
 

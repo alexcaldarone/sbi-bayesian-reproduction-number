@@ -15,6 +15,7 @@ import argparse
 import json
 import math
 from datetime import datetime
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -31,9 +32,9 @@ from _common import (
 
 def _sample_theta(prior_cfg: dict, n: int, phase: str) -> torch.Tensor:
     """Return (N, 2) theta = [tau, log_R0]. tau is fixed (broadcast) if tau_fixed set."""
-    log_R0 = (torch.rand(n) *
-              (prior_cfg["log_R0_high"] - prior_cfg["log_R0_low"])
-              + prior_cfg["log_R0_low"])
+    log_R0_mean = float(prior_cfg.get("log_R0_mean", 0.0))
+    log_R0_sd = float(prior_cfg.get("log_R0_sd", 1.5))
+    log_R0 = torch.randn(n) * log_R0_sd + log_R0_mean
     if "tau_fixed" in prior_cfg and prior_cfg["tau_fixed"] is not None:
         tau = torch.full((n,), float(prior_cfg["tau_fixed"]))
     else:
@@ -73,7 +74,10 @@ def main():
     p.add_argument("--num-sims", type=int, default=None,
                    help="override config num_sims (for smoke runs)")
     p.add_argument("--out-root", default=None,
-                   help="override output root (default: data/simulated/)")
+                   help="override output root (default: data/simulated/); "
+                        "a timestamp subdir is appended")
+    p.add_argument("--out-dir", default=None,
+                   help="override the full output directory (no timestamp appended)")
     args = p.parse_args()
 
     cfg = load_yaml(args.config)
@@ -108,8 +112,14 @@ def main():
     data = np.concatenate(arrays, axis=1)
     df = pd.DataFrame(data, columns=columns)
 
-    out_root = args.out_root or "data/simulated"
-    out_dir = make_dataset_dir(out_root)
+    if args.out_dir:
+        out_dir = Path(args.out_dir)
+        if not out_dir.is_absolute():
+            out_dir = REPO_ROOT / out_dir
+        out_dir.mkdir(parents=True, exist_ok=True)
+    else:
+        out_root = args.out_root or "data/simulated"
+        out_dir = make_dataset_dir(out_root)
     csv_path = out_dir / "epidemics.csv"
     df.to_csv(csv_path, index=False)
 

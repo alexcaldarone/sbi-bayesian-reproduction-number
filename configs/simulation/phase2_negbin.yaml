@@ -13,5 +13,5 @@ lam0:
 
 prior:
   tau_fixed: 0.000625
-  log_R0_low: -1.0
-  log_R0_high: 1.0
+  log_R0_mean: 0.0
+  log_R0_sd: 1.5         # paper: log_R0 ~ N(0, 1.5^2)

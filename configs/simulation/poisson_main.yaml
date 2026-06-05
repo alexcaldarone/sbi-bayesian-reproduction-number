@@ -14,5 +14,5 @@ lam0:
 prior:
   low_tau2: 1.0e-5
   high_tau2: 1.0e-2
-  log_R0_low: -1.0
-  log_R0_high: 1.0
+  log_R0_mean: 0.0
+  log_R0_sd: 1.5         # paper: log_R0 ~ N(0, 1.5^2)  (main.tex 668)

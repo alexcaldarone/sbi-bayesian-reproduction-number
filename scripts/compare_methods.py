@@ -63,7 +63,8 @@ def main():
     pr = cfg["prior"]
     prior = build_joint_prior(
         low_tau2=pr["low_tau2"], high_tau2=pr["high_tau2"],
-        log_R0_low=pr["log_R0_low"], log_R0_high=pr["log_R0_high"],
+        log_R0_mean=pr.get("log_R0_mean", 0.0),
+        log_R0_sd=pr.get("log_R0_sd", 1.5),
         device=device,
     )
     lam0 = resolve_lam0(cfg["lam0"])
@@ -104,12 +105,18 @@ def main():
     sample_cache: dict[str, dict[str, np.ndarray]] = {}
     for m_idx, m in enumerate(cfg["methods"]):
         name = m["name"]
-        ckpt = m["checkpoint"]
+        # checkpoint path: explicit cfg path > <results-dir>/checkpoints/<name>.pt
+        ckpt = m.get("checkpoint")
+        if not ckpt:
+            ckpt = str(results_dir / "checkpoints" / f"{name}.pt")
         train_obs = m["train_obs"]
         n_samples = m.get("n_samples", 2000)
         n_obs_used = n_mcmc if m["kind"] != "sbi_posterior_amortised" else n_npe
 
         print(f"\n=== {name}  ckpt={ckpt} ===")
+        if not Path(ckpt).exists():
+            print(f"  WARNING: checkpoint not found, skipping")
+            continue
         posterior = torch.load(ckpt, weights_only=False)
 
         # fixed-truth marginal tau^2 histogram

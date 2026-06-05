@@ -25,6 +25,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--config", required=True)
     p.add_argument("--results-dir", default=None)
+    p.add_argument("--dataset-path", default=None)
     p.add_argument("--num-sims", type=int, default=None,
                    help="truncate the loaded dataset (for smoke runs)")
     p.add_argument("--name", default=None)
@@ -36,7 +37,7 @@ def main():
 
     from sbi_bayesianreproductionnumber.simulator.io import load_simulated_dataset
 
-    ds_path = Path(cfg["dataset"]["path"])
+    ds_path = Path(args.dataset_path or cfg["dataset"]["path"])
     if not ds_path.is_absolute():
         ds_path = REPO_ROOT / ds_path
     ds = load_simulated_dataset(ds_path)
@@ -73,8 +74,8 @@ def main():
             lstm_layers=emb_cfg.get("lstm_layers", 2),
             bidirectional=emb_cfg.get("bidirectional", True),
         ).to(device)
-        L_pr = cfg.get("L_prior", {"low": -3.0, "high": 3.0})
-        prior = build_L_prior(low=L_pr["low"], high=L_pr["high"], device=device)
+        L_pr = cfg.get("L_prior", {"sd": 1.5})
+        prior = build_L_prior(sd=L_pr.get("sd", 1.5), device=device)
         posterior = train_snpe(
             prior, L, D,
             density_estimator=cfg["density_estimator"],

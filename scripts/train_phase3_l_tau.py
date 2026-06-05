@@ -25,6 +25,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--config", required=True)
     p.add_argument("--results-dir", default=None)
+    p.add_argument("--dataset-path", default=None)
     p.add_argument("--num-sims", type=int, default=None,
                    help="truncate the loaded dataset (for smoke runs)")
     p.add_argument("--name", default=None)
@@ -38,7 +39,7 @@ def main():
     from sbi_bayesianreproductionnumber.training.priors import build_L_tau_prior
     from sbi_bayesianreproductionnumber.training.simulate_dataset import stack_joint_L_tau
 
-    ds_path = Path(cfg["dataset"]["path"])
+    ds_path = Path(args.dataset_path or cfg["dataset"]["path"])
     if not ds_path.is_absolute():
         ds_path = REPO_ROOT / ds_path
     ds = load_simulated_dataset(ds_path)
@@ -63,7 +64,7 @@ def main():
 
     lt_pr = cfg["L_tau_prior"]
     prior_full = build_L_tau_prior(
-        low_L=lt_pr["low_L"], high_L=lt_pr["high_L"],
+        L_sd=lt_pr.get("L_sd", 1.5),
         low_tau=lt_pr["low_tau"], high_tau=lt_pr["high_tau"],
         device=device,
     )

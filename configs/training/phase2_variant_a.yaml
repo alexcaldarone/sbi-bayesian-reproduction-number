@@ -18,7 +18,6 @@ dataset:
   path: data/simulated/<set-me>
 
 L_prior:
-  low: -3.0
-  high: 3.0
+  sd: 1.5     # per-coord N(0, sd^2)
 
 device: cuda

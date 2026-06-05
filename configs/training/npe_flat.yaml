@@ -14,7 +14,7 @@ dataset:
 prior:
   low_tau2: 1.0e-5
   high_tau2: 1.0e-2
-  log_R0_low: -1.0
-  log_R0_high: 1.0
+  log_R0_mean: 0.0
+  log_R0_sd: 1.5
 
 device: cuda

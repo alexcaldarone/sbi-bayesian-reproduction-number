@@ -1,38 +1,23 @@
 # Run posterior sampling against held-out test sets and write metrics + plots.
 # Used by scripts/compare_methods.py.
+#
+# Each entry under `methods:` names a checkpoint to load. When this config is run
+# with `--results-dir <ts>/`, the checkpoint path is auto-built as
+# `<ts>/checkpoints/<name>.pt`. To override, set `checkpoint:` explicitly per method.
 name: compare_main
 
-# Each entry: a trained checkpoint to load + how to sample from it.
 methods:
-  - name: npe_poisson
-    kind: sbi_posterior            # torch.save'd sbi posterior
-    checkpoint: results/<set-me>/checkpoints/npe_poisson.pt
+  - name: npe
+    kind: sbi_posterior_amortised   # NPE: amortised, fast — runs on full test set
     train_obs: poisson
     n_samples: 2000
-  - name: nle_poisson
-    kind: sbi_posterior
-    checkpoint: results/<set-me>/checkpoints/nle_poisson.pt
+  - name: nle
+    kind: sbi_posterior             # NLE: MCMC per obs — smaller test set
     train_obs: poisson
     n_samples: 2000
-  - name: nre_poisson
+  - name: nre
     kind: sbi_posterior
-    checkpoint: results/<set-me>/checkpoints/nre_poisson.pt
     train_obs: poisson
-    n_samples: 2000
-  - name: npe_negbin
-    kind: sbi_posterior
-    checkpoint: results/<set-me>/checkpoints/npe_negbin.pt
-    train_obs: negbin
-    n_samples: 2000
-  - name: nle_negbin
-    kind: sbi_posterior
-    checkpoint: results/<set-me>/checkpoints/nle_negbin.pt
-    train_obs: negbin
-    n_samples: 2000
-  - name: nre_negbin
-    kind: sbi_posterior
-    checkpoint: results/<set-me>/checkpoints/nre_negbin.pt
-    train_obs: negbin
     n_samples: 2000
 
 # Test sets generated on the fly (one per observation model).
@@ -58,7 +43,7 @@ lam0:
 prior:
   low_tau2: 1.0e-5
   high_tau2: 1.0e-2
-  log_R0_low: -1.0
-  log_R0_high: 1.0
+  log_R0_mean: 0.0
+  log_R0_sd: 1.5
 
 device: cuda

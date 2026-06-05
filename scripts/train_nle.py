@@ -20,6 +20,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--config", required=True)
     p.add_argument("--results-dir", default=None)
+    p.add_argument("--dataset-path", default=None)
     p.add_argument("--num-sims", type=int, default=None)
     p.add_argument("--name", default=None)
     args = p.parse_args()
@@ -32,7 +33,7 @@ def main():
     from sbi_bayesianreproductionnumber.training.priors import build_joint_prior
     from sbi_bayesianreproductionnumber.training.sbi_runner import train_snle
 
-    ds_path = Path(cfg["dataset"]["path"])
+    ds_path = Path(args.dataset_path or cfg["dataset"]["path"])
     if not ds_path.is_absolute():
         ds_path = REPO_ROOT / ds_path
     ds = load_simulated_dataset(ds_path)
@@ -44,7 +45,8 @@ def main():
     pr = cfg["prior"]
     prior = build_joint_prior(
         low_tau2=pr["low_tau2"], high_tau2=pr["high_tau2"],
-        log_R0_low=pr["log_R0_low"], log_R0_high=pr["log_R0_high"],
+        log_R0_mean=pr.get("log_R0_mean", 0.0),
+        log_R0_sd=pr.get("log_R0_sd", 1.5),
         device=device,
     )
 
