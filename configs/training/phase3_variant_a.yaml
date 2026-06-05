@@ -1,0 +1,26 @@
+# Phase 3 Variant A: vanilla NSF on flat 128-dim (L, tau).
+name: phase3_variant_a
+method: npe
+density_estimator: nsf
+hidden_features: 128
+num_transforms: 8
+training_batch_size: 128
+embedding:
+  kind: epidemic_embedding
+  summary_dim: 128
+  cnn_branch_channels: 32
+  lstm_hidden: 128
+  lstm_layers: 2
+  bidirectional: true
+
+dataset:
+  # paste the dir printed by scripts/simulate_dataset.py (phase3) here
+  path: data/simulated/<set-me>
+
+L_tau_prior:
+  low_L: -3.0
+  high_L: 3.0
+  low_tau: 0.005
+  high_tau: 1.0
+
+device: cuda

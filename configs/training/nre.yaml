@@ -1,0 +1,15 @@
+name: nre
+method: nre
+training_batch_size: 50
+
+dataset:
+  # paste the dir printed by scripts/simulate_dataset.py (phase1) here
+  path: data/simulated/<set-me>
+
+prior:
+  low_tau2: 1.0e-5
+  high_tau2: 1.0e-2
+  log_R0_low: -1.0
+  log_R0_high: 1.0
+
+device: cuda

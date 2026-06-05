@@ -1,0 +1,20 @@
+# Phase 3 Variant B: joint (L, tau) autoregressive flow.
+name: phase3_variant_b
+method: ar_l_tau_flow
+lstm_hidden: 128
+gru_hidden: 128
+n_epochs: 20
+lr: 1.0e-3
+batch: 128
+
+dataset:
+  # paste the dir printed by scripts/simulate_dataset.py (phase3) here
+  path: data/simulated/<set-me>
+
+L_tau_prior:
+  low_L: -3.0
+  high_L: 3.0
+  low_tau: 0.005
+  high_tau: 1.0
+
+device: cuda

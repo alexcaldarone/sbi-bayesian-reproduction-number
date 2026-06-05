@@ -1,0 +1,17 @@
+# Phase 2: tau fixed; sample log_R0; keep both L and D. NegBin observations.
+name: phase2_negbin
+phase: phase2
+observation: negbin
+gamma: 1000.0
+num_sims: 1000
+seed: 21
+
+lam0:
+  source: ch_window
+  csv_path: data/raw/COVID19Cases_geoRegion_July14.csv
+  window_start: 2020-08-31
+
+prior:
+  tau_fixed: 0.000625
+  log_R0_low: -1.0
+  log_R0_high: 1.0

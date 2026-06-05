@@ -1,0 +1,18 @@
+# Phase 1: joint (tau, log_R0) prior, Poisson observations.
+name: poisson_main
+phase: phase1
+observation: poisson
+gamma: null
+num_sims: 100000
+seed: 0
+
+lam0:
+  source: ch_window
+  csv_path: data/raw/COVID19Cases_geoRegion_July14.csv
+  window_start: 2020-08-31
+
+prior:
+  low_tau2: 1.0e-5
+  high_tau2: 1.0e-2
+  log_R0_low: -1.0
+  log_R0_high: 1.0

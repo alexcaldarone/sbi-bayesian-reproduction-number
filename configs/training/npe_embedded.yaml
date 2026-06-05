@@ -1,0 +1,26 @@
+# Phase 1: embedded NPE (CNN + BiLSTM front-end) on (tau, log_R0). Matches cells 46-47.
+name: npe_embedded
+method: npe
+density_estimator: maf
+hidden_features: 64
+num_transforms: 5
+training_batch_size: 128
+embedding:
+  kind: epidemic_embedding
+  summary_dim: 64
+  cnn_branch_channels: 32
+  lstm_hidden: 128
+  lstm_layers: 2
+  bidirectional: true
+
+dataset:
+  # paste the dir printed by scripts/simulate_dataset.py (phase1) here
+  path: data/simulated/<set-me>
+
+prior:
+  low_tau2: 1.0e-5
+  high_tau2: 1.0e-2
+  log_R0_low: -1.0
+  log_R0_high: 1.0
+
+device: cuda

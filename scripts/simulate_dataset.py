@@ -1,0 +1,143 @@
+"""Generate a simulated-epidemic dataset and persist it to
+data/simulated/YYYY-MM-DD-HHMM/{epidemics.csv, metadata.json}.
+
+Driven by a YAML config with a top-level `phase: phase1 | phase2 | phase3` field
+that controls which columns are written:
+
+  phase1: tau, log_R0, D_0..D_{T-1}
+  phase2: tau, log_R0, L_0..L_{N_DYN-1}, D_0..D_{T-1}    (tau fixed)
+  phase3: tau, log_R0, L_0..L_{N_DYN-1}, D_0..D_{T-1}    (tau varies)
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+from datetime import datetime
+
+import numpy as np
+import pandas as pd
+import torch
+
+from _common import (
+    REPO_ROOT,
+    load_yaml,
+    make_dataset_dir,
+    resolve_lam0,
+    seed_all,
+)
+
+
+def _sample_theta(prior_cfg: dict, n: int, phase: str) -> torch.Tensor:
+    """Return (N, 2) theta = [tau, log_R0]. tau is fixed (broadcast) if tau_fixed set."""
+    log_R0 = (torch.rand(n) *
+              (prior_cfg["log_R0_high"] - prior_cfg["log_R0_low"])
+              + prior_cfg["log_R0_low"])
+    if "tau_fixed" in prior_cfg and prior_cfg["tau_fixed"] is not None:
+        tau = torch.full((n,), float(prior_cfg["tau_fixed"]))
+    else:
+        lo = math.sqrt(prior_cfg["low_tau2"])
+        hi = math.sqrt(prior_cfg["high_tau2"])
+        tau = torch.rand(n) * (hi - lo) + lo
+    return torch.stack([tau, log_R0], dim=1)
+
+
+def _simulate_rows(theta: torch.Tensor, lam0: float,
+                   observation: str, gamma: float | None,
+                   keep_L: bool, seed: int, log_every: int = 5_000):
+    """Loop over theta rows; return (L_stack | None, D_stack)."""
+    from sbi_bayesianreproductionnumber.simulator.epidemic import simulate_epidemic
+
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    L_list = [] if keep_L else None
+    D_list = []
+    n = theta.shape[0]
+    for i, th in enumerate(theta):
+        R_e, _, D = simulate_epidemic(th, lam0,
+                                       observation=observation, gamma=gamma)
+        D_list.append(D)
+        if keep_L:
+            L_list.append(torch.log(R_e.clamp(min=1e-30)))
+        if log_every and (i + 1) % log_every == 0:
+            print(f"  {i + 1}/{n}")
+    D_t = torch.stack(D_list).float()
+    L_t = torch.stack(L_list).float() if keep_L else None
+    return L_t, D_t
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--config", required=True)
+    p.add_argument("--num-sims", type=int, default=None,
+                   help="override config num_sims (for smoke runs)")
+    p.add_argument("--out-root", default=None,
+                   help="override output root (default: data/simulated/)")
+    args = p.parse_args()
+
+    cfg = load_yaml(args.config)
+    if args.num_sims is not None:
+        cfg["num_sims"] = args.num_sims
+    seed = int(cfg.get("seed", 0))
+    seed_all(seed)
+
+    phase = cfg.get("phase", "phase1")
+    if phase not in ("phase1", "phase2", "phase3"):
+        raise ValueError(f"unknown phase: {phase}")
+    keep_L = phase in ("phase2", "phase3")
+
+    theta = _sample_theta(cfg["prior"], cfg["num_sims"], phase)
+    lam0 = resolve_lam0(cfg["lam0"])
+    observation = cfg["observation"]
+    gamma = cfg.get("gamma")
+
+    print(f"[{phase}] simulating {cfg['num_sims']} {observation} trajectories  "
+          f"lam0={lam0:.2f}  keep_L={keep_L}")
+    L, D = _simulate_rows(theta, lam0, observation, gamma, keep_L, seed=seed)
+
+    # Build DataFrame: tau, log_R0, [L_0..L_{N_DYN-1}], D_0..D_{T-1}
+    from sbi_bayesianreproductionnumber.simulator.constants import K_m, K_w, N_DYN, T
+    columns = ["tau", "log_R0"]
+    arrays = [theta[:, 0:1].numpy(), theta[:, 1:2].numpy()]
+    if keep_L:
+        columns += [f"L_{i}" for i in range(N_DYN)]
+        arrays.append(L.numpy())
+    columns += [f"D_{i}" for i in range(T)]
+    arrays.append(D.numpy())
+    data = np.concatenate(arrays, axis=1)
+    df = pd.DataFrame(data, columns=columns)
+
+    out_root = args.out_root or "data/simulated"
+    out_dir = make_dataset_dir(out_root)
+    csv_path = out_dir / "epidemics.csv"
+    df.to_csv(csv_path, index=False)
+
+    metadata = {
+        "name": cfg.get("name", phase),
+        "phase": phase,
+        "observation": observation,
+        "gamma": gamma,
+        "num_sims": int(cfg["num_sims"]),
+        "seed": seed,
+        "prior": cfg["prior"],
+        "lam0_seed": lam0,
+        "lam0_source": cfg["lam0"],
+        "T": T,
+        "K_w": K_w,
+        "K_m": K_m,
+        "N_DYN": N_DYN,
+        "created_at": datetime.now().isoformat(),
+    }
+    with (out_dir / "metadata.json").open("w") as f:
+        json.dump(metadata, f, indent=2, default=str)
+
+    print(f"\nWrote {csv_path}  ({df.shape[0]} rows × {df.shape[1]} cols)")
+    print(f"Wrote {out_dir / 'metadata.json'}")
+    print(f"\nDataset directory:\n  {out_dir}")
+    print(f"\nTo use this dataset for training, set `dataset.path` in your "
+          f"training config to:\n  {out_dir.relative_to(REPO_ROOT)}")
+
+
+if __name__ == "__main__":
+    main()
