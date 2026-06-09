@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+#SBATCH --job-name=sbc_real_r_L_embedded
+#SBATCH --nodes=1 
+#SBATCH --ntasks-per-node=1
+#SBATCH --cpus-per-task=16
+#SBATCH --mem=64G
+#SBATCH --gres=gpu:1
+#SBATCH --output=logs/sbc_real_r_L_embedded_%j.out
+#SBATCH --error=logs/sbc_real_r_L_embedded_%j.err
+#SBATCH --time=24:00:00
+
+
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+REPO_ROOT="$(cd "$HERE/.." && pwd)"
+cd "$REPO_ROOT"
+PY="${PYTHON_BIN:-$REPO_ROOT/.venv/bin/python}"
+exec "$PY" -m scripts.sbc_real_r_L_embedded "$@"
