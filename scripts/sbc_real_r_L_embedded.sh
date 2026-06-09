@@ -3,7 +3,7 @@
 #SBATCH --nodes=1 
 #SBATCH --ntasks-per-node=1
 #SBATCH --cpus-per-task=16
-#SBATCH --mem=64G
+#SBATCH --mem-per-cpu=32G
 #SBATCH --gres=gpu:1
 #SBATCH --output=logs/sbc_real_r_L_embedded_%j.out
 #SBATCH --error=logs/sbc_real_r_L_embedded_%j.err
