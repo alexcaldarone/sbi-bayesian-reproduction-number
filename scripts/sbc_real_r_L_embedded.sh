@@ -7,7 +7,7 @@
 #SBATCH --output=logs/sbc_real_r_L_embedded_%j.out
 #SBATCH --error=logs/sbc_real_r_L_embedded_%j.err
 #SBATCH --time=24:00:00
-#SBATCH --gpu=1
+#SBATCH --gpus=1
 #SBATCH --gpumem=64G
 
 # Hyperparameters are passed through to the Python module as flags, e.g.:
