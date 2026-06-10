@@ -22,17 +22,18 @@ def load_yaml(path: str | Path) -> dict:
         return yaml.safe_load(f)
 
 
-def make_timestamped_dir(root: str | Path) -> Path:
-    """Create REPO_ROOT/<root>/YYYY-MM-DD-HHMM/ and return its absolute path."""
+def make_timestamped_dir(root: str | Path, suffix: str = "") -> Path:
+    """Create REPO_ROOT/<root>/YYYY-MM-DD-HHMM[-suffix]/ and return its absolute path."""
     ts = datetime.now().strftime("%Y-%m-%d-%H%M")
-    out = REPO_ROOT / root / ts
+    name = f"{ts}-{suffix}" if suffix else ts
+    out = REPO_ROOT / root / name
     out.mkdir(parents=True, exist_ok=True)
     return out
 
 
-def make_results_dir(root: str | Path = "results") -> Path:
+def make_results_dir(root: str | Path = "results", suffix: str = "") -> Path:
     """Timestamped results dir with plots/ and checkpoints/ subdirs ready."""
-    out = make_timestamped_dir(root)
+    out = make_timestamped_dir(root, suffix=suffix)
     (out / "plots").mkdir(exist_ok=True)
     (out / "checkpoints").mkdir(exist_ok=True)
     return out

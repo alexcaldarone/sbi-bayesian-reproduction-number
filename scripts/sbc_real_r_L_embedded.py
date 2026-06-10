@@ -7,6 +7,7 @@ Output: timestamped results dir with `sbc_real_r_L.png` (4-panel diagnostic)
 and `sbc_metrics.json`.
 """
 
+import argparse
 import datetime
 import json
 import numpy as np
@@ -47,6 +48,30 @@ BIDIRECTIONAL = True
 HIDDEN_FEATURES = 64
 NUM_TRANSFORMS = 5
 DEVICE = "cpu"
+
+
+def parse_args():
+    """CLI overrides for the module-level hyperparameters (defaults = constants above)."""
+    p = argparse.ArgumentParser(description="SBC for L recovery (real-R simulator).")
+    p.add_argument("--n-train", type=int, default=N_TRAIN)
+    p.add_argument("--n-test", type=int, default=N_TEST)
+    p.add_argument("--n-post-samples", type=int, default=N_POST_SAMPLES)
+    p.add_argument("--n-test-shown", type=int, default=N_TEST_SHOWN)
+    p.add_argument("--seed", type=int, default=SEED)
+    p.add_argument("--tau-fixed", type=float, default=TAU_FIXED)
+    p.add_argument("--k-m", type=int, default=K_M)
+    p.add_argument("--l-prior-sd", type=float, default=L_PRIOR_SD)
+    p.add_argument("--summary-dim", type=int, default=SUMMARY_DIM)
+    p.add_argument("--cnn-branch-channels", type=int, default=CNN_BRANCH_CHANNELS)
+    p.add_argument("--lstm-hidden", type=int, default=LSTM_HIDDEN)
+    p.add_argument("--lstm-layers", type=int, default=LSTM_LAYERS)
+    p.add_argument("--bidirectional", action=argparse.BooleanOptionalAction,
+                   default=BIDIRECTIONAL)   # --bidirectional / --no-bidirectional
+    p.add_argument("--hidden-features", type=int, default=HIDDEN_FEATURES)
+    p.add_argument("--num-transforms", type=int, default=NUM_TRANSFORMS)
+    p.add_argument("--device", default=DEVICE)
+    p.add_argument("--tag", default="")      # appended to results dir to avoid collisions
+    return p.parse_args()
 
 
 def sample_LD_batch(N, rng):
@@ -260,9 +285,30 @@ def save_csvs(results_dir, real_samples, samples_3d, L_test, ranks, cov,
 
 
 def main():
+    args = parse_args()
+    global N_TRAIN, N_TEST, N_POST_SAMPLES, N_TEST_SHOWN, SEED, TAU_FIXED, K_M, \
+        L_PRIOR_SD, SUMMARY_DIM, CNN_BRANCH_CHANNELS, LSTM_HIDDEN, LSTM_LAYERS, \
+        BIDIRECTIONAL, HIDDEN_FEATURES, NUM_TRANSFORMS, DEVICE
+    N_TRAIN = args.n_train
+    N_TEST = args.n_test
+    N_POST_SAMPLES = args.n_post_samples
+    N_TEST_SHOWN = args.n_test_shown
+    SEED = args.seed
+    TAU_FIXED = args.tau_fixed
+    K_M = args.k_m
+    L_PRIOR_SD = args.l_prior_sd
+    SUMMARY_DIM = args.summary_dim
+    CNN_BRANCH_CHANNELS = args.cnn_branch_channels
+    LSTM_HIDDEN = args.lstm_hidden
+    LSTM_LAYERS = args.lstm_layers
+    BIDIRECTIONAL = args.bidirectional
+    HIDDEN_FEATURES = args.hidden_features
+    NUM_TRANSFORMS = args.num_transforms
+    DEVICE = args.device
+
     seed_all(SEED)
     rng = np.random.default_rng(SEED)
-    results_dir = make_results_dir()
+    results_dir = make_results_dir(suffix=args.tag)
 
     # Load R_true to know n_dyn and to overlay in the real-D panel.
     with open(REPO_ROOT / "data" / "raw" / "R_true_cache.json") as f:
