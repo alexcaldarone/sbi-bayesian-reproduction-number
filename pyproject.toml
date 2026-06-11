@@ -1,7 +1,7 @@
 [project]
 name = "sbi-bayesian-reproduction-number"
 version = "0.1.0"
-description = "Add your description here"
+description = "Paper-faithful SBI for the Künsch & Sigrist reproduction-number model"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
@@ -20,9 +20,17 @@ dependencies = [
     "sbi>=0.22.0",
     "scipy>=1.17.1",
     "seaborn>=0.13.2",
+    "statsmodels>=0.14.0",
     "torch>=2.11.0",
     "tqdm>=4.67.3",
     "nvidia-cudnn-cu12>=9.23.0.39",
     "nvidia-cusparse-cu12>=12.5.10.65",
     "nvidia-cusparselt-cu12>=0.8.1",
 ]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]

@@ -1,0 +1,14 @@
+# Phase 2 Variant B: autoregressive recurrent Gaussian flow on L (tau fixed).
+name: phase2_variant_b
+method: ar_l_flow
+lstm_hidden: 128
+gru_hidden: 128
+n_epochs: 20
+lr: 1.0e-3
+batch: 12
+
+dataset:
+  # paste the dir printed by scripts/simulate_dataset.py (phase2) here
+  path: data/simulated/<set-me>
+
+device: cuda

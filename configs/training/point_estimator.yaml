@@ -1,0 +1,13 @@
+# Neural point estimator (MLP) for tau. Cells 40-41.
+name: point_estimator
+hidden: 128
+n_epochs: 30
+lr: 1.0e-3
+batch: 256
+val_frac: 0.1
+
+dataset:
+  # paste the dir printed by scripts/simulate_dataset.py (phase1) here
+  path: data/simulated/<set-me>
+
+device: cuda

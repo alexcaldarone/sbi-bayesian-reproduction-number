@@ -1,0 +1,16 @@
+name: nle
+method: nle
+density_estimator: maf
+training_batch_size: 50
+
+dataset:
+  # paste the dir printed by scripts/simulate_dataset.py (phase1) here
+  path: data/simulated/<set-me>
+
+prior:
+  low_tau2: 1.0e-5
+  high_tau2: 1.0e-2
+  log_R0_mean: 0.0
+  log_R0_sd: 1.5
+
+device: cuda

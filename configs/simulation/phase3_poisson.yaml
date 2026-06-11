@@ -1,0 +1,18 @@
+# Phase 3: joint (tau, log_R0) prior; keep both L and D. Poisson observations.
+name: phase3_poisson
+phase: phase3
+observation: poisson
+gamma: null
+num_sims: 1000
+seed: 30
+
+lam0:
+  source: ch_window
+  csv_path: data/raw/COVID19Cases_geoRegion_July14.csv
+  window_start: 2020-08-31
+
+prior:
+  low_tau2: 2.5e-5    # sqrt -> 0.005
+  high_tau2: 1.0      # sqrt -> 1.0
+  log_R0_mean: 0.0
+  log_R0_sd: 1.5      # paper: log_R0 ~ N(0, 1.5^2)
