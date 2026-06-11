@@ -328,8 +328,8 @@ def main():
 
     print(f"Generating {N_TRAIN} training (L, D) pairs at tau={TAU_FIXED} ...")
     L_train, D_train = sample_LD_batch(N_TRAIN, rng)
-    theta_train = torch.from_numpy(L_train)
-    x_train = torch.from_numpy(D_train)
+    theta_train = torch.from_numpy(L_train).to(DEVICE)
+    x_train = torch.from_numpy(D_train).to(DEVICE)
 
     print(f"Generating {N_TEST} held-out test pairs ...")
     L_test, D_test = sample_LD_batch(N_TEST, rng)
@@ -361,7 +361,7 @@ def main():
     samples_3d = np.empty((N_TEST, N_POST_SAMPLES, n_dyn), dtype=np.float32)
     ranks = np.empty((N_TEST, n_dyn), dtype=np.int64)
     for i in tqdm(range(N_TEST), desc="SBC"):
-        x_obs = torch.from_numpy(D_test[i]).unsqueeze(0)
+        x_obs = torch.from_numpy(D_test[i]).unsqueeze(0).to(DEVICE)
         s = posterior.sample(
             (N_POST_SAMPLES,), x=x_obs, show_progress_bars=False,
         ).cpu().numpy()                            # (N_POST_SAMPLES, n_dyn)
@@ -381,7 +381,7 @@ def main():
     )
     real_D_t, method_label = stl_smooth(ch_raw)
     real_D = real_D_t.numpy().astype(np.float32)
-    x_real = torch.from_numpy(real_D).unsqueeze(0)
+    x_real = torch.from_numpy(real_D).unsqueeze(0).to(DEVICE)
     real_samples = posterior.sample(
         (N_POST_SAMPLES,), x=x_real, show_progress_bars=False,
     ).cpu().numpy()                                # (N_POST_SAMPLES, n_dyn)
