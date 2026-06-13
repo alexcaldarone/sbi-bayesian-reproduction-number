@@ -14,6 +14,7 @@ from .constants import K_m as _K_m_DEFAULT
 from .constants import K_w as _K_w_DEFAULT
 from .constants import LAM_NUMERIC_CAP, T as _T_DEFAULT
 from .kernels import get_delay_distribution, get_infectivity_profile
+from .latent_process import sample_log_R_path
 
 # Compute kernels once at import time at the paper's defaults.
 w = get_infectivity_profile(_K_w_DEFAULT)
@@ -26,33 +27,40 @@ _delay_probs_np = _delay_probs_np / _delay_probs_np.sum()
 
 
 def simulate_epidemic_np(theta, lam0_seed, T=_T_DEFAULT, K_w=_K_w_DEFAULT, K_m=_K_m_DEFAULT,
-                         observation="poisson", gamma=None, rng=None):
+                         observation="poisson", gamma=None, rng=None,
+                         latent="rw", latent_params=None):
     """Paper-faithful simulator (NumPy). Returns (R_e, I, D) as numpy arrays.
 
     theta:        array-like of shape (2,) - [tau, log_R0]
-                  log_R0 = L_{1-K_m} — initial log reproduction number
-    lam0_seed:    float - constant lambda^0_s = mean(D_{-6..0})
+                  log_R0 = L_{1-K_m} — initial log reproduction number.
+                  Only used when latent == "rw".
+    lam0_seed:    float - constant lambda^0_s = mean(D_{-6..0}). Note: under a flat
+                  stationary prior (mu=0), keep lam0_seed >~ 50 to avoid stochastic
+                  extinction (the absorbing I=0 state); see degeneration-proof Step 5.
     observation:  "poisson" | "negbin"
     gamma:        required if observation == "negbin"
     rng:          optional np.random.Generator (default: global np.random)
+    latent:       "rw" (default, paper-faithful random walk) | "ou" (stationary AR(1)).
+    latent_params: dict of params for the latent process when latent != "rw"
+                  (e.g. {"phi":..., "sigma":..., "mu":...}); see simulator/latent_process.py.
     """
     if rng is None:
         rng = np.random
-    tau = float(theta[0])
-    log_R0 = float(theta[1])
     n_dyn = T + K_m - 1
 
     I = np.zeros(K_w + n_dyn)
     D = np.zeros(T)
-    L = np.zeros(n_dyn)
 
     # Seed: I_{1-K_m-K_w..-K_m} ~ Poisson(lam0_seed)
     I[:K_w] = rng.poisson(lam0_seed, K_w)
 
-    # L random walk: initial value from SBI prior, increments N(0, tau^2)
-    L[0] = log_R0
-    if n_dyn > 1:
-        L[1:] = L[0] + np.cumsum(tau * rng.standard_normal(n_dyn - 1))
+    # Latent log-R path. "rw" (theta=[tau, log_R0]) reproduces the original random walk
+    # bit-for-bit; stationary priors ("ou", ...) are driven by latent_params.
+    if latent == "rw":
+        L = sample_log_R_path(n_dyn, process="rw", rng=rng,
+                              tau=float(theta[0]), log_R0=float(theta[1]))
+    else:
+        L = sample_log_R_path(n_dyn, process=latent, rng=rng, **(latent_params or {}))
     R_e = np.exp(L)
 
     for i in range(n_dyn):
@@ -86,13 +94,15 @@ def simulate_epidemic_np(theta, lam0_seed, T=_T_DEFAULT, K_w=_K_w_DEFAULT, K_m=_
 
 
 def simulate_epidemic(theta, lam0_seed, T=_T_DEFAULT, K_w=_K_w_DEFAULT, K_m=_K_m_DEFAULT,
-                      observation="poisson", gamma=None, rng=None):
+                      observation="poisson", gamma=None, rng=None,
+                      latent="rw", latent_params=None):
     """Torch-compatible wrapper. theta shape (2,): [tau, log_R0]."""
     if hasattr(theta, "detach"):
         theta = theta.detach().cpu().numpy()
     R_e_np, I_np, D_np = simulate_epidemic_np(
         theta, lam0_seed, T=T, K_w=K_w, K_m=K_m,
         observation=observation, gamma=gamma, rng=rng,
+        latent=latent, latent_params=latent_params,
     )
     return (torch.tensor(R_e_np, dtype=torch.float32),
             torch.tensor(I_np, dtype=torch.float32),
@@ -105,9 +115,11 @@ def simulate_D(theta, lam0_seed, **kw):
     return D
 
 
-def simulate_L_D(theta, lam0_seed, observation="poisson", gamma=None, rng=None):
+def simulate_L_D(theta, lam0_seed, observation="poisson", gamma=None, rng=None,
+                 latent="rw", latent_params=None):
     """Return (L, D). Used by Phase 2 / 3 (trajectory-level inference)."""
     R_e, _, D = simulate_epidemic(theta, lam0_seed,
-                                  observation=observation, gamma=gamma, rng=rng)
+                                  observation=observation, gamma=gamma, rng=rng,
+                                  latent=latent, latent_params=latent_params)
     L = torch.log(R_e.clamp(min=1e-30))
     return L, D
