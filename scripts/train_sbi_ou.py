@@ -15,7 +15,8 @@ This replaces the random-walk prior whose prior-predictive degenerates (see
 scripts/prior_predictive_check.py and .claude/notes/degeneration-proof.md).
 
 The SBC diagnostics mirror scripts/sbc_real_r_L_embedded.py (adapted to the OU prior,
-the N_DYN=127 grid, and the real R_true reference which spans only the final T=100 days).
+the N_DYN=127 grid, and the real R_true reference which spans only the EARLIEST
+len(R.true)=90 days of the grid — the trailing days are future and have no MCMC reference).
 
 Examples:
   python -m scripts.train_sbi_ou --smoke                  # tiny, fast wiring check
@@ -74,19 +75,22 @@ def real_ch_observation(lam0_seed_holder):
 
 
 def load_R_true_reference():
-    """Cached MCMC R.true aligned to the tail of the N_DYN grid; NaN over the head.
+    """Cached MCMC R.true aligned to the HEAD of the N_DYN grid; NaN over the tail.
 
-    Returns (R_true_full, log_R_true_full), each shape (N_DYN,). The cached R.true covers
-    only the final len(R.true) days of the dynamic window, so the leading entries are NaN
-    (rendered as gaps in the reference overlays).
+    Returns (R_true_full, log_R_true_full), each shape (N_DYN,). Both the cached MCMC
+    window and the OU real-D window start on the same date (2020-08-31), and the L grid
+    begins K_m-1 days earlier in both cases (identical L->D scatter, see epidemic.py).
+    The OU grid is simply longer at the FUTURE end (T=100 vs the cache's T_D=63), so the
+    length-len(R.true) reference covers the EARLIEST days [0, len(R.true)); the trailing
+    N_DYN - len(R.true) entries have no MCMC reference and are left NaN (rendered as gaps).
     """
     R_true_full = np.full(N_DYN, np.nan)
     cache = REPO_ROOT / "data" / "raw" / "R_true_cache.json"
     if cache.exists():
         with open(cache) as f:
             R_true_ref = np.asarray(json.load(f)["R.true"], dtype=float)
-        # R.true spans only the final len(R.true) days of the grid; align to the tail.
-        R_true_full[N_DYN - len(R_true_ref):] = R_true_ref
+        # R.true is the earliest len(R.true) days of the grid; align to the head.
+        R_true_full[:len(R_true_ref)] = R_true_ref
     log_R_true_full = np.full(N_DYN, np.nan)
     mask = ~np.isnan(R_true_full)
     log_R_true_full[mask] = np.log(R_true_full[mask])
@@ -180,6 +184,10 @@ def plot_main(ranks, cov, samples_3d, L_test, n_dyn, n_post_samples, ks_p,
         ax.plot(days, real_q50, color="C0", label="post median")
         ax.plot(days, log_R_true_full, color="C1", linewidth=2,
                 label="log(R_true) reference")
+        ref_end = int(np.sum(~np.isnan(log_R_true_full)))
+        if 0 < ref_end < n_dyn:
+            ax.axvline(ref_end - 0.5, color="gray", linestyle="--", linewidth=1,
+                       label="R_true reference ends")
         ax.set_title(f"Posterior over L at real D (CH {method_label})")
         ax.legend()
     else:
