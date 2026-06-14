@@ -121,7 +121,8 @@ def coverage(R_samples, R_true, levels=(0.5, 0.9, 0.95)):
 def run(args):
     device = resolve_device(args.device)
     seed_all(args.seed)
-    out_dir = make_results_dir(suffix=f"sbi-ou-{args.mean_kind}")
+    tag = f"-{args.tag}" if args.tag else ""
+    out_dir = make_results_dir(suffix=f"sbi-ou-{args.mean_kind}{tag}")
     print(f"results dir: {out_dir}\ndevice: {device}")
 
     mu = prior_mean_curve(args.mean_kind, N_DYN)
@@ -134,7 +135,13 @@ def run(args):
                                  args.observation, args.gamma, args.seed)
 
     # 2) embedding + SNPE/NSF training
-    embed = EpidemicEmbedding(summary_dim=args.summary_dim)
+    embed = EpidemicEmbedding(
+        summary_dim=args.summary_dim,
+        cnn_branch_channels=args.cnn_branch_channels,
+        lstm_hidden=args.lstm_hidden,
+        lstm_layers=args.lstm_layers,
+        bidirectional=args.bidirectional,
+    )
     print("training SNPE (NSF + CNN/BiLSTM embedding) ...")
     posterior = train_snpe(
         prior, theta=L, x=D, density_estimator="nsf", embedding_net=embed,
@@ -203,12 +210,18 @@ def main():
     p.add_argument("--gamma", type=float, default=None, help="overdispersion for negbin")
     p.add_argument("--lam0", type=float, default=LAM0_SEED_DEFAULT)
     p.add_argument("--summary-dim", type=int, default=128)
+    p.add_argument("--cnn-branch-channels", type=int, default=32)
+    p.add_argument("--lstm-hidden", type=int, default=128)
+    p.add_argument("--lstm-layers", type=int, default=2)
+    p.add_argument("--bidirectional", action=argparse.BooleanOptionalAction,
+                   default=True)  # --bidirectional / --no-bidirectional
     p.add_argument("--hidden-features", type=int, default=128)
     p.add_argument("--num-transforms", type=int, default=8)
     p.add_argument("--batch-size", type=int, default=256)
     p.add_argument("--n-post-samples", type=int, default=2000)
     p.add_argument("--device", default="auto")
     p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--tag", default="")  # results-dir suffix (e.g. SLURM job id)
     p.add_argument("--real-data", action="store_true",
                    help="also run posterior inference on the real Swiss CH detections")
     p.add_argument("--smoke", action="store_true",
