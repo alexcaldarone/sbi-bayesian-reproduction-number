@@ -236,9 +236,11 @@ def plot_tau(real_tau_samples, tau_ranks, taus_test, tau_post_means,
 
     # Panel 4 — tau recovery scatter.
     ax = axes[1, 1]
+    tau_corr = float(np.corrcoef(taus_test, tau_post_means)[0, 1])
     ax.scatter(taus_test, tau_post_means, color="C0", alpha=0.5, s=18)
     ax.plot([TAU_LOW, TAU_HIGH], [TAU_LOW, TAU_HIGH],
-            color="gray", linestyle=":", label="ideal recovery")
+            color="gray", linestyle=":",
+            label=f"ideal recovery (Pearson r = {tau_corr:.2f})")
     ax.set_xlabel("true τ")
     ax.set_ylabel("posterior mean τ")
     ax.set_xlim(TAU_LOW, TAU_HIGH)
