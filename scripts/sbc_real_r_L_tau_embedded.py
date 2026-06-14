@@ -430,7 +430,10 @@ def main():
         low=torch.tensor([TAU_LOW], dtype=torch.float32, device=DEVICE),
         high=torch.tensor([TAU_HIGH], dtype=torch.float32, device=DEVICE),
     )
-    prior = MultipleIndependent([prior_L, prior_tau])
+    # device=DEVICE is required: MultipleIndependent defaults to "cpu" and moves all
+    # sub-distributions there, overriding the device of prior_L / prior_tau (sbi
+    # user_input_checks_utils.py). Without it, GPU training fails the prior-device check.
+    prior = MultipleIndependent([prior_L, prior_tau], device=DEVICE)
 
     print(f"Generating {N_TRAIN} training (L, tau, D) triples "
           f"(tau ~ U[{TAU_LOW}, {TAU_HIGH}]) ...")
