@@ -1,0 +1,1 @@
+- When creating a new branch, ALWAYS base off of the latest commit on the main branch. Never branch off one of the other branches.
