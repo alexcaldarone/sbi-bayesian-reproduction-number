@@ -18,7 +18,7 @@ jobs:
           enable-cache: true
 
       - name: Install dependencies
-        run: uv sync --extra dev
+        run: uv sync --frozen
 
       - name: Run pyright
-        run: uv run --extra dev pyright src
+        run: uv run pyright src
