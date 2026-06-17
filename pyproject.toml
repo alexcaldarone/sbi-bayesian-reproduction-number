@@ -34,3 +34,26 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[dependency-groups]
+dev = [
+    "pyright>=1.1.410",
+]
+
+[tool.pyright]
+include = ["src"]
+# Silenced: pandas/numpy stub noise (unions like DataFrame | Series, .isin(set),
+# .values chains, overload mismatches). Re-enable incrementally as code gets annotated.
+reportAttributeAccessIssue = "none"
+reportArgumentType = "none"
+reportCallIssue = "none"
+reportIndexIssue = "none"
+reportOperatorIssue = "none"
+reportReturnType = "none"
+reportAssignmentType = "none"
+# Downgraded to warning: latent None-access bugs (e.g. clients used before connect()).
+# Visible in CI output but non-blocking — triage and promote back to error over time.
+reportOptionalMemberAccess = "warning"
+reportOptionalSubscript = "warning"
+reportGeneralTypeIssues = "warning"
+reportPossiblyUnboundVariable = "warning" # not optimal, but flagged errors wont break at runtime
