@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import matplotlib.pyplot as plt
+from matplotlib.figure import Figure
 import numpy as np
 import torch
 
@@ -63,6 +64,6 @@ def plot_L_band(ax, samples: np.ndarray, *, n_dyn: int | None = None,
     ax.set_ylabel(r"$L_t = \log R_e(t)$")
 
 
-def savefig(fig: plt.Figure, path: str | Path) -> None:
+def savefig(fig: Figure, path: str | Path) -> None:
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(path, dpi=100, bbox_inches="tight")
