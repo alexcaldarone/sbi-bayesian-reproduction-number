@@ -21,14 +21,22 @@ def train_snpe(prior, theta: torch.Tensor, x: torch.Tensor, *,
                training_batch_size: int = 50,
                device: str = "cpu",
                show_train_summary: bool = True,
-               data_device: str = "cpu") -> Any:
-    """Train SNPE with an optional embedding net; return built posterior."""
+               data_device: str = "cpu",
+               z_score_x: str = "independent",
+               z_score_theta: str = "independent") -> Any:
+    """Train SNPE with an optional embedding net; return built posterior.
+
+    Use z_score_x="none" when the embedding net already normalizes x (e.g. the epidemic
+    embedding applies log1p(D)); z-scoring raw counts with extreme outliers is harmful.
+    """
     if embedding_net is not None:
         de = posterior_nn(
             model=density_estimator,
             embedding_net=embedding_net,
             hidden_features=hidden_features,
             num_transforms=num_transforms,
+            z_score_x=z_score_x,
+            z_score_theta=z_score_theta,
         )
     else:
         de = density_estimator
