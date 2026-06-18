@@ -13,6 +13,7 @@ from sbi_bayesianreproductionnumber.simulator.constants import K_w
 from sbi_bayesianreproductionnumber.simulator.epidemic import (
     simulate_D,
     simulate_L_D,
+    simulate_L_I_D,
     simulate_epidemic,
     simulate_epidemic_np,
 )
@@ -100,3 +101,14 @@ def test_simulate_L_D_returns_finite_log_of_R():
     assert L.shape == (127,)
     assert D.shape == (100,)
     assert torch.isfinite(L).all()  # clamp(min=1e-30) prevents -inf
+
+
+def test_simulate_L_I_D_aligned_shapes():
+    # I_dyn = I[K_w:] is index-aligned with L (both length N_DYN at default T).
+    L, I, D = simulate_L_I_D(THETA, LAM0, rng=np.random.default_rng(0))
+    assert L.shape == (127,)
+    assert I.shape == (127,)
+    assert D.shape == (100,)
+    assert torch.isfinite(L).all()
+    assert (I >= 0).all()
+    assert D.sum() <= I.sum() + 1e-6  # detections come from these infections

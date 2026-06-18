@@ -123,3 +123,19 @@ def simulate_L_D(theta, lam0_seed, observation="poisson", gamma=None, rng=None,
                                   latent=latent, latent_params=latent_params)
     L = torch.log(R_e.clamp(min=1e-30))
     return L, D
+
+
+def simulate_L_I_D(theta, lam0_seed, observation="poisson", gamma=None, rng=None,
+                   latent="rw", latent_params=None):
+    """Return (L, I_dyn, D) — W1 (infection-curve target).
+
+    Like `simulate_L_D` but additionally exposes the latent infection trajectory
+    `I_dyn = I[K_w:]` (the dynamic infections, length N_DYN), which is index-aligned
+    with L: I_dyn[t] is the infection count generated under R_e[t] = exp(L[t]).
+    """
+    R_e, I, D = simulate_epidemic(theta, lam0_seed,
+                                  observation=observation, gamma=gamma, rng=rng,
+                                  latent=latent, latent_params=latent_params)
+    L = torch.log(R_e.clamp(min=1e-30))
+    I_dyn = I[_K_w_DEFAULT:]
+    return L, I_dyn, D

@@ -46,26 +46,35 @@ def _sample_theta(prior_cfg: dict, n: int, phase: str) -> torch.Tensor:
 
 def _simulate_rows(theta: torch.Tensor, lam0: float,
                    observation: str, gamma: float | None,
-                   keep_L: bool, seed: int, log_every: int = 5_000):
-    """Loop over theta rows; return (L_stack | None, D_stack)."""
+                   keep_L: bool, keep_I: bool, seed: int, log_every: int = 5_000):
+    """Loop over theta rows; return (L_stack | None, I_stack | None, D_stack).
+
+    I_stack holds the latent infection trajectory aligned with L (I[K_w:], length
+    N_DYN); see W1 (infection-curve target).
+    """
+    from sbi_bayesianreproductionnumber.simulator.constants import K_w
     from sbi_bayesianreproductionnumber.simulator.epidemic import simulate_epidemic
 
     np.random.seed(seed)
     torch.manual_seed(seed)
     L_list = [] if keep_L else None
+    I_list = [] if keep_I else None
     D_list = []
     n = theta.shape[0]
     for i, th in enumerate(theta):
-        R_e, _, D = simulate_epidemic(th, lam0,
-                                       observation=observation, gamma=gamma)
+        R_e, I, D = simulate_epidemic(th, lam0,
+                                      observation=observation, gamma=gamma)
         D_list.append(D)
         if keep_L:
             L_list.append(torch.log(R_e.clamp(min=1e-30)))
+        if keep_I:
+            I_list.append(I[K_w:])
         if log_every and (i + 1) % log_every == 0:
             print(f"  {i + 1}/{n}")
     D_t = torch.stack(D_list).float()
     L_t = torch.stack(L_list).float() if keep_L else None
-    return L_t, D_t
+    I_t = torch.stack(I_list).float() if keep_I else None
+    return L_t, I_t, D_t
 
 
 def main():
@@ -90,6 +99,7 @@ def main():
     if phase not in ("phase1", "phase2", "phase3"):
         raise ValueError(f"unknown phase: {phase}")
     keep_L = phase in ("phase2", "phase3")
+    keep_I = bool(cfg.get("store_I", False))  # W1: also record the infection trajectory
 
     theta = _sample_theta(cfg["prior"], cfg["num_sims"], phase)
     lam0 = resolve_lam0(cfg["lam0"])
@@ -97,16 +107,19 @@ def main():
     gamma = cfg.get("gamma")
 
     print(f"[{phase}] simulating {cfg['num_sims']} {observation} trajectories  "
-          f"lam0={lam0:.2f}  keep_L={keep_L}")
-    L, D = _simulate_rows(theta, lam0, observation, gamma, keep_L, seed=seed)
+          f"lam0={lam0:.2f}  keep_L={keep_L}  keep_I={keep_I}")
+    L, I, D = _simulate_rows(theta, lam0, observation, gamma, keep_L, keep_I, seed=seed)
 
-    # Build DataFrame: tau, log_R0, [L_0..L_{N_DYN-1}], D_0..D_{T-1}
+    # Build DataFrame: tau, log_R0, [L_0..L_{N_DYN-1}], [I_0..I_{N_DYN-1}], D_0..D_{T-1}
     from sbi_bayesianreproductionnumber.simulator.constants import K_m, K_w, N_DYN, T
     columns = ["tau", "log_R0"]
     arrays = [theta[:, 0:1].numpy(), theta[:, 1:2].numpy()]
     if keep_L:
         columns += [f"L_{i}" for i in range(N_DYN)]
         arrays.append(L.numpy())
+    if keep_I:
+        columns += [f"I_{i}" for i in range(N_DYN)]
+        arrays.append(I.numpy())
     columns += [f"D_{i}" for i in range(T)]
     arrays.append(D.numpy())
     data = np.concatenate(arrays, axis=1)
@@ -126,6 +139,8 @@ def main():
     metadata = {
         "name": cfg.get("name", phase),
         "phase": phase,
+        "schema_version": 2,
+        "store_I": keep_I,
         "observation": observation,
         "gamma": gamma,
         "num_sims": int(cfg["num_sims"]),
