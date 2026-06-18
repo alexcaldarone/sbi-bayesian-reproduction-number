@@ -46,11 +46,13 @@ def _sample_theta(prior_cfg: dict, n: int, phase: str) -> torch.Tensor:
 
 def _simulate_rows(theta: torch.Tensor, lam0: float,
                    observation: str, gamma: float | None,
-                   keep_L: bool, keep_I: bool, seed: int, log_every: int = 5_000):
+                   keep_L: bool, keep_I: bool, seed: int, log_every: int = 5_000,
+                   latent: str = "rw", latent_params: dict | None = None):
     """Loop over theta rows; return (L_stack | None, I_stack | None, D_stack).
 
     I_stack holds the latent infection trajectory aligned with L (I[K_w:], length
-    N_DYN); see W1 (infection-curve target).
+    N_DYN); see W1 (infection-curve target). With latent="ou" the L path is drawn from
+    the stationary AR(1) process (driven by latent_params, not by theta).
     """
     from sbi_bayesianreproductionnumber.simulator.constants import K_w
     from sbi_bayesianreproductionnumber.simulator.epidemic import simulate_epidemic
@@ -63,7 +65,8 @@ def _simulate_rows(theta: torch.Tensor, lam0: float,
     n = theta.shape[0]
     for i, th in enumerate(theta):
         R_e, I, D = simulate_epidemic(th, lam0,
-                                      observation=observation, gamma=gamma)
+                                      observation=observation, gamma=gamma,
+                                      latent=latent, latent_params=latent_params)
         D_list.append(D)
         if keep_L:
             L_list.append(torch.log(R_e.clamp(min=1e-30)))
@@ -106,9 +109,20 @@ def main():
     observation = cfg["observation"]
     gamma = cfg.get("gamma")
 
+    # Latent log-R process: "rw" (default, driven by theta) or "ou" (stationary AR(1),
+    # driven by latent_params). A string mu ("flat"/"smooth") is resolved to a curve.
+    latent = cfg.get("latent", "rw")
+    latent_params = cfg.get("latent_params")
+    if latent != "rw" and latent_params and isinstance(latent_params.get("mu"), str):
+        from sbi_bayesianreproductionnumber.simulator.constants import N_DYN as _N_DYN
+        from sbi_bayesianreproductionnumber.simulator.latent_process import prior_mean_curve
+        latent_params = dict(latent_params)
+        latent_params["mu"] = prior_mean_curve(latent_params["mu"], _N_DYN).tolist()
+
     print(f"[{phase}] simulating {cfg['num_sims']} {observation} trajectories  "
-          f"lam0={lam0:.2f}  keep_L={keep_L}  keep_I={keep_I}")
-    L, I, D = _simulate_rows(theta, lam0, observation, gamma, keep_L, keep_I, seed=seed)
+          f"lam0={lam0:.2f}  latent={latent}  keep_L={keep_L}  keep_I={keep_I}")
+    L, I, D = _simulate_rows(theta, lam0, observation, gamma, keep_L, keep_I, seed=seed,
+                             latent=latent, latent_params=latent_params)
 
     # Build DataFrame: tau, log_R0, [L_0..L_{N_DYN-1}], [I_0..I_{N_DYN-1}], D_0..D_{T-1}
     from sbi_bayesianreproductionnumber.simulator.constants import K_m, K_w, N_DYN, T
@@ -141,6 +155,8 @@ def main():
         "phase": phase,
         "schema_version": 2,
         "store_I": keep_I,
+        "latent": latent,
+        "latent_params": latent_params,
         "observation": observation,
         "gamma": gamma,
         "num_sims": int(cfg["num_sims"]),
