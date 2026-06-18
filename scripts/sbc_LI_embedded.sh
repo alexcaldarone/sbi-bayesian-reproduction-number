@@ -8,7 +8,6 @@
 #SBATCH --error=logs/sbc_LI_embedded_%j.err
 #SBATCH --time=24:00:00
 #SBATCH --gpus=1
-#SBATCH --mem-per-gpu=64G
 
 # Simulation study for the joint (L, I) flow (W1): SBC + coverage for R AND infections,
 # plus the I posterior over several independent ground-truth epidemics.
