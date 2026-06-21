@@ -6,7 +6,7 @@ import numpy as np
 import torch
 
 from ..simulator.constants import N_DYN
-from ..simulator.epidemic import simulate_D, simulate_L_D
+from ..simulator.epidemic import simulate_D, simulate_L_D, simulate_L_I_D
 
 
 def simulate_theta_D(theta_samples: torch.Tensor, lam0_seed: float,
@@ -48,6 +48,34 @@ def simulate_L_D_batch(theta_samples: torch.Tensor, lam0_seed: float,
         if log_every and (i + 1) % log_every == 0:
             print(f"  {i + 1}/{len(theta_samples)}")
     return torch.stack(L_list).float(), torch.stack(D_list).float()
+
+
+def simulate_L_I_D_batch(theta_samples: torch.Tensor, lam0_seed: float,
+                         observation: str = "poisson", gamma: float | None = None,
+                         seed: int = 0, log_every: int = 5_000,
+                         latent: str = "rw", latent_params: dict | None = None
+                         ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    """For each row of theta_samples (N, 2), return
+    (L_stack (N, N_DYN), I_stack (N, N_DYN), D_stack (N, T)) — W1.
+
+    I_stack[i] is the latent infection trajectory I[K_w:], index-aligned with L.
+    For stationary priors (latent != "rw") theta rows are unused as drivers — pass a
+    dummy (e.g. torch.zeros(N, 2)).
+    """
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    L_list, I_list, D_list = [], [], []
+    for i, theta in enumerate(theta_samples):
+        L, I, D = simulate_L_I_D(theta, lam0_seed,
+                                 observation=observation, gamma=gamma,
+                                 latent=latent, latent_params=latent_params)
+        L_list.append(L)
+        I_list.append(I)
+        D_list.append(D)
+        if log_every and (i + 1) % log_every == 0:
+            print(f"  {i + 1}/{len(theta_samples)}")
+    return (torch.stack(L_list).float(), torch.stack(I_list).float(),
+            torch.stack(D_list).float())
 
 
 def stack_joint_L_tau(L: torch.Tensor, tau: torch.Tensor) -> torch.Tensor:

@@ -33,6 +33,45 @@ def evaluate_multi_coverage(out: dict,
     return cov
 
 
+def per_time_coverage(truth, samples_3d,
+                      levels: tuple[float, ...] = (0.5, 0.8, 0.9, 0.95)) -> dict:
+    """Per-(level, t) empirical coverage over a trajectory (W1).
+
+    truth:      (N, n_t)
+    samples_3d: (N, S, n_t)  — S posterior draws per case
+    Returns {level: (n_t,) np.ndarray of empirical coverage}.
+    """
+    truth = np.asarray(truth)
+    samples_3d = np.asarray(samples_3d)
+    cov = {}
+    for level in levels:
+        lo_q, hi_q = (1 - level) / 2, 1 - (1 - level) / 2
+        lo = np.quantile(samples_3d, lo_q, axis=1)
+        hi = np.quantile(samples_3d, hi_q, axis=1)
+        inside = (lo <= truth) & (truth <= hi)
+        cov[level] = inside.mean(axis=0)
+    return cov
+
+
+def trajectory_summary(truth, samples_3d) -> dict:
+    """bias / rmse / 95% coverage / 95% width aggregated over a trajectory (W1).
+
+    truth: (N, n_t); samples_3d: (N, S, n_t). Uses the posterior median as the
+    point estimate.
+    """
+    truth = np.asarray(truth)
+    samples_3d = np.asarray(samples_3d)
+    med = np.median(samples_3d, axis=1)
+    q025 = np.quantile(samples_3d, 0.025, axis=1)
+    q975 = np.quantile(samples_3d, 0.975, axis=1)
+    return dict(
+        bias=float((med - truth).mean()),
+        rmse=float(np.sqrt(((med - truth) ** 2).mean())),
+        cov95=float(((truth >= q025) & (truth <= q975)).mean()),
+        width95=float((q975 - q025).mean()),
+    )
+
+
 def point_estimator_metrics(model, D_test: torch.Tensor, theta_test: torch.Tensor) -> dict:
     """RMSE / bias of tau and tau^2 for the TauRegressor."""
     model.eval()

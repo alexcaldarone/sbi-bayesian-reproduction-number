@@ -8,6 +8,7 @@ Layout:
 CSV columns:
     Phase 1: tau, log_R0, D_0..D_{T-1}
     Phase 2/3: tau, log_R0, L_0..L_{N_DYN-1}, D_0..D_{T-1}
+    + W1 (store_I): tau, log_R0, L_0..L_{N_DYN-1}, I_0..I_{N_DYN-1}, D_0..D_{T-1}
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ def load_simulated_dataset(dir_path: str | Path) -> dict:
     Returns a dict with keys:
         theta:      Tensor (N, 2)        — columns [tau, log_R0]
         L:          Tensor (N, N_DYN) | None  — present iff CSV has L_* columns
+        I:          Tensor (N, N_DYN) | None  — present iff CSV has I_* columns (W1)
         D:          Tensor (N, T)
         lam0_seed:  float
         metadata:   dict (the parsed metadata.json)
@@ -44,6 +46,7 @@ def load_simulated_dataset(dir_path: str | Path) -> dict:
     cols = list(df.columns)
     theta_cols = ["tau", "log_R0"]
     L_cols = [c for c in cols if c.startswith("L_")]
+    I_cols = [c for c in cols if c.startswith("I_")]
     D_cols = [c for c in cols if c.startswith("D_")]
     missing = [c for c in theta_cols if c not in cols]
     if missing or not D_cols:
@@ -53,7 +56,9 @@ def load_simulated_dataset(dir_path: str | Path) -> dict:
     D = torch.tensor(df[D_cols].to_numpy(), dtype=torch.float32)
     L = (torch.tensor(df[L_cols].to_numpy(), dtype=torch.float32)
          if L_cols else None)
+    I = (torch.tensor(df[I_cols].to_numpy(), dtype=torch.float32)
+         if I_cols else None)
 
     lam0_seed = float(metadata["lam0_seed"])
-    return {"theta": theta, "L": L, "D": D,
+    return {"theta": theta, "L": L, "I": I, "D": D,
             "lam0_seed": lam0_seed, "metadata": metadata}
