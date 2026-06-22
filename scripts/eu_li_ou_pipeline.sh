@@ -8,7 +8,6 @@
 #SBATCH --error=logs/eu_li_ou_pipeline_%j.err
 #SBATCH --time=24:00:00
 #SBATCH --gpus=1
-#SBATCH --mem-per-gpu=64G
 
 # Train the (L, I) flow on the OU-prior simulated dataset, then estimate R and
 # infections for the EU countries. With no flags it runs the full job
