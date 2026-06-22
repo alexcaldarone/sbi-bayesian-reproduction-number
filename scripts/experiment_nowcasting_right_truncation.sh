@@ -8,7 +8,6 @@
 #SBATCH --error=logs/nowcast_truncation_%j.err
 #SBATCH --time=24:00:00
 #SBATCH --gpus=1
-#SBATCH --mem-per-gpu=64G
 
 # Initial nowcasting / right-truncation stress test.
 # Edit globals at the top of scripts/experiment_nowcasting_right_truncation.py, then run:

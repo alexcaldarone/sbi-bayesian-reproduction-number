@@ -8,7 +8,6 @@
 #SBATCH --error=logs/obs_noise_grid_%j.err
 #SBATCH --time=24:00:00
 #SBATCH --gpus=1
-#SBATCH --mem-per-gpu=64G
 
 # Initial Poisson / negative-binomial observation-noise grid.
 # Edit globals at the top of scripts/experiment_observation_noise_grid.py, then run:

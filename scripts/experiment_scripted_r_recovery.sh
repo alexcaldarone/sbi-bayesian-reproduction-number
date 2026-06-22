@@ -8,7 +8,6 @@
 #SBATCH --error=logs/scripted_r_recovery_%j.err
 #SBATCH --time=24:00:00
 #SBATCH --gpus=1
-#SBATCH --mem-per-gpu=64G
 
 # Initial scripted-R recovery experiment.
 # Edit globals at the top of scripts/experiment_scripted_r_recovery.py, then run:
