@@ -28,7 +28,28 @@ mkdir -p logs
 echo "Running from: $(pwd)"
 echo "Job ID: $SLURM_JOB_ID"
 
-PY="${PYTHON_BIN:-$REPO_ROOT/.venv/bin/python}"
+# Resolve the Python interpreter. Priority:
+#   1. $PYTHON_BIN (explicit override)
+#   2. a local .venv in the submit dir
+#   3. the .venv of the *main* checkout — git worktrees share .git but have no
+#      .venv of their own, so resolve it via the common git dir's parent.
+PY="${PYTHON_BIN:-}"
+if [ -z "$PY" ]; then
+  if [ -x "$REPO_ROOT/.venv/bin/python" ]; then
+    PY="$REPO_ROOT/.venv/bin/python"
+  else
+    COMMON_DIR="$(git -C "$REPO_ROOT" rev-parse --git-common-dir 2>/dev/null || true)"
+    if [ -n "$COMMON_DIR" ]; then
+      case "$COMMON_DIR" in /*) ;; *) COMMON_DIR="$REPO_ROOT/$COMMON_DIR" ;; esac
+      MAIN_ROOT="$(cd "$(dirname "$COMMON_DIR")" && pwd)"
+      [ -x "$MAIN_ROOT/.venv/bin/python" ] && PY="$MAIN_ROOT/.venv/bin/python"
+    fi
+  fi
+fi
+if [ -z "$PY" ] || [ ! -x "$PY" ]; then
+  echo "ERROR: no python venv found. Set PYTHON_BIN=/path/to/.venv/bin/python" >&2
+  exit 1
+fi
 
 echo "Using Python: $PY"
 "$PY" --version
