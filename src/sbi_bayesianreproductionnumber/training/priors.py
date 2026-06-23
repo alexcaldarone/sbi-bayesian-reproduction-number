@@ -56,11 +56,12 @@ def build_logR0_prior(mean: float = 0.0, sd: float = 1.5,
     )
 
 
-def build_L_prior(sd: float = 1.5, device: str = "cpu") -> Independent:
+def build_L_prior(sd: float = 1.5, device: str = "cpu",
+                  n_dyn: int = N_DYN) -> Independent:
     """Phase 2 prior over the N_DYN-dim L trajectory: per-coord N(0, sd^2)."""
     return Independent(
-        Normal(loc=torch.zeros(N_DYN, device=device),
-               scale=torch.full((N_DYN,), sd, device=device)),
+        Normal(loc=torch.zeros(n_dyn, device=device),
+               scale=torch.full((n_dyn,), sd, device=device)),
         1,
     )
 
@@ -88,13 +89,13 @@ def build_L_prior_ou(phi: float = 0.9, sigma: float = 0.05,
 
 def build_L_tau2_prior(L_sd: float = 1.5,
                        concentration: float = 3.0, rate: float = 3e-3,
-                       device: str = "cpu") -> MultipleIndependent:
+                       device: str = "cpu", n_dyn: int = N_DYN) -> MultipleIndependent:
     """Joint prior over (L_{1..N_DYN}, τ²).
 
     The target of both the joint and the factorized sequence estimators: the full
     log-R path L plus the random-walk innovation variance τ². Event shape N_DYN + 1,
     with the last coordinate τ² ~ InverseGamma (see `build_tau2_prior`).
     """
-    prior_L = build_L_prior(sd=L_sd, device=device)
+    prior_L = build_L_prior(sd=L_sd, device=device, n_dyn=n_dyn)
     prior_tau2 = build_tau2_prior(concentration=concentration, rate=rate, device=device)
-    return MultipleIndependent([prior_L, prior_tau2])
+    return MultipleIndependent([prior_L, prior_tau2], device=device)

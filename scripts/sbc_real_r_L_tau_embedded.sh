@@ -12,7 +12,8 @@
 # Hyperparameters are passed through to the Python module as flags, e.g.:
 #   sbatch scripts/sbc_real_r_L_tau_embedded.sh --n-train 50000
 #   sbatch scripts/sbc_real_r_L_tau_embedded.sh --num-transforms 8 --hidden-features 128
-#   sbatch scripts/sbc_real_r_L_tau_embedded.sh --tau-low 0.003 --tau-high 0.1
+#   sbatch scripts/sbc_real_r_L_tau_embedded.sh --tau2-concentration 3 --tau2-rate 0.003
+#   sbatch scripts/sbc_real_r_L_tau_embedded.sh --max-num-epochs 200
 # See `python -m scripts.sbc_real_r_L_tau_embedded --help` for all options.
 
 set -euo pipefail
