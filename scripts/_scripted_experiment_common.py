@@ -13,14 +13,14 @@ import torch
 from _common import make_results_dir, resolve_device, seed_all
 
 from sbi_bayesianreproductionnumber.evaluation.plots import savefig
-from sbi_bayesianreproductionnumber.models.sbi import AutoRegressiveLIFlow
+from sbi_bayesianreproductionnumber.models.sbi import LIFlow
 from sbi_bayesianreproductionnumber.simulator.constants import K_m, N_DYN, T
 from sbi_bayesianreproductionnumber.simulator.scripted import (
     apply_reporting_scenario,
     make_observed_R_curve,
     simulate_scripted_L_I_D_batch,
 )
-from sbi_bayesianreproductionnumber.training.custom_loops import train_li_flow
+from sbi_bayesianreproductionnumber.training.custom_loops import train_flow
 
 
 def make_run_dir(root: str, suffix: str) -> Path:
@@ -43,12 +43,11 @@ def simulate_dataset(kind: str, n: int, lam0_seed: float, observation: str,
 
 def train_model(L_train: torch.Tensor, I_train: torch.Tensor, D_train: torch.Tensor, *,
                 device: str, n_epochs: int, lr: float, batch: int,
-                lstm_hidden: int, gru_hidden: int) -> AutoRegressiveLIFlow:
-    model = AutoRegressiveLIFlow(lstm_hidden=lstm_hidden, gru_hidden=gru_hidden).to(device)
-    return train_li_flow(
+                lstm_hidden: int, gru_hidden: int) -> LIFlow:
+    model = LIFlow(lstm_hidden=lstm_hidden, gru_hidden=gru_hidden).to(device)
+    return train_flow(
         model,
-        L_train,
-        I_train,
+        (L_train, I_train),
         D_train,
         n_epochs=n_epochs,
         lr=lr,
@@ -58,7 +57,7 @@ def train_model(L_train: torch.Tensor, I_train: torch.Tensor, D_train: torch.Ten
 
 
 @torch.no_grad()
-def sample_posterior(model: AutoRegressiveLIFlow, D_test: torch.Tensor, *,
+def sample_posterior(model: LIFlow, D_test: torch.Tensor, *,
                      n_samples: int, device: str) -> tuple[np.ndarray, np.ndarray]:
     model.eval()
     L_samples = np.zeros((D_test.shape[0], n_samples, N_DYN), dtype=np.float32)

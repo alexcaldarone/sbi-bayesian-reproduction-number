@@ -78,7 +78,7 @@ def simulate_L_I_D_batch(theta_samples: torch.Tensor, lam0_seed: float,
             torch.stack(D_list).float())
 
 
-def stack_joint_L_tau(L: torch.Tensor, tau: torch.Tensor) -> torch.Tensor:
-    """Concatenate (N, N_DYN) L with (N,) tau -> (N, N_DYN + 1) joint theta."""
+def stack_joint_L_tau2(L: torch.Tensor, tau2: torch.Tensor) -> torch.Tensor:
+    """Concatenate (N, N_DYN) L with (N,) τ² -> (N, N_DYN + 1) joint target [L, τ²]."""
     assert L.shape[1] == N_DYN
-    return torch.cat([L, tau.view(-1, 1)], dim=1)
+    return torch.cat([L, tau2.view(-1, 1)], dim=1)

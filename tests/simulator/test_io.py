@@ -24,7 +24,7 @@ def test_load_simulated_dataset_parses_tensors_and_metadata(tmp_dataset_dir):
 def test_load_simulated_dataset_without_L_columns(tmp_path):
     d = tmp_path / "noL"
     d.mkdir()
-    (d / "epidemics.csv").write_text("tau,log_R0,D_0,D_1\n0.05,0.1,3,4\n0.06,0.2,5,6\n")
+    (d / "epidemics.csv").write_text("tau2,log_R0,D_0,D_1\n0.05,0.1,3,4\n0.06,0.2,5,6\n")
     (d / "metadata.json").write_text(json.dumps({"lam0_seed": 10.0}))
     ds = load_simulated_dataset(d)
     assert ds["L"] is None
@@ -36,7 +36,7 @@ def test_load_simulated_dataset_with_I_columns(tmp_path):
     d = tmp_path / "withI"
     d.mkdir()
     (d / "epidemics.csv").write_text(
-        "tau,log_R0,L_0,L_1,I_0,I_1,D_0,D_1\n"
+        "tau2,log_R0,L_0,L_1,I_0,I_1,D_0,D_1\n"
         "0.05,0.1,0.0,0.1,10,12,3,4\n"
         "0.06,0.2,0.2,0.3,20,22,5,6\n"
     )
@@ -52,7 +52,7 @@ def test_load_simulated_dataset_with_I_columns(tmp_path):
 def test_load_simulated_dataset_without_I_columns_returns_none(tmp_path):
     d = tmp_path / "noI"
     d.mkdir()
-    (d / "epidemics.csv").write_text("tau,log_R0,D_0,D_1\n0.05,0.1,3,4\n")
+    (d / "epidemics.csv").write_text("tau2,log_R0,D_0,D_1\n0.05,0.1,3,4\n")
     (d / "metadata.json").write_text(json.dumps({"lam0_seed": 10.0}))
     ds = load_simulated_dataset(d)
     assert ds["I"] is None
@@ -64,7 +64,7 @@ def test_missing_csv_or_metadata_raises(tmp_path):
     with pytest.raises(FileNotFoundError):
         load_simulated_dataset(d)
 
-    (d / "epidemics.csv").write_text("tau,log_R0,D_0\n0.05,0.1,3\n")
+    (d / "epidemics.csv").write_text("tau2,log_R0,D_0\n0.05,0.1,3\n")
     with pytest.raises(FileNotFoundError):  # metadata.json still missing
         load_simulated_dataset(d)
 

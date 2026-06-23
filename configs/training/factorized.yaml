@@ -1,0 +1,15 @@
+# FactorizedSequenceEstimator: estimate (L, τ²) via the autoregressive factorization
+# p(L, τ² | D) using LTauFlow. Train with train_factorized.py.
+name: factorized
+method: factorized
+lstm_hidden: 128
+gru_hidden: 128
+n_epochs: 20
+lr: 1.0e-3
+batch: 128
+
+dataset:
+  # paste the dir printed by scripts/simulate_dataset.py here
+  path: data/simulated/<set-me>
+
+device: cuda

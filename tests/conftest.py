@@ -18,6 +18,8 @@ import numpy as np  # noqa: E402
 import pytest  # noqa: E402
 import torch  # noqa: E402
 
+from sbi_bayesianreproductionnumber.simulator.constants import N_DYN  # noqa: E402
+
 
 @pytest.fixture
 def rng():
@@ -35,18 +37,18 @@ def tmp_dataset_dir(tmp_path):
     n, t, n_dyn = 4, 5, 7
     lam0_seed = 123.5
     header = (
-        ["tau", "log_R0"]
+        ["tau2", "log_R0"]
         + [f"L_{i}" for i in range(n_dyn)]
         + [f"D_{i}" for i in range(t)]
     )
     rng = np.random.default_rng(1)
     rows = []
     for _ in range(n):
-        tau = float(rng.uniform(0.01, 0.1))
+        tau2 = float(rng.uniform(1e-4, 1e-2))
         log_R0 = float(rng.normal())
         L = rng.normal(size=n_dyn)
         D = rng.integers(0, 50, size=t)
-        rows.append([tau, log_R0, *L.tolist(), *D.tolist()])
+        rows.append([tau2, log_R0, *L.tolist(), *D.tolist()])
 
     dir_path = tmp_path / "dataset"
     dir_path.mkdir()
@@ -99,11 +101,11 @@ def tmp_ch_csv(tmp_path):
 
 
 class FakePosterior:
-    """Minimal stand-in for an sbi posterior used by evaluation-sampling tests.
+    """Minimal stand-in for an sbi posterior over the joint (L, τ²) target.
 
-    ``sample((n,), x=...)`` returns a deterministic ``(n, 2)`` float tensor whose
-    columns play the role of ``[tau, log_R0]``. Accepts (and ignores) extra
-    kwargs such as ``show_progress_bars``.
+    ``sample((n,), x=...)`` returns a deterministic ``(n, N_DYN + 1)`` float tensor
+    laid out as ``[L_0..L_{N_DYN-1}, τ²]`` with τ² > 0 in the last column. Accepts
+    (and ignores) extra kwargs such as ``show_progress_bars``.
     """
 
     def __init__(self, seed: int = 0):
@@ -112,9 +114,9 @@ class FakePosterior:
     def sample(self, shape, x=None, **kwargs):
         n = shape[0]
         g = torch.Generator().manual_seed(self.seed)
-        tau = torch.rand(n, generator=g) * 0.1  # tau in (0, 0.1)
-        log_R0 = torch.randn(n, generator=g)
-        return torch.stack([tau, log_R0], dim=1)
+        L = torch.randn(n, N_DYN, generator=g)
+        tau2 = torch.rand(n, generator=g) * 0.01 + 1e-4  # τ² in (0, ~0.01]
+        return torch.cat([L, tau2.unsqueeze(1)], dim=1)
 
 
 @pytest.fixture

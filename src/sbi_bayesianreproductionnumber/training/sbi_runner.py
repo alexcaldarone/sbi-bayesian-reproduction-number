@@ -23,11 +23,14 @@ def train_snpe(prior, theta: torch.Tensor, x: torch.Tensor, *,
                show_train_summary: bool = True,
                data_device: str = "cpu",
                z_score_x: str = "independent",
-               z_score_theta: str = "independent") -> Any:
+               z_score_theta: str = "independent",
+               **train_kwargs: Any) -> Any:
     """Train SNPE with an optional embedding net; return built posterior.
 
     Use z_score_x="none" when the embedding net already normalizes x (e.g. the epidemic
     embedding applies log1p(D)); z-scoring raw counts with extreme outliers is harmful.
+    Extra `train_kwargs` (e.g. `max_num_epochs`, `stop_after_epochs`) are forwarded to
+    `inference.train`.
     """
     if embedding_net is not None:
         de = posterior_nn(
@@ -43,7 +46,7 @@ def train_snpe(prior, theta: torch.Tensor, x: torch.Tensor, *,
     inference = SNPE(prior=prior, density_estimator=de, device=device)
     inference.append_simulations(theta, x, data_device=data_device)
     inference.train(training_batch_size=training_batch_size,
-                    show_train_summary=show_train_summary)
+                    show_train_summary=show_train_summary, **train_kwargs)
     return inference.build_posterior()
 
 
