@@ -3,39 +3,33 @@
 import torch
 
 from sbi_bayesianreproductionnumber.models.sbi import (
-    AutoRegressiveLFlow,
-    AutoRegressiveLIFlow,
-    AutoRegressiveLTauFlow,
+    AutoRegressiveFlow,
+    LIFlow,
+    LTauFlow,
 )
 from sbi_bayesianreproductionnumber.simulator.constants import N_DYN
 
 T = 30
 
 
-def test_l_flow_log_prob_and_sample_shapes():
-    model = AutoRegressiveLFlow(lstm_hidden=8, gru_hidden=8).eval()
-    L = torch.randn(2, N_DYN)
-    D = torch.rand(2, T) * 10
-    lp = model.log_prob(L, D)
-    assert lp.shape == (2,)
-    assert torch.isfinite(lp).all()
-
-    samples = model.sample(3, torch.rand(T) * 10)
-    assert samples.shape == (3, N_DYN)
+def _joint(batch):
+    """A valid joint target [L, τ²] with a strictly-positive τ² column."""
+    L = torch.randn(batch, N_DYN)
+    tau2 = torch.rand(batch, 1) * 1e-2 + 1e-4
+    return torch.cat([L, tau2], dim=1)
 
 
-def test_l_flow_sample_is_seedable():
-    model = AutoRegressiveLFlow(lstm_hidden=8, gru_hidden=8).eval()
-    D = torch.rand(T) * 10
-    torch.manual_seed(0)
-    a = model.sample(4, D)
-    torch.manual_seed(0)
-    b = model.sample(4, D)
-    assert torch.equal(a, b)
+def test_base_gaussian_logprob_matches_normal():
+    base = AutoRegressiveFlow(lstm_hidden=4)
+    x = torch.randn(3, 5)
+    mu = torch.randn(3, 5)
+    log_sigma = torch.zeros(3, 5)  # sigma = 1
+    expected = torch.distributions.Normal(mu, log_sigma.exp()).log_prob(x)
+    assert torch.allclose(base._gaussian_logprob(x, mu, log_sigma), expected, atol=1e-6)
 
 
 def test_li_flow_log_prob_and_sample_shapes():
-    model = AutoRegressiveLIFlow(lstm_hidden=8, gru_hidden=8).eval()
+    model = LIFlow(lstm_hidden=8, gru_hidden=8).eval()
     L = torch.randn(2, N_DYN)
     I = torch.rand(2, N_DYN) * 100
     D = torch.rand(2, T) * 10
@@ -51,7 +45,7 @@ def test_li_flow_log_prob_and_sample_shapes():
 
 
 def test_li_flow_sample_is_seedable():
-    model = AutoRegressiveLIFlow(lstm_hidden=8, gru_hidden=8).eval()
+    model = LIFlow(lstm_hidden=8, gru_hidden=8).eval()
     D = torch.rand(T) * 10
     torch.manual_seed(0)
     La, Ia = model.sample(4, D)
@@ -62,8 +56,8 @@ def test_li_flow_sample_is_seedable():
 
 
 def test_l_tau_flow_log_prob_and_sample_shapes():
-    model = AutoRegressiveLTauFlow(lstm_hidden=8, gru_hidden=8).eval()
-    joint = torch.randn(2, N_DYN + 1)
+    model = LTauFlow(lstm_hidden=8, gru_hidden=8).eval()
+    joint = _joint(2)
     D = torch.rand(2, T) * 10
     lp = model.log_prob(joint, D)
     assert lp.shape == (2,)
@@ -71,6 +65,15 @@ def test_l_tau_flow_log_prob_and_sample_shapes():
 
     samples = model.sample(5, torch.rand(T) * 10)
     assert samples.shape == (5, N_DYN + 1)
-    # tau is drawn once then broadcast: the tau column is constant across rows
-    tau_col = samples[:, N_DYN]
-    assert torch.allclose(tau_col, tau_col[0].expand_as(tau_col))
+    # τ² is modelled in log space -> sampled τ² is strictly positive.
+    assert (samples[:, N_DYN] > 0).all()
+
+
+def test_l_tau_flow_sample_is_seedable():
+    model = LTauFlow(lstm_hidden=8, gru_hidden=8).eval()
+    D = torch.rand(T) * 10
+    torch.manual_seed(0)
+    a = model.sample(4, D)
+    torch.manual_seed(0)
+    b = model.sample(4, D)
+    assert torch.equal(a, b)

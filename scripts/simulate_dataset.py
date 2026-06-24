@@ -1,19 +1,19 @@
 """Generate a simulated-epidemic dataset and persist it to
 data/simulated/YYYY-MM-DD-HHMM/{epidemics.csv, metadata.json}.
 
-Driven by a YAML config with a top-level `phase: phase1 | phase2 | phase3` field
-that controls which columns are written:
+Always writes the full latent log-R path L alongside the parameters and observations:
 
-  phase1: tau, log_R0, D_0..D_{T-1}
-  phase2: tau, log_R0, L_0..L_{N_DYN-1}, D_0..D_{T-1}    (tau fixed)
-  phase3: tau, log_R0, L_0..L_{N_DYN-1}, D_0..D_{T-1}    (tau varies)
+  base:          tau2, log_R0, L_0..L_{N_DYN-1}, D_0..D_{T-1}
+  + I (store_I): tau2, log_R0, L_0..L_{N_DYN-1}, I_0..I_{N_DYN-1}, D_0..D_{T-1}
+
+`tau2` is the random-walk innovation variance τ² ~ InverseGamma; the simulator consumes
+τ = sqrt(τ²). Set `store_I: true` to also record the latent infection trajectory.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
-import math
 from datetime import datetime
 from pathlib import Path
 
@@ -30,18 +30,17 @@ from _common import (
 )
 
 
-def _sample_theta(prior_cfg: dict, n: int, phase: str) -> torch.Tensor:
-    """Return (N, 2) theta = [tau, log_R0]. tau is fixed (broadcast) if tau_fixed set."""
+def _sample_theta(prior_cfg: dict, n: int) -> torch.Tensor:
+    """Return (N, 2) theta = [tau2, log_R0]; τ² ~ InverseGamma, log_R0 ~ Normal."""
+    from sbi_bayesianreproductionnumber.training.priors import build_tau2_prior
+
     log_R0_mean = float(prior_cfg.get("log_R0_mean", 0.0))
     log_R0_sd = float(prior_cfg.get("log_R0_sd", 1.5))
     log_R0 = torch.randn(n) * log_R0_sd + log_R0_mean
-    if "tau_fixed" in prior_cfg and prior_cfg["tau_fixed"] is not None:
-        tau = torch.full((n,), float(prior_cfg["tau_fixed"]))
-    else:
-        lo = math.sqrt(prior_cfg["low_tau2"])
-        hi = math.sqrt(prior_cfg["high_tau2"])
-        tau = torch.rand(n) * (hi - lo) + lo
-    return torch.stack([tau, log_R0], dim=1)
+    concentration = float(prior_cfg.get("tau2_concentration", 3.0))
+    rate = float(prior_cfg.get("tau2_rate", 3e-3))
+    tau2 = build_tau2_prior(concentration=concentration, rate=rate).sample((n,)).squeeze(-1)
+    return torch.stack([tau2, log_R0], dim=1)
 
 
 def _simulate_rows(theta: torch.Tensor, lam0: float,
@@ -98,13 +97,13 @@ def main():
     seed = int(cfg.get("seed", 0))
     seed_all(seed)
 
-    phase = cfg.get("phase", "phase1")
-    if phase not in ("phase1", "phase2", "phase3"):
-        raise ValueError(f"unknown phase: {phase}")
-    keep_L = phase in ("phase2", "phase3")
-    keep_I = bool(cfg.get("store_I", False))  # W1: also record the infection trajectory
+    keep_L = True  # the latent log-R path is always recorded
+    keep_I = bool(cfg.get("store_I", False))  # also record the infection trajectory
 
-    theta = _sample_theta(cfg["prior"], cfg["num_sims"], phase)
+    theta = _sample_theta(cfg["prior"], cfg["num_sims"])
+    # The simulator's RW takes the step std τ = sqrt(τ²); datasets store τ².
+    theta_sim = theta.clone()
+    theta_sim[:, 0] = theta[:, 0].sqrt()
     lam0 = resolve_lam0(cfg["lam0"])
     observation = cfg["observation"]
     gamma = cfg.get("gamma")
@@ -119,14 +118,14 @@ def main():
         latent_params = dict(latent_params)
         latent_params["mu"] = prior_mean_curve(latent_params["mu"], _N_DYN).tolist()
 
-    print(f"[{phase}] simulating {cfg['num_sims']} {observation} trajectories  "
-          f"lam0={lam0:.2f}  latent={latent}  keep_L={keep_L}  keep_I={keep_I}")
-    L, I, D = _simulate_rows(theta, lam0, observation, gamma, keep_L, keep_I, seed=seed,
+    print(f"simulating {cfg['num_sims']} {observation} trajectories  "
+          f"lam0={lam0:.2f}  latent={latent}  keep_I={keep_I}")
+    L, I, D = _simulate_rows(theta_sim, lam0, observation, gamma, keep_L, keep_I, seed=seed,
                              latent=latent, latent_params=latent_params)
 
-    # Build DataFrame: tau, log_R0, [L_0..L_{N_DYN-1}], [I_0..I_{N_DYN-1}], D_0..D_{T-1}
+    # Build DataFrame: tau2, log_R0, [L_0..L_{N_DYN-1}], [I_0..I_{N_DYN-1}], D_0..D_{T-1}
     from sbi_bayesianreproductionnumber.simulator.constants import K_m, K_w, N_DYN, T
-    columns = ["tau", "log_R0"]
+    columns = ["tau2", "log_R0"]
     arrays = [theta[:, 0:1].numpy(), theta[:, 1:2].numpy()]
     if keep_L:
         columns += [f"L_{i}" for i in range(N_DYN)]
@@ -151,9 +150,8 @@ def main():
     df.to_csv(csv_path, index=False)
 
     metadata = {
-        "name": cfg.get("name", phase),
-        "phase": phase,
-        "schema_version": 2,
+        "name": cfg.get("name", "dataset"),
+        "schema_version": 3,
         "store_I": keep_I,
         "latent": latent,
         "latent_params": latent_params,

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import numpy as np
-import torch
 
 
 def summary(out: dict) -> dict:
@@ -69,19 +68,4 @@ def trajectory_summary(truth, samples_3d) -> dict:
         rmse=float(np.sqrt(((med - truth) ** 2).mean())),
         cov95=float(((truth >= q025) & (truth <= q975)).mean()),
         width95=float((q975 - q025).mean()),
-    )
-
-
-def point_estimator_metrics(model, D_test: torch.Tensor, theta_test: torch.Tensor) -> dict:
-    """RMSE / bias of tau and tau^2 for the TauRegressor."""
-    model.eval()
-    with torch.no_grad():
-        tau_hat = model(D_test).clamp(min=0.0).detach().cpu().numpy()
-    tau_true = theta_test[:, 0].cpu().numpy()
-    tau2_hat = tau_hat ** 2
-    tau2_true = tau_true ** 2
-    return dict(
-        rmse_tau=float(np.sqrt(((tau_hat - tau_true) ** 2).mean())),
-        rmse_tau2=float(np.sqrt(((tau2_hat - tau2_true) ** 2).mean())),
-        bias_tau2=float((tau2_hat - tau2_true).mean()),
     )

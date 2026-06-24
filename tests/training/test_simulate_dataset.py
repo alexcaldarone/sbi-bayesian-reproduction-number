@@ -8,7 +8,7 @@ from sbi_bayesianreproductionnumber.training.simulate_dataset import (
     simulate_L_D_batch,
     simulate_L_I_D_batch,
     simulate_theta_D,
-    stack_joint_L_tau,
+    stack_joint_L_tau2,
 )
 
 LAM0 = 150.0
@@ -46,15 +46,15 @@ def test_simulate_L_I_D_batch_shapes():
     assert torch.isfinite(L).all()
 
 
-def test_stack_joint_L_tau():
+def test_stack_joint_L_tau2():
     L = torch.randn(5, N_DYN)
-    tau = torch.arange(5, dtype=torch.float32)
-    joint = stack_joint_L_tau(L, tau)
+    tau2 = torch.arange(5, dtype=torch.float32)
+    joint = stack_joint_L_tau2(L, tau2)
     assert joint.shape == (5, N_DYN + 1)
-    assert torch.equal(joint[:, N_DYN], tau)
+    assert torch.equal(joint[:, N_DYN], tau2)
     assert torch.equal(joint[:, :N_DYN], L)
 
 
-def test_stack_joint_L_tau_rejects_wrong_L_width():
+def test_stack_joint_L_tau2_rejects_wrong_L_width():
     with pytest.raises(AssertionError):
-        stack_joint_L_tau(torch.randn(5, N_DYN - 1), torch.zeros(5))
+        stack_joint_L_tau2(torch.randn(5, N_DYN - 1), torch.zeros(5))

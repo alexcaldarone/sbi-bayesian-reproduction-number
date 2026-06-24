@@ -69,7 +69,7 @@ def main() -> None:
         log_every=max(1, N_TEST // 5),
     )
 
-    print("Training AutoRegressiveLIFlow ...")
+    print("Training LIFlow ...")
     model = train_model(
         L_train,
         I_train,

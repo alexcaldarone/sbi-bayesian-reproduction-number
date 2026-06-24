@@ -1,11 +1,11 @@
-"""SBC for Phase-3-style joint (L, tau) recovery on the real-R simulator.
+"""SBC for joint (L, tau²) recovery on the real-R simulator.
 
 Trains NPE (with CNN+BiLSTM embedding) to recover BOTH the full latent log-R path L
-and the random-walk step size tau from D. theta = [L (n_dyn), tau]; the simulator uses
-R_e = exp(L) with L = log(R_true) + cumsum(N(0, tau^2)), so D depends on (L, tau).
+and the random-walk variance tau² from D. theta = [L (n_dyn), tau²]; the simulator uses
+tau = sqrt(tau²) at the generation boundary.
 
 This is the Phase-3 sibling of `sbc_real_r_L_embedded.py` (which fixes tau): here tau is a
-free parameter, so we obtain a posterior over tau (and tau^2).
+free parameter, so we obtain a posterior over tau² and report tau diagnostics via sqrt.
 
 Output: timestamped results dir with `sbc_real_r_L.png` (L diagnostics, 4-panel),
 `sbc_real_r_L_tau_tau.png` (tau / tau^2 diagnostics, 4-panel), and `sbc_metrics.json`.
@@ -17,22 +17,19 @@ import json
 import numpy as np
 import pandas as pd
 import torch
-from torch.distributions import Independent, Normal
-from sbi.utils import BoxUniform, MultipleIndependent
 from scipy.stats import kstest
-from sbi.inference import SNPE
-from sbi.neural_nets import posterior_nn
 from tqdm import tqdm
 
 from scripts._common import REPO_ROOT, make_results_dir, seed_all
 from scripts.real_data_based_epidemic import simulate_epidemic_real_data_batch
-from sbi_bayesianreproductionnumber.models.sbi.epidemic_embedding import (
-    EpidemicEmbedding,
+from sbi_bayesianreproductionnumber.models.estimators import (
+    JointSequenceEstimator,
 )
 from sbi_bayesianreproductionnumber.simulator.data import (
     load_ch_window,
     stl_smooth,
 )
+from sbi_bayesianreproductionnumber.training.priors import build_tau2_prior
 
 
 N_TRAIN = 10_000
@@ -40,7 +37,8 @@ N_TEST = 200
 N_POST_SAMPLES = 1000
 N_TEST_SHOWN = 9          # 3x3 grid in test-trajectory plot
 SEED = 17
-TAU_LOW, TAU_HIGH = 0.003, 0.1   # tau prior support (was fixed in the Phase-2 script)
+TAU2_CONCENTRATION = 3.0
+TAU2_RATE = 3e-3
 K_M = 28
 L_PRIOR_SD = 1.5
 # Embedding (npe_embedded.yaml defaults)
@@ -52,19 +50,20 @@ BIDIRECTIONAL = True
 # Density estimator
 HIDDEN_FEATURES = 64
 NUM_TRANSFORMS = 5
+MAX_NUM_EPOCHS = None
 DEVICE = "cpu"
 
 
 def parse_args():
     """CLI overrides for the module-level hyperparameters (defaults = constants above)."""
-    p = argparse.ArgumentParser(description="SBC for joint (L, tau) recovery (real-R sim).")
+    p = argparse.ArgumentParser(description="SBC for joint (L, tau²) recovery (real-R sim).")
     p.add_argument("--n-train", type=int, default=N_TRAIN)
     p.add_argument("--n-test", type=int, default=N_TEST)
     p.add_argument("--n-post-samples", type=int, default=N_POST_SAMPLES)
     p.add_argument("--n-test-shown", type=int, default=N_TEST_SHOWN)
     p.add_argument("--seed", type=int, default=SEED)
-    p.add_argument("--tau-low", type=float, default=TAU_LOW)
-    p.add_argument("--tau-high", type=float, default=TAU_HIGH)
+    p.add_argument("--tau2-concentration", type=float, default=TAU2_CONCENTRATION)
+    p.add_argument("--tau2-rate", type=float, default=TAU2_RATE)
     p.add_argument("--k-m", type=int, default=K_M)
     p.add_argument("--l-prior-sd", type=float, default=L_PRIOR_SD)
     p.add_argument("--summary-dim", type=int, default=SUMMARY_DIM)
@@ -75,19 +74,25 @@ def parse_args():
                    default=BIDIRECTIONAL)   # --bidirectional / --no-bidirectional
     p.add_argument("--hidden-features", type=int, default=HIDDEN_FEATURES)
     p.add_argument("--num-transforms", type=int, default=NUM_TRANSFORMS)
+    p.add_argument("--max-num-epochs", type=int, default=MAX_NUM_EPOCHS)
     p.add_argument("--device", default=DEVICE)
     p.add_argument("--tag", default="")      # appended to results dir to avoid collisions
     return p.parse_args()
 
 
-def sample_LtauD_batch(N, rng):
-    """Draw N (L, tau, D) triples; tau ~ U(TAU_LOW, TAU_HIGH) per trajectory."""
-    taus = rng.uniform(TAU_LOW, TAU_HIGH, size=N)
+def sample_Ltau2D_batch(N, rng):
+    """Draw N (L, tau², D) triples; simulator consumes tau = sqrt(tau²)."""
+    tau2 = build_tau2_prior(
+        concentration=TAU2_CONCENTRATION,
+        rate=TAU2_RATE,
+        device=DEVICE,
+    ).sample((N,)).squeeze(-1)
+    taus = tau2.sqrt().detach().cpu().numpy()
     R_e, _, D = simulate_epidemic_real_data_batch(
         taus, rng=rng, r_e_mode="exp_L",
     )
     L = np.log(R_e)
-    return L.astype(np.float32), taus.astype(np.float32), D.astype(np.float32)
+    return L.astype(np.float32), tau2.detach().cpu().numpy().astype(np.float32), D.astype(np.float32)
 
 
 def per_time_coverage(L_true, samples_3d, levels=(0.5, 0.8, 0.9, 0.95)):
@@ -211,16 +216,12 @@ def plot_tau(real_tau_samples, tau_ranks, taus_test, tau_post_means,
     # Panel 2 — tau posterior at real D.
     ax = axes[0, 1]
     ax.hist(real_tau_samples, bins=40, color="C0", alpha=0.8, edgecolor="white")
-    ax.axvline(TAU_LOW, color="gray", linestyle="--", linewidth=1)
-    ax.axvline(TAU_HIGH, color="gray", linestyle="--", linewidth=1,
-               label=f"prior support [{TAU_LOW}, {TAU_HIGH}]")
     ax.set_xlabel(r"$\tau$")
     ax.set_ylabel("count")
     ax.set_title(
         f"Posterior over $\\tau$ at real D\n"
         f"mean = {real_tau_samples.mean():.4f},  sd = {real_tau_samples.std():.4f}"
     )
-    ax.legend()
 
     # Panel 3 — tau SBC rank histogram.
     ax = axes[1, 0]
@@ -238,12 +239,13 @@ def plot_tau(real_tau_samples, tau_ranks, taus_test, tau_post_means,
     ax = axes[1, 1]
     tau_corr = float(np.corrcoef(taus_test, tau_post_means)[0, 1])
     ax.scatter(taus_test, tau_post_means, color="C0", alpha=0.5, s=18)
-    ax.plot([TAU_LOW, TAU_HIGH], [TAU_LOW, TAU_HIGH],
+    tau_min = float(min(taus_test.min(), tau_post_means.min()))
+    tau_max = float(max(taus_test.max(), tau_post_means.max()))
+    ax.plot([tau_min, tau_max], [tau_min, tau_max],
             color="gray", linestyle=":",
             label=f"ideal recovery (Pearson r = {tau_corr:.2f})")
     ax.set_xlabel("true τ")
     ax.set_ylabel("posterior mean τ")
-    ax.set_xlim(TAU_LOW, TAU_HIGH)
     ax.set_title(f"τ recovery scatter (n={len(taus_test)})")
     ax.legend()
 
@@ -309,8 +311,8 @@ def save_csvs(results_dir, real_samples, samples_3d, L_test, ranks, cov,
         "n_train": N_TRAIN,
         "n_test": N_TEST,
         "n_post_samples": N_POST_SAMPLES,
-        "tau_low": TAU_LOW,
-        "tau_high": TAU_HIGH,
+        "tau2_concentration": TAU2_CONCENTRATION,
+        "tau2_rate": TAU2_RATE,
         "n_dyn": n_dyn,
     }]).to_csv(results_dir / "metrics.csv", index=False)
 
@@ -387,16 +389,17 @@ def save_csvs(results_dir, real_samples, samples_3d, L_test, ranks, cov,
 
 def main():
     args = parse_args()
-    global N_TRAIN, N_TEST, N_POST_SAMPLES, N_TEST_SHOWN, SEED, TAU_LOW, TAU_HIGH, K_M, \
-        L_PRIOR_SD, SUMMARY_DIM, CNN_BRANCH_CHANNELS, LSTM_HIDDEN, LSTM_LAYERS, \
-        BIDIRECTIONAL, HIDDEN_FEATURES, NUM_TRANSFORMS, DEVICE
+    global N_TRAIN, N_TEST, N_POST_SAMPLES, N_TEST_SHOWN, SEED, TAU2_CONCENTRATION, \
+        TAU2_RATE, K_M, L_PRIOR_SD, SUMMARY_DIM, CNN_BRANCH_CHANNELS, LSTM_HIDDEN, \
+        LSTM_LAYERS, BIDIRECTIONAL, HIDDEN_FEATURES, NUM_TRANSFORMS, MAX_NUM_EPOCHS, \
+        DEVICE
     N_TRAIN = args.n_train
     N_TEST = args.n_test
     N_POST_SAMPLES = args.n_post_samples
     N_TEST_SHOWN = args.n_test_shown
     SEED = args.seed
-    TAU_LOW = args.tau_low
-    TAU_HIGH = args.tau_high
+    TAU2_CONCENTRATION = args.tau2_concentration
+    TAU2_RATE = args.tau2_rate
     K_M = args.k_m
     L_PRIOR_SD = args.l_prior_sd
     SUMMARY_DIM = args.summary_dim
@@ -406,6 +409,7 @@ def main():
     BIDIRECTIONAL = args.bidirectional
     HIDDEN_FEATURES = args.hidden_features
     NUM_TRANSFORMS = args.num_transforms
+    MAX_NUM_EPOCHS = args.max_num_epochs
     DEVICE = args.device
 
     seed_all(SEED)
@@ -420,55 +424,40 @@ def main():
     T_D = n_dyn - K_M + 1
     log_R_true = np.log(R_true)
 
-    # Joint (L, tau) prior: per-coord Normal over L, BoxUniform over tau.
-    prior_L = Independent(
-        Normal(
-            torch.zeros(n_dyn, device=DEVICE),
-            L_PRIOR_SD * torch.ones(n_dyn, device=DEVICE),
-        ),
-        reinterpreted_batch_ndims=1,
-    )
-    prior_tau = BoxUniform(
-        low=torch.tensor([TAU_LOW], dtype=torch.float32, device=DEVICE),
-        high=torch.tensor([TAU_HIGH], dtype=torch.float32, device=DEVICE),
-    )
-    # device=DEVICE is required: MultipleIndependent defaults to "cpu" and moves all
-    # sub-distributions there, overriding the device of prior_L / prior_tau (sbi
-    # user_input_checks_utils.py). Without it, GPU training fails the prior-device check.
-    prior = MultipleIndependent([prior_L, prior_tau], device=DEVICE)
-
-    print(f"Generating {N_TRAIN} training (L, tau, D) triples "
-          f"(tau ~ U[{TAU_LOW}, {TAU_HIGH}]) ...")
-    L_train, tau_train, D_train = sample_LtauD_batch(N_TRAIN, rng)
-    theta_train_np = np.concatenate([L_train, tau_train[:, None]], axis=1)  # (N, n_dyn+1)
-    theta_train = torch.from_numpy(theta_train_np).to(DEVICE)
-    x_train = torch.from_numpy(D_train).to(DEVICE)
+    print(f"Generating {N_TRAIN} training (L, tau², D) triples "
+          f"(tau² ~ InvGamma({TAU2_CONCENTRATION}, {TAU2_RATE})) ...")
+    L_train, tau2_train, D_train = sample_Ltau2D_batch(N_TRAIN, rng)
 
     print(f"Generating {N_TEST} held-out test triples ...")
-    L_test, tau_test, D_test = sample_LtauD_batch(N_TEST, rng)
+    L_test, tau2_test, D_test = sample_Ltau2D_batch(N_TEST, rng)
+    tau_test = np.sqrt(tau2_test)
 
-    print("Building embedding + NPE ...")
-    embedding = EpidemicEmbedding(
+    print("Building JointSequenceEstimator ...")
+    est = JointSequenceEstimator(
+        L_sd=L_PRIOR_SD,
+        tau2_concentration=TAU2_CONCENTRATION,
+        tau2_rate=TAU2_RATE,
+        density_estimator="maf",
         summary_dim=SUMMARY_DIM,
         cnn_branch_channels=CNN_BRANCH_CHANNELS,
         lstm_hidden=LSTM_HIDDEN,
         lstm_layers=LSTM_LAYERS,
         bidirectional=BIDIRECTIONAL,
-    ).to(DEVICE)
-    de = posterior_nn(
-        model="maf",
-        embedding_net=embedding,
         hidden_features=HIDDEN_FEATURES,
         num_transforms=NUM_TRANSFORMS,
-        z_score_theta="independent",
-        z_score_x="none",  # embedding does log1p; raw x has outlier D up to LAM_CAP
+        device=DEVICE,
+        n_dyn=n_dyn,
     )
-    inference = SNPE(prior=prior, density_estimator=de, device=DEVICE)
-    inference.append_simulations(theta_train, x_train)
 
     print("Training NPE ...")
-    estimator = inference.train(show_train_summary=True)
-    posterior = inference.build_posterior(estimator)
+    est.fit(
+        torch.from_numpy(L_train).to(DEVICE),
+        torch.from_numpy(tau2_train).to(DEVICE),
+        torch.from_numpy(D_train).to(DEVICE),
+        show_train_summary=True,
+        **({} if MAX_NUM_EPOCHS is None else {"max_num_epochs": MAX_NUM_EPOCHS}),
+    )
+    posterior = est.posterior
 
     print("Sampling per-test posteriors and computing SBC ranks ...")
     samples_3d = np.empty((N_TEST, N_POST_SAMPLES, n_dyn), dtype=np.float32)  # L only
@@ -477,11 +466,9 @@ def main():
     tau_ranks = np.empty(N_TEST, dtype=np.int64)
     for i in tqdm(range(N_TEST), desc="SBC"):
         x_obs = torch.from_numpy(D_test[i]).unsqueeze(0).to(DEVICE)
-        s = posterior.sample(
-            (N_POST_SAMPLES,), x=x_obs, show_progress_bars=False,
-        ).cpu().numpy()                            # (N_POST_SAMPLES, n_dyn+1)
-        L_s = s[:, :n_dyn]
-        tau_s = s[:, n_dyn]
+        L_s_t, tau2_s_t = est.sample_posterior(N_POST_SAMPLES, x_obs)
+        L_s = L_s_t.detach().cpu().numpy()
+        tau_s = tau2_s_t.sqrt().detach().cpu().numpy()
         samples_3d[i] = L_s
         tau_samples_2d[i] = tau_s
         ranks[i] = (L_s < L_test[i][None, :]).sum(axis=0)
@@ -505,11 +492,9 @@ def main():
     real_D_t, method_label = stl_smooth(ch_raw)
     real_D = real_D_t.numpy().astype(np.float32)
     x_real = torch.from_numpy(real_D).unsqueeze(0).to(DEVICE)
-    real_full = posterior.sample(
-        (N_POST_SAMPLES,), x=x_real, show_progress_bars=False,
-    ).cpu().numpy()                                # (N_POST_SAMPLES, n_dyn+1)
-    real_samples = real_full[:, :n_dyn]            # L
-    real_tau_samples = real_full[:, n_dyn]         # tau
+    real_L_t, real_tau2_t = est.sample_posterior(N_POST_SAMPLES, x_real)
+    real_samples = real_L_t.detach().cpu().numpy()
+    real_tau_samples = real_tau2_t.sqrt().detach().cpu().numpy()
     real_q10, real_q50, real_q90 = np.percentile(
         real_samples, [10, 50, 90], axis=0,
     )
@@ -577,7 +562,11 @@ def main():
         "n_train": N_TRAIN,
         "n_test": N_TEST,
         "n_post_samples": N_POST_SAMPLES,
-        "tau_prior": [TAU_LOW, TAU_HIGH],
+        "tau2_prior": {
+            "distribution": "InverseGamma",
+            "concentration": TAU2_CONCENTRATION,
+            "rate": TAU2_RATE,
+        },
         "n_dyn": n_dyn,
         "T_D": T_D,
         "L_prior_sd": L_PRIOR_SD,
@@ -592,6 +581,7 @@ def main():
             "model": "maf",
             "hidden_features": HIDDEN_FEATURES,
             "num_transforms": NUM_TRANSFORMS,
+            "max_num_epochs": MAX_NUM_EPOCHS,
         },
         "ks_statistic_ranks_vs_uniform": float(ks_stat),
         "ks_pvalue_ranks_vs_uniform": float(ks_p),

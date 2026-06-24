@@ -1,7 +1,5 @@
 """Tests for the SBI prior factory functions."""
 
-import math
-
 import numpy as np
 import pytest
 import torch
@@ -13,22 +11,23 @@ from sbi_bayesianreproductionnumber.simulator.latent_process import (
     prior_mean_curve,
 )
 from sbi_bayesianreproductionnumber.training.priors import (
-    build_joint_prior,
     build_L_prior,
     build_L_prior_ou,
-    build_L_tau_prior,
+    build_L_tau2_prior,
     build_logR0_prior,
+    build_tau2_prior,
 )
 
 
-def test_build_joint_prior_sample_shape_and_tau_range():
-    low_tau2, high_tau2 = 1e-5, 1e-2
-    prior = build_joint_prior(low_tau2=low_tau2, high_tau2=high_tau2)
-    s = prior.sample((256,))
-    assert s.shape == (256, 2)
-    tau = s[:, 0]
-    assert tau.min() >= math.sqrt(low_tau2) - 1e-6
-    assert tau.max() <= math.sqrt(high_tau2) + 1e-6
+def test_build_tau2_prior_is_inverse_gamma():
+    from torch.distributions import Independent, InverseGamma
+
+    prior = build_tau2_prior(concentration=3.0, rate=3e-3)
+    assert isinstance(prior, Independent)
+    assert isinstance(prior.base_dist, InverseGamma)
+    s = prior.sample((512,))
+    assert s.shape == (512, 1)
+    assert (s > 0).all()  # variance is strictly positive
     assert torch.isfinite(prior.log_prob(s)).all()
 
 
@@ -67,7 +66,15 @@ def test_build_L_prior_ou_rejects_bad_params():
         build_L_prior_ou(phi=0.9, sigma=0.0)
 
 
-def test_build_L_tau_prior_sample_shape():
-    prior = build_L_tau_prior(L_sd=1.5, low_tau=0.005, high_tau=1.0)
+def test_build_L_tau2_prior_sample_shape():
+    prior = build_L_tau2_prior(L_sd=1.5, concentration=3.0, rate=3e-3)
     s = prior.sample((10,))
     assert s.shape == (10, N_DYN + 1)
+    assert (s[:, N_DYN] > 0).all()  # τ² coordinate is positive
+
+
+def test_build_L_tau2_prior_passes_process_prior():
+    from sbi.utils.user_input_checks import process_prior
+
+    _, ndim, _ = process_prior(build_L_tau2_prior())
+    assert ndim == N_DYN + 1

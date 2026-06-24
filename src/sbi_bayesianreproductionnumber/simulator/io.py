@@ -6,9 +6,10 @@ Layout:
         metadata.json     # hyperparameters + lam0_seed
 
 CSV columns:
-    Phase 1: tau, log_R0, D_0..D_{T-1}
-    Phase 2/3: tau, log_R0, L_0..L_{N_DYN-1}, D_0..D_{T-1}
-    + W1 (store_I): tau, log_R0, L_0..L_{N_DYN-1}, I_0..I_{N_DYN-1}, D_0..D_{T-1}
+    base:           tau2, log_R0, L_0..L_{N_DYN-1}, D_0..D_{T-1}
+    + I (store_I):  tau2, log_R0, L_0..L_{N_DYN-1}, I_0..I_{N_DYN-1}, D_0..D_{T-1}
+
+`tau2` is the random-walk innovation variance τ² (the simulator consumes τ = sqrt(τ²)).
 """
 
 from __future__ import annotations
@@ -24,9 +25,9 @@ def load_simulated_dataset(dir_path: str | Path) -> dict:
     """Read a timestamped simulated-dataset dir; return tensors + metadata.
 
     Returns a dict with keys:
-        theta:      Tensor (N, 2)        — columns [tau, log_R0]
+        theta:      Tensor (N, 2)        — columns [tau2, log_R0]
         L:          Tensor (N, N_DYN) | None  — present iff CSV has L_* columns
-        I:          Tensor (N, N_DYN) | None  — present iff CSV has I_* columns (W1)
+        I:          Tensor (N, N_DYN) | None  — present iff CSV has I_* columns
         D:          Tensor (N, T)
         lam0_seed:  float
         metadata:   dict (the parsed metadata.json)
@@ -44,7 +45,7 @@ def load_simulated_dataset(dir_path: str | Path) -> dict:
         metadata = json.load(f)
 
     cols = list(df.columns)
-    theta_cols = ["tau", "log_R0"]
+    theta_cols = ["tau2", "log_R0"]
     L_cols = [c for c in cols if c.startswith("L_")]
     I_cols = [c for c in cols if c.startswith("I_")]
     D_cols = [c for c in cols if c.startswith("D_")]

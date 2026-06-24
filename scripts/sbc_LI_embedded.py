@@ -2,7 +2,7 @@
 
 Mirrors scripts/sbc_real_r_L_embedded.py, but targets the W1 implementation that jointly
 recovers the latent log-R path L and the latent infection trajectory I
-(`AutoRegressiveLIFlow`). Ground-truth (L, I, D) triples are simulated with the stationary
+(`LIFlow`). Ground-truth (L, I, D) triples are simulated with the stationary
 AR(1)/OU latent (non-degenerate infections), the flow is trained, then we run SBC ranks +
 per-time coverage for both L and I on held-out simulations.
 
@@ -28,10 +28,10 @@ from sbi_bayesianreproductionnumber.evaluation.metrics import (
     per_time_coverage,
     trajectory_summary,
 )
-from sbi_bayesianreproductionnumber.models.sbi import AutoRegressiveLIFlow
+from sbi_bayesianreproductionnumber.models.sbi import LIFlow
 from sbi_bayesianreproductionnumber.simulator.constants import K_m, N_DYN, T
 from sbi_bayesianreproductionnumber.simulator.latent_process import prior_mean_curve
-from sbi_bayesianreproductionnumber.training.custom_loops import train_li_flow
+from sbi_bayesianreproductionnumber.training.custom_loops import train_flow
 from sbi_bayesianreproductionnumber.training.simulate_dataset import simulate_L_I_D_batch
 
 # Defaults (all overridable on the CLI).
@@ -345,13 +345,13 @@ def main():
     L_tr, I_tr, D_tr = sample_LID_batch(args.n_train, args.seed, **common)
     L_te, I_te, D_te = sample_LID_batch(args.n_test, args.seed + 1, **common)
 
-    print(f"Training AutoRegressiveLIFlow on {device} ...")
-    model = AutoRegressiveLIFlow(lstm_hidden=args.lstm_hidden,
-                                 gru_hidden=args.gru_hidden).to(device)
-    model = train_li_flow(
+    print(f"Training LIFlow on {device} ...")
+    model = LIFlow(lstm_hidden=args.lstm_hidden,
+                   gru_hidden=args.gru_hidden).to(device)
+    model = train_flow(
         model,
-        torch.from_numpy(L_tr).to(device),
-        torch.from_numpy(I_tr).to(device),
+        (torch.from_numpy(L_tr).to(device),
+         torch.from_numpy(I_tr).to(device)),
         torch.from_numpy(D_tr).to(device),
         n_epochs=args.n_epochs, lr=args.lr, batch=args.batch, device=device,
     )

@@ -1,24 +1,41 @@
 # scripts/
 
-Driver scripts for simulating epidemic datasets, training the SBI / point estimators, and running comparisons. None of them are imports — they are entry points.
+Driver scripts for simulating epidemic datasets, training the two sequence estimators, and
+running comparisons. None of them are imports — they are entry points.
 
-All Python scripts assume `PYTHONPATH=src` (so the package under `src/sbi_bayesianreproductionnumber/` is importable). The `.sh` wrappers set this for you.
+All Python scripts assume `PYTHONPATH=src` (so the package under
+`src/sbi_bayesianreproductionnumber/` is importable). The `.sh` wrappers set this for you.
+
+The repository estimates the full latent log-R path `L` together with the random-walk
+innovation variance `τ²` (InverseGamma prior). There are two interchangeable models behind
+a common base (`models.estimators.BaseSequenceEstimator`):
+
+- **joint** (`JointSequenceEstimator`) — estimates the whole `(L, τ²)` sequence at once
+  with a single sbi normalizing flow.
+- **factorized** (`FactorizedSequenceEstimator`) — estimates the same target via the
+  autoregressive factorization `p(L, τ² | D)` (`LTauFlow`).
+
+A third specialization, `LIFlow`, additionally recovers the latent infection trajectory `I`
+(used by the EU real-data pipeline).
 
 ## Common conventions
 
 - `--config FILE` always points at a YAML under `configs/`.
-- `--results-dir DIR` lets you append work to an existing timestamped dir under `results/`. Without it each script creates a fresh `results/YYYY-MM-DD-HHMM/`.
-- `--dataset-path DIR` overrides whatever `dataset.path` is in the YAML. Used by the `.sh` wrappers to chain stages.
+- `--results-dir DIR` lets you append work to an existing timestamped dir under `results/`.
+  Without it each script creates a fresh `results/YYYY-MM-DD-HHMM/`.
+- `--dataset-path DIR` overrides whatever `dataset.path` is in the YAML.
 - `--num-sims N` truncates the loaded training set, useful for smoke runs.
-- `--name STEM` controls the checkpoint filename (`<results-dir>/checkpoints/<stem>.pt`).
-- Outputs land in `results/YYYY-MM-DD-HHMM/` (`checkpoints/`, `plots/`, `metrics.csv`, `config.json`). Datasets land in `data/simulated/YYYY-MM-DD-HHMM/` (`epidemics.csv`, `metadata.json`).
+- `--name STEM` controls the checkpoint filename stem.
+- Datasets land in `data/simulated/YYYY-MM-DD-HHMM/` (`epidemics.csv`, `metadata.json`),
+  laid out as `tau2, log_R0, L_0..L_{N_DYN-1}, [I_0..], D_0..D_{T-1}`.
 
 ---
 
 ## Python scripts
 
 ### `simulate_dataset.py`
-Simulate an epidemic dataset and persist it to CSV + JSON.
+Simulate an epidemic dataset and persist it to CSV + JSON. `τ² ~ InverseGamma`; the
+simulator consumes `τ = sqrt(τ²)`. `store_I: true` in the config also records `I`.
 
 ```
 --config FILE           simulation YAML  (required)
@@ -27,127 +44,48 @@ Simulate an epidemic dataset and persist it to CSV + JSON.
 --out-dir DIR           override the full output dir (no timestamp appended)
 ```
 
-Example:
 ```
 PYTHONPATH=src python scripts/simulate_dataset.py \
   --config configs/simulation/poisson_main.yaml --num-sims 50000
 ```
 
-### `train_npe.py` / `train_nle.py` / `train_nre.py`
-Train flat-MAF SNPE / SNLE / SNRE on a Phase 1 dataset.
+### `train_joint.py`
+Train the **joint** estimator (sbi flow over flat `[L, τ²]`). Saves the pickled sbi
+posterior to `<results>/checkpoints/<name>.pkl`.
 
 ```
---config FILE           training YAML (e.g. configs/training/npe_flat.yaml)
---dataset-path DIR      override the YAML's dataset.path
---results-dir DIR       (optional) reuse an existing results dir
---num-sims N            truncate the loaded set
---name STEM             checkpoint file stem
+PYTHONPATH=src python scripts/train_joint.py \
+  --config configs/training/joint.yaml \
+  --dataset-path data/simulated/<ts> --name joint
 ```
 
-Example:
-```
-PYTHONPATH=src python scripts/train_npe.py \
-  --config configs/training/npe_flat.yaml \
-  --dataset-path data/simulated/2026-06-05-1023 \
-  --name npe
-```
+### `train_factorized.py`
+Train the **factorized** estimator (`LTauFlow`). Saves the flow `{state_dict, ctor}` to
+`<results>/checkpoints/<name>.pt`. Same flag surface as `train_joint.py`; uses
+`configs/training/factorized.yaml`.
 
-### `train_npe_embedded.py`
-Train SNPE with a CNN + BiLSTM embedding (Phase 1 §12 of the notebook). Same flags as `train_npe.py`.
+### `train_li.py`
+Train `LIFlow` to jointly recover `(L, I)`. Requires a dataset built with `store_I: true`.
+Uses `configs/training/li_flow.yaml`.
 
-### `train_point_estimator.py`
-Train the MLP point estimator for τ on a Phase 1 dataset. Same flags as `train_npe.py`.
-
-### `train_phase2_l.py`
-Train a Phase 2 model (L-path inference at fixed τ). The YAML's `method:` field decides:
-- `method: npe`         → Variant A (sbi NSF on flat 127-dim L)
-- `method: ar_l_flow`   → Variant B (custom autoregressive Gaussian flow)
+### `compare_models.py`
+Held-out comparison of the joint and factorized estimators: per-timestep `L` coverage, a
+trajectory summary, and an `L`-band plot per model.
 
 ```
---config FILE           training YAML (phase2_variant_a.yaml or phase2_variant_b.yaml)
---dataset-path DIR      Phase 2 dataset directory
---results-dir DIR
---num-sims N
---name STEM
+PYTHONPATH=src python scripts/compare_models.py \
+  --dataset-path data/simulated/<ts> \
+  --joint-ckpt results/<ts>/checkpoints/joint.pkl \
+  --factorized-ckpt results/<ts>/checkpoints/factorized.pt
 ```
 
-Example:
-```
-PYTHONPATH=src python scripts/train_phase2_l.py \
-  --config configs/training/phase2_variant_a.yaml \
-  --dataset-path data/simulated/2026-06-05-1100 --name phase2_variant_a
-```
+### `eu_li_ou_pipeline.py`
+End-to-end `LIFlow` pipeline on the ECDC EU data: simulate (OU latent) → train → apply per
+country → plot. See its `--help`.
 
-### `train_phase3_l_tau.py`
-Joint (L, τ) inference. `method: npe` → Variant A; `method: ar_l_tau_flow` → Variant B. Same flag surface as `train_phase2_l.py`.
-
-### `compare_methods.py`
-Run SBC-style evaluation over Phase 1 posteriors. Loads checkpoints from `<results-dir>/checkpoints/<name>.pt` for each method named in the YAML's `methods:` list; simulates fresh test sets per `test.observations`; writes `metrics.csv` + `plots/*.png`.
-
-```
---config FILE           evaluation YAML (configs/evaluation/compare_main.yaml)
---results-dir DIR       directory whose checkpoints/ contains the .pt files
---test-n N              override n_obs_npe and n_obs_mcmc (for smoke runs)
-```
-
-Example:
-```
-PYTHONPATH=src python scripts/compare_methods.py \
-  --config configs/evaluation/compare_main.yaml \
-  --results-dir results/2026-06-05-1023
-```
-
-### `compare_phase2.py`
-Phase 2 evaluation: held-out (L, D) coverage + L-band plots for Variant A and Variant B.
-
-```
---dataset-path DIR      Phase 2 dataset directory (required)
---results-dir DIR       directory whose checkpoints/{phase2_variant_a,b}.pt live in
---n-test N              held-out trajectories (default 50)
---n-samples N           posterior samples per test obs (default 200)
---device cuda|cpu       (default: auto)
-```
-
-Example:
-```
-PYTHONPATH=src python scripts/compare_phase2.py \
-  --dataset-path data/simulated/2026-06-05-1100 \
-  --results-dir results/2026-06-05-1100
-```
-
----
-
-## Shell wrappers
-
-### `run_phase1_all.sh`
-Simulate Phase 1 data → train NPE + NLE + NRE → run `compare_methods.py`. Single-command end-to-end Phase 1 study.
-
-```
-./scripts/run_phase1_all.sh
-
-# Env-var overrides:
-SIM_CONFIG=configs/simulation/negbin_main.yaml ./scripts/run_phase1_all.sh
-NPE_CFG=configs/training/npe_flat.yaml \
-NLE_CFG=configs/training/nle.yaml \
-NRE_CFG=configs/training/nre.yaml \
-CMP_CFG=configs/evaluation/compare_main.yaml \
-TS=2026-06-05-1500 \
-  ./scripts/run_phase1_all.sh
-```
-
-Outputs `data/simulated/$TS/` and `results/$TS/` with checkpoints, plots, and `metrics.csv`.
-
-### `run_phase2_all.sh`
-Simulate Phase 2 data → train Variant A + Variant B → run `compare_phase2.py`.
-
-```
-./scripts/run_phase2_all.sh
-
-# Switch to NegBin:
-SIM_CONFIG=configs/simulation/phase2_negbin.yaml ./scripts/run_phase2_all.sh
-```
-
-Outputs `data/simulated/$TS/` and `results/$TS/{checkpoints/phase2_variant_{a,b}.pt, plots/phase2_L_band_*.png, plots/phase2_coverage.png, metrics.csv}`.
+### Diagnostics / experiments
+`prior_predictive_check.py`, `sbc_*`, `experiment_*`, `train_sbi_ou.py`, and
+`real_data_based_epidemic.py` are standalone research/diagnostic scripts.
 
 ---
 
@@ -155,9 +93,8 @@ Outputs `data/simulated/$TS/` and `results/$TS/{checkpoints/phase2_variant_{a,b}
 
 | Want to … | Run |
 |---|---|
-| Generate a Phase 1 training set | `simulate_dataset.py --config configs/simulation/poisson_main.yaml` |
-| Train one SBI method | `train_npe.py --config … --dataset-path …` |
-| Run the whole Phase 1 comparison | `./scripts/run_phase1_all.sh` |
-| Run the whole Phase 2 comparison | `./scripts/run_phase2_all.sh` |
-| Evaluate a Phase 1 checkpoint by hand | `compare_methods.py --config … --results-dir …` |
-| Evaluate a Phase 2 checkpoint by hand | `compare_phase2.py --dataset-path … --results-dir …` |
+| Generate a training set | `simulate_dataset.py --config configs/simulation/poisson_main.yaml` |
+| Train the joint model | `train_joint.py --config configs/training/joint.yaml --dataset-path …` |
+| Train the factorized model | `train_factorized.py --config configs/training/factorized.yaml --dataset-path …` |
+| Compare the two | `compare_models.py --dataset-path … --joint-ckpt … --factorized-ckpt …` |
+| Recover (L, I) on EU data | `eu_li_ou_pipeline.py --countries all` |

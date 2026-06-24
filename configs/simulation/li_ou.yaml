@@ -1,10 +1,9 @@
-# Phase 2 + W1 on the STATIONARY AR(1)/OU latent -> non-degenerate I trajectories.
-# The L path is drawn from the OU process (driven by latent_params, NOT by tau/log_R0),
+# (L, I) dataset on the STATIONARY AR(1)/OU latent -> non-degenerate I trajectories.
+# The L path is drawn from the OU process (driven by latent_params, NOT by tau2/log_R0),
 # so infections stay in a realistic band instead of exploding to LAM_NUMERIC_CAP.
-# `store_I: true` adds I_0..I_{N_DYN-1} (the dynamic infections I[K_w:], aligned with L);
-# `tau_fixed` only fills the (unused) tau column.
-name: phase2_li_ou
-phase: phase2
+# `store_I: true` adds I_0..I_{N_DYN-1} (the dynamic infections I[K_w:], aligned with L).
+# The τ² column is drawn from the prior but is unused under the OU latent.
+name: li_ou
 store_I: true
 observation: poisson
 gamma: null
@@ -23,6 +22,7 @@ lam0:
   window_start: 2020-08-31
 
 prior:
-  tau_fixed: 0.000625
+  tau2_concentration: 3.0
+  tau2_rate: 3.0e-3
   log_R0_mean: 0.0
   log_R0_sd: 1.5

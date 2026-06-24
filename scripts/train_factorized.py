@@ -1,4 +1,8 @@
-"""Train SNRE on (tau, log_R0) from a cached simulation set."""
+"""Train the FactorizedSequenceEstimator on a (L, τ²) dataset.
+
+The autoregressive factorization p(L, τ² | D) via LTauFlow. The flow state_dict + ctor are
+saved to <results>/checkpoints/<name>.pt.
+"""
 
 from __future__ import annotations
 
@@ -29,42 +33,38 @@ def main():
     device = resolve_device(cfg.get("device"))
     results_dir = Path(args.results_dir) if args.results_dir else make_results_dir()
 
+    from sbi_bayesianreproductionnumber.models.estimators import FactorizedSequenceEstimator
     from sbi_bayesianreproductionnumber.simulator.io import load_simulated_dataset
-    from sbi_bayesianreproductionnumber.training.priors import build_joint_prior
-    from sbi_bayesianreproductionnumber.training.sbi_runner import train_snre
 
     ds_path = Path(args.dataset_path or cfg["dataset"]["path"])
     if not ds_path.is_absolute():
         ds_path = REPO_ROOT / ds_path
     ds = load_simulated_dataset(ds_path)
-    theta, D = ds["theta"], ds["D"]
+    assert ds["L"] is not None, "dataset missing L columns"
+
+    L, tau2, D = ds["L"], ds["theta"][:, 0], ds["D"]
     if args.num_sims is not None:
-        theta = theta[: args.num_sims]
-        D = D[: args.num_sims]
+        L, tau2, D = L[: args.num_sims], tau2[: args.num_sims], D[: args.num_sims]
+    print(f"Loaded {len(L)} (L, τ², D) trajectories from {ds_path}")
 
-    pr = cfg["prior"]
-    prior = build_joint_prior(
-        low_tau2=pr["low_tau2"], high_tau2=pr["high_tau2"],
-        log_R0_mean=pr.get("log_R0_mean", 0.0),
-        log_R0_sd=pr.get("log_R0_sd", 1.5),
-        device=device,
-    )
-
-    print(f"Training NRE on {len(theta)} sims  device={device}")
-    posterior = train_snre(
-        prior, theta, D,
-        training_batch_size=cfg.get("training_batch_size", 50),
-        device=device,
-    )
+    ctor = {"lstm_hidden": cfg.get("lstm_hidden", 128),
+            "gru_hidden": cfg.get("gru_hidden", 128)}
+    est = FactorizedSequenceEstimator(device=device, **ctor)
+    est.fit(L, tau2, D,
+            n_epochs=cfg.get("n_epochs", 20),
+            lr=cfg.get("lr", 1e-3),
+            batch=cfg.get("batch", 128))
 
     name = args.name or cfg["name"]
     ckpt = results_dir / "checkpoints" / f"{name}.pt"
-    torch.save(posterior, ckpt)
-    dump_config(results_dir, cfg, extras={"script": "train_nre.py",
+    ckpt.parent.mkdir(parents=True, exist_ok=True)
+    torch.save({"state_dict": est.flow.state_dict(), "ctor": ctor}, ckpt)
+
+    dump_config(results_dir, cfg, extras={"script": "train_factorized.py",
                                           "checkpoint": str(ckpt),
                                           "dataset_path": str(ds_path),
-                                          "num_sims_used": len(theta)})
-    print(f"Saved posterior -> {ckpt}")
+                                          "num_sims_used": int(L.shape[0])})
+    print(f"Saved -> {ckpt}")
     print(f"Run dir: {results_dir}")
 
 

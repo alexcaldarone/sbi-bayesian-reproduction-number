@@ -2,41 +2,48 @@
 
 Paper-faithful:
 - log_R0 ~ N(0, 1.5^2) (main.tex 668)
-- L_t    ~ N(0, sd^2) per coord — used as the SBI prior on L (Phase 2/3).
+- L_t    ~ N(0, sd^2) per coord — used as the SBI prior on L.
   This is a per-coordinate approximation; the true paper prior on L is a
   multivariate Normal with the random-walk tridiagonal covariance. The
   SBI density estimator learns the correlation structure from data; using
   per-coord Normal keeps sbi compatible without an MVN prior.
-- τ      ~ U(sqrt(low_tau2), sqrt(high_tau2))  — kept as in earlier revisions.
+- τ²     ~ InverseGamma(concentration, rate). The inverse-gamma is the conjugate
+  prior for a Gaussian variance; we estimate the random-walk innovation variance
+  τ² (not the std τ). The simulator consumes τ = sqrt(τ²) at the generation boundary.
 """
 
 from __future__ import annotations
 
-import math
-
 import torch
-from sbi.utils import BoxUniform, MultipleIndependent
-from torch.distributions import Independent, MultivariateNormal, Normal
+from sbi.utils import MultipleIndependent
+from torch.distributions import (
+    Independent,
+    InverseGamma,
+    MultivariateNormal,
+    Normal,
+)
 
 from ..simulator.constants import N_DYN
 from ..simulator.latent_process import ou_stationary_cov, prior_mean_curve
 
 
-def build_joint_prior(low_tau2: float = 1e-5, high_tau2: float = 1e-2,
-                      log_R0_mean: float = 0.0, log_R0_sd: float = 1.5,
-                      device: str = "cpu") -> MultipleIndependent:
-    """Phase 1 prior on (τ, log_R0)."""
-    prior_tau = BoxUniform(
-        low=torch.tensor([math.sqrt(low_tau2)]),
-        high=torch.tensor([math.sqrt(high_tau2)]),
-        device=device,
-    )
-    prior_log_R0 = Independent(
-        Normal(loc=torch.tensor([log_R0_mean], device=device),
-               scale=torch.tensor([log_R0_sd], device=device)),
+def build_tau2_prior(concentration: float = 3.0, rate: float = 3e-3,
+                     device: str = "cpu") -> Independent:
+    """InverseGamma prior over the random-walk innovation variance τ².
+
+    InverseGamma(α, β) has mode β/(α+1) and (for α>1) mean β/(α-1). The defaults
+    (α=3, β=3e-3 → mode≈7.5e-4, mean≈1.5e-3, i.e. τ≈0.03) place mass on roughly the
+    same band as the earlier U(τ²∈[1e-5, 1e-2]); they are weakly-informative and should
+    be validated with the prior-predictive check. Wrapped in `Independent(..., 1)` so it
+    carries a 1-D event shape and composes inside `MultipleIndependent`.
+    """
+    return Independent(
+        InverseGamma(
+            concentration=torch.tensor([concentration], device=device),
+            rate=torch.tensor([rate], device=device),
+        ),
         1,
     )
-    return MultipleIndependent([prior_tau, prior_log_R0])
 
 
 def build_logR0_prior(mean: float = 0.0, sd: float = 1.5,
@@ -49,11 +56,12 @@ def build_logR0_prior(mean: float = 0.0, sd: float = 1.5,
     )
 
 
-def build_L_prior(sd: float = 1.5, device: str = "cpu") -> Independent:
+def build_L_prior(sd: float = 1.5, device: str = "cpu",
+                  n_dyn: int = N_DYN) -> Independent:
     """Phase 2 prior over the N_DYN-dim L trajectory: per-coord N(0, sd^2)."""
     return Independent(
-        Normal(loc=torch.zeros(N_DYN, device=device),
-               scale=torch.full((N_DYN,), sd, device=device)),
+        Normal(loc=torch.zeros(n_dyn, device=device),
+               scale=torch.full((n_dyn,), sd, device=device)),
         1,
     )
 
@@ -79,14 +87,15 @@ def build_L_prior_ou(phi: float = 0.9, sigma: float = 0.05,
     return MultivariateNormal(loc=mu_t, covariance_matrix=cov_t)
 
 
-def build_L_tau_prior(L_sd: float = 1.5,
-                      low_tau: float = 0.005, high_tau: float = 1.0,
-                      device: str = "cpu") -> MultipleIndependent:
-    """Phase 3 prior over (L_{1..N_DYN}, τ)."""
-    prior_L = build_L_prior(sd=L_sd, device=device)
-    prior_tau = BoxUniform(
-        low=torch.tensor([low_tau]),
-        high=torch.tensor([high_tau]),
-        device=device,
-    )
-    return MultipleIndependent([prior_L, prior_tau])
+def build_L_tau2_prior(L_sd: float = 1.5,
+                       concentration: float = 3.0, rate: float = 3e-3,
+                       device: str = "cpu", n_dyn: int = N_DYN) -> MultipleIndependent:
+    """Joint prior over (L_{1..N_DYN}, τ²).
+
+    The target of both the joint and the factorized sequence estimators: the full
+    log-R path L plus the random-walk innovation variance τ². Event shape N_DYN + 1,
+    with the last coordinate τ² ~ InverseGamma (see `build_tau2_prior`).
+    """
+    prior_L = build_L_prior(sd=L_sd, device=device, n_dyn=n_dyn)
+    prior_tau2 = build_tau2_prior(concentration=concentration, rate=rate, device=device)
+    return MultipleIndependent([prior_L, prior_tau2], device=device)
