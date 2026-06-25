@@ -29,7 +29,7 @@ from sbi_bayesianreproductionnumber.evaluation.metrics import (
     trajectory_summary,
 )
 from sbi_bayesianreproductionnumber.models.sbi import LIFlow
-from sbi_bayesianreproductionnumber.simulator.constants import K_m, N_DYN, T
+from sbi_bayesianreproductionnumber.simulator.constants import K_m, K_w, N_DYN, T
 from sbi_bayesianreproductionnumber.simulator.latent_process import prior_mean_curve
 from sbi_bayesianreproductionnumber.training.custom_loops import train_flow
 from sbi_bayesianreproductionnumber.training.simulate_dataset import simulate_L_I_D_batch
@@ -240,8 +240,60 @@ def plot_test_grid(results_dir, sI, I_test, n_show):
     print(f"figure saved to {path}")
 
 
+def load_ch_truth(r_true_path=None, i_true_path=None, *, k_w=K_w):
+    """Load CH true R and dynamic I, aligned to the model's I_dyn target."""
+    r_true_path = r_true_path or REPO_ROOT / "data" / "raw" / "R_true_cache.json"
+    i_true_path = i_true_path or REPO_ROOT / "data" / "raw" / "I_true_poisson.csv"
+
+    with open(r_true_path) as f:
+        r_cache = json.load(f)
+    R_true = np.asarray(r_cache["R.true"], dtype=np.float32)
+
+    i_df = pd.read_csv(i_true_path)
+    if "I" not in i_df:
+        raise ValueError(f"{i_true_path} must contain an 'I' column")
+    I_full = i_df["I"].to_numpy(dtype=np.float32)
+    I_true = I_full[k_w:]
+
+    if len(I_true) != len(R_true):
+        raise ValueError(
+            "CH truth length mismatch after dropping seed infections: "
+            f"len(R.true)={len(R_true)} but len(I_true)-K_w={len(I_true)} "
+            f"(raw I length={len(I_full)}, K_w={k_w})"
+        )
+    return R_true, I_true
+
+
+def real_ch_summary_frame(R_samples, I_samples, R_true, I_true):
+    """Posterior summary cropped to the CH truth window."""
+    n_ref = len(R_true)
+    if len(I_true) != n_ref:
+        raise ValueError(f"R_true and I_true lengths differ: {n_ref} vs {len(I_true)}")
+    if R_samples.shape[1] < n_ref or I_samples.shape[1] < n_ref:
+        raise ValueError(
+            "posterior samples are shorter than CH truth: "
+            f"R_samples={R_samples.shape}, I_samples={I_samples.shape}, n_ref={n_ref}"
+        )
+
+    R_ref = R_samples[:, :n_ref]
+    I_ref = I_samples[:, :n_ref]
+    r10, r50, r90 = np.percentile(R_ref, [10, 50, 90], axis=0)
+    i10, i50, i90 = np.percentile(I_ref, [10, 50, 90], axis=0)
+    return pd.DataFrame({
+        "day": np.arange(n_ref),
+        "R_q10": r10,
+        "R_q50": r50,
+        "R_q90": r90,
+        "R_true": R_true,
+        "I_q10": i10,
+        "I_q50": i50,
+        "I_q90": i90,
+        "I_true": I_true,
+    })
+
+
 def plot_real_data(model, n_post, device, results_dir):
-    """Posterior over L and I at the smoothed real CH-window D (no ground truth overlay)."""
+    """Posterior over R and I at the smoothed real CH-window D, cropped to CH truth."""
     import matplotlib.pyplot as plt
     from sbi_bayesianreproductionnumber.simulator.data import load_ch_window, stl_smooth
 
@@ -252,17 +304,34 @@ def plot_real_data(model, n_post, device, results_dir):
     real_D_t, method_label = stl_smooth(ch_raw)
     real_D = real_D_t.numpy().astype(np.float32)[None, :]   # (1, T)
     sL, sI = sample_posteriors(model, real_D, n_post, device)
-    days = np.arange(N_DYN)
+    R_true, I_true = load_ch_truth()
+    summary = real_ch_summary_frame(np.exp(sL[0]), sI[0], R_true, I_true)
+    summary_path = results_dir / "real_ch_posterior_summary.csv"
+    summary.to_csv(summary_path, index=False)
+    print(f"real-CH posterior summary saved to {summary_path}")
+
+    days = summary["day"].to_numpy()
     fig, axes = plt.subplots(1, 2, figsize=(14, 5))
-    for ax, s, ylab, name in ((axes[0], sL[0], "L = log R", "L"),
-                              (axes[1], sI[0], "infections I", "I")):
-        q10, q50, q90 = np.percentile(s, [10, 50, 90], axis=0)
-        ax.fill_between(days, q10, q90, color="C0", alpha=0.3, label="post 10-90%")
-        ax.plot(days, q50, color="C0", label="post median")
-        ax.set_xlabel("day")
-        ax.set_ylabel(ylab)
-        ax.set_title(f"Posterior over {name} at real D (CH {method_label})")
-        ax.legend(fontsize=8)
+
+    axes[0].fill_between(days, summary["R_q10"], summary["R_q90"],
+                         color="C0", alpha=0.3, label="post 10-90%")
+    axes[0].plot(days, summary["R_q50"], color="C0", label="post median")
+    axes[0].plot(days, summary["R_true"], color="C1", linewidth=2, label="true R")
+    axes[0].axhline(1.0, color="black", lw=0.8, ls="--")
+    axes[0].set_xlabel("day")
+    axes[0].set_ylabel(r"$R_e(t)$")
+    axes[0].set_title(f"Posterior over R at real D (CH {method_label})")
+    axes[0].legend(fontsize=8)
+
+    axes[1].fill_between(days, summary["I_q10"], summary["I_q90"],
+                         color="C0", alpha=0.3, label="post 10-90%")
+    axes[1].plot(days, summary["I_q50"], color="C0", label="post median")
+    axes[1].plot(days, summary["I_true"], color="C1", linewidth=2, label="true I")
+    axes[1].set_xlabel("day")
+    axes[1].set_ylabel("infections I")
+    axes[1].set_title(f"Posterior over I at real D (CH {method_label})")
+    axes[1].legend(fontsize=8)
+
     fig.tight_layout()
     path = results_dir / "sbc_LI_real_d.png"
     fig.savefig(path, dpi=120)
