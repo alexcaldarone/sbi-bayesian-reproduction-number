@@ -24,9 +24,10 @@ def train_flow(model: nn.Module, targets: tuple[torch.Tensor, ...],
     perm = torch.randperm(n)
     val_idx, train_idx = perm[:n_val], perm[n_val:]
     tr = [t[train_idx] for t in targets] + [D_data[train_idx]]
-    va = [t[val_idx].to(device) for t in targets] + [D_data[val_idx].to(device)]
+    va = [t[val_idx] for t in targets] + [D_data[val_idx]]
 
     loader = DataLoader(TensorDataset(*tr), batch_size=batch, shuffle=True)
+    val_loader = DataLoader(TensorDataset(*va), batch_size=batch, shuffle=False)
     model.to(device)
     opt = torch.optim.Adam(model.parameters(), lr=lr)
     for ep in range(n_epochs):
@@ -44,7 +45,13 @@ def train_flow(model: nn.Module, targets: tuple[torch.Tensor, ...],
         if log_every and (ep + 1) % log_every == 0:
             model.eval()
             with torch.no_grad():
-                val_nll = -model.log_prob(*va).mean().item()
+                val_loss, val_seen = 0.0, 0
+                for val_tensors in val_loader:
+                    val_tensors = [v.to(device) for v in val_tensors]
+                    bs = val_tensors[0].size(0)
+                    val_loss += -model.log_prob(*val_tensors).mean().item() * bs
+                    val_seen += bs
+                val_nll = val_loss / val_seen if val_seen else float("nan")
             print(f"  epoch {ep + 1}/{n_epochs}  "
                   f"train NLL={ep_loss / n_seen:.3f}  val NLL={val_nll:.3f}")
     return model
