@@ -99,3 +99,29 @@ def build_L_tau2_prior(L_sd: float = 1.5,
     prior_L = build_L_prior(sd=L_sd, device=device, n_dyn=n_dyn)
     prior_tau2 = build_tau2_prior(concentration=concentration, rate=rate, device=device)
     return MultipleIndependent([prior_L, prior_tau2], device=device)
+
+
+def build_L_y_prior_ou(phi: float = 0.9, sigma: float = 0.05,
+                       mean_kind: str = "flat", mu=None,
+                       n_dyn: int = N_DYN, y_sd: float = 10.0,
+                       jitter: float = 1e-6, device: str = "cpu") -> MultipleIndependent:
+    """Joint prior over [L, y=log1p(I)] for the OU (L, I) normalizing flow — event 2*N_DYN.
+
+    The L block is the exact stationary OU MVN (``build_L_prior_ou``), matching the simulator so
+    SBC/coverage on the L path stay meaningful. The infections I are a deterministic-ish function
+    of L (renewal dynamics driven by R=exp(L)), NOT an independent latent, so there is no
+    closed-form marginal prior over y. Under single-round NPE the ``prior`` object is used only to
+    define the parameter space and for leakage correction at sampling; with full (unbounded)
+    support that correction is vacuous and the learned posterior is correct w.r.t. the true joint
+    p(L)·p(I|L) — the training pairs are simulated from the true OU process, not drawn from this
+    prior. The y block is therefore a broad full-support Normal placeholder (``y_sd`` wide), not a
+    claim about the true I marginal.
+    """
+    prior_L = build_L_prior_ou(phi=phi, sigma=sigma, mean_kind=mean_kind, mu=mu,
+                               n_dyn=n_dyn, jitter=jitter, device=device)
+    prior_y = Independent(
+        Normal(loc=torch.zeros(n_dyn, device=device),
+               scale=torch.full((n_dyn,), y_sd, device=device)),
+        1,
+    )
+    return MultipleIndependent([prior_L, prior_y], device=device)
