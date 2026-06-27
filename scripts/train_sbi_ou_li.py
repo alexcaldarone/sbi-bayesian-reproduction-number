@@ -43,6 +43,7 @@ from scripts.train_sbi_ou import (
     plot_main, plot_test_grid, real_ch_observation, save_csvs,
 )
 from sbi_bayesianreproductionnumber.models.estimators import JointLISequenceEstimator
+from sbi_bayesianreproductionnumber.models.sbi import TransformerEpidemicEmbedding
 from sbi_bayesianreproductionnumber.simulator.constants import N_DYN, T
 from sbi_bayesianreproductionnumber.simulator.latent_process import prior_mean_curve
 from sbi_bayesianreproductionnumber.training.simulate_dataset import simulate_L_I_D_batch
@@ -159,16 +160,25 @@ def run(args):
     L, I, D = simulate_li_training_set(args.n_sims, args.lam0, args.phi, args.sigma, mu,
                                        args.observation, args.gamma, args.seed)
 
-    # 2) estimator: NSF/MAF flow over [L, log1p(I)] + CNN/BiLSTM embedding
+    # 2) estimator: NSF/MAF flow over [L, log1p(I)] + summary embedding (CNN/BiLSTM or transformer)
+    embedding = None
+    if args.embedding == "transformer":
+        embedding = TransformerEpidemicEmbedding(
+            summary_dim=args.summary_dim, d_model=args.d_model, n_heads=args.n_heads,
+            n_encoder_layers=args.n_encoder_layers, n_cross_layers=args.n_cross_layers,
+            dim_feedforward=args.dim_feedforward, dropout=args.dropout,
+            use_delay_bias=args.use_delay_bias,
+        )
     est = JointLISequenceEstimator(
         phi=args.phi, sigma=args.sigma, mean_kind=args.mean_kind, mu=mu,
         density_estimator=args.density_estimator,
         summary_dim=args.summary_dim, cnn_branch_channels=args.cnn_branch_channels,
         lstm_hidden=args.lstm_hidden, lstm_layers=args.lstm_layers,
         bidirectional=args.bidirectional, hidden_features=args.hidden_features,
-        num_transforms=args.num_transforms, device=device,
+        num_transforms=args.num_transforms, embedding=embedding, device=device,
     )
-    print(f"training SNPE ({args.density_estimator.upper()} + CNN/BiLSTM embedding) "
+    emb_label = "transformer" if args.embedding == "transformer" else "CNN/BiLSTM"
+    print(f"training SNPE ({args.density_estimator.upper()} + {emb_label} embedding) "
           f"over [L, log1p(I)] ({2 * N_DYN} dims) ...")
     est.fit(L, I, D, training_batch_size=args.batch_size)
     posterior = est.posterior
@@ -250,11 +260,21 @@ def run(args):
         "target": "[L, log1p(I)]",
         "target_dim": 2 * N_DYN,
         "embedding": {
+            "kind": args.embedding,
             "summary_dim": args.summary_dim,
             "cnn_branch_channels": args.cnn_branch_channels,
             "lstm_hidden": args.lstm_hidden,
             "lstm_layers": args.lstm_layers,
             "bidirectional": args.bidirectional,
+            "transformer": {
+                "d_model": args.d_model,
+                "n_heads": args.n_heads,
+                "n_encoder_layers": args.n_encoder_layers,
+                "n_cross_layers": args.n_cross_layers,
+                "dim_feedforward": args.dim_feedforward,
+                "dropout": args.dropout,
+                "use_delay_bias": args.use_delay_bias,
+            },
         },
         "density_estimator": {
             "model": args.density_estimator,
@@ -312,12 +332,24 @@ def main():
     p.add_argument("--lam0", type=float, default=LAM0_SEED_DEFAULT)
     p.add_argument("--density-estimator", choices=["nsf", "maf"], default="nsf",
                    help="sbi normalizing-flow family for the [L, log1p(I)] target")
+    p.add_argument("--embedding", choices=["cnn_lstm", "transformer"], default="cnn_lstm",
+                   help="summary network conditioning the flow on D")
     p.add_argument("--summary-dim", type=int, default=128)
+    # CNN/BiLSTM embedding (--embedding cnn_lstm)
     p.add_argument("--cnn-branch-channels", type=int, default=32)
     p.add_argument("--lstm-hidden", type=int, default=128)
     p.add_argument("--lstm-layers", type=int, default=2)
     p.add_argument("--bidirectional", action=argparse.BooleanOptionalAction,
                    default=True)  # --bidirectional / --no-bidirectional
+    # transformer embedding (--embedding transformer)
+    p.add_argument("--d-model", type=int, default=128)
+    p.add_argument("--n-heads", type=int, default=4)
+    p.add_argument("--n-encoder-layers", type=int, default=3)
+    p.add_argument("--n-cross-layers", type=int, default=2)
+    p.add_argument("--dim-feedforward", type=int, default=256)
+    p.add_argument("--dropout", type=float, default=0.1)
+    p.add_argument("--use-delay-bias", action=argparse.BooleanOptionalAction,
+                   default=True)  # --use-delay-bias / --no-use-delay-bias
     p.add_argument("--hidden-features", type=int, default=128)
     p.add_argument("--num-transforms", type=int, default=8)
     p.add_argument("--batch-size", type=int, default=256)

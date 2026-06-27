@@ -36,6 +36,7 @@ class JointLISequenceEstimator:
                  cnn_branch_channels: int = 32, lstm_hidden: int = 128,
                  lstm_layers: int = 2, bidirectional: bool = True,
                  hidden_features: int = 128, num_transforms: int = 8,
+                 embedding: torch.nn.Module | None = None,
                  device: str = "cpu", n_dyn: int = N_DYN):
         self.device = device
         self.n_dyn = n_dyn
@@ -43,7 +44,10 @@ class JointLISequenceEstimator:
             phi=phi, sigma=sigma, mean_kind=mean_kind, mu=mu,
             y_sd=y_sd, n_dyn=n_dyn, device=device,
         )
-        self.embedding = EpidemicEmbedding(
+        # `embedding` lets callers supply an alternative summary net (e.g. a transformer);
+        # default is the CNN+BiLSTM `EpidemicEmbedding`. Either way it must map D (B, T) -> (B, summary_dim)
+        # and apply its own log1p(D) (the estimator trains with z_score_x="none").
+        self.embedding = embedding if embedding is not None else EpidemicEmbedding(
             summary_dim=summary_dim,
             cnn_branch_channels=cnn_branch_channels,
             lstm_hidden=lstm_hidden,
