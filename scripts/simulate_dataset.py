@@ -84,6 +84,9 @@ def main():
     p.add_argument("--config", required=True)
     p.add_argument("--num-sims", type=int, default=None,
                    help="override config num_sims (for smoke runs)")
+    p.add_argument("--seed", type=int, default=None,
+                   help="override config seed (e.g. freeze a held-out TEST set from the same "
+                        "config as the training set by passing a different seed)")
     p.add_argument("--out-root", default=None,
                    help="override output root (default: data/simulated/); "
                         "a timestamp subdir is appended")
@@ -94,6 +97,8 @@ def main():
     cfg = load_yaml(args.config)
     if args.num_sims is not None:
         cfg["num_sims"] = args.num_sims
+    if args.seed is not None:
+        cfg["seed"] = args.seed
     seed = int(cfg.get("seed", 0))
     seed_all(seed)
 

@@ -1,24 +1,25 @@
-"""Compare the joint vs factorized (L, τ²) estimators on a held-out dataset.
+"""Ad-hoc model comparison on a held-out dataset — a thin CLI over the evaluation framework.
 
-Loads a dataset (with L and τ²) plus a trained joint posterior (pickle) and/or a trained
-factorized flow (state_dict), draws posterior L-paths for the first N test observations,
-and reports per-timestep L coverage + a trajectory summary, with an L-band plot per model.
+Compares any number of trained models (flows or pickled sbi posteriors) on one frozen dataset,
+printing a leaderboard and writing per-model results + figures. For repeatable, config-driven
+comparisons (with the paired statistical tests) prefer ``scripts/evaluate.py``.
+
+    .venv/bin/python -m scripts.compare_models --dataset-path data/simulated/li_ou_test \
+        --model li_flow=results/<run>/checkpoints/li_flow.pt \
+        --model transformer=results/<run>/checkpoints/li_transformer_flow.pt
 """
 
 from __future__ import annotations
 
 import argparse
-import pickle
 from pathlib import Path
 
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt
-import numpy as np
-import torch
+import pandas as pd
 
-from _common import REPO_ROOT, load_yaml, make_results_dir, resolve_device  # noqa: F401
+from _common import REPO_ROOT, make_results_dir, resolve_device
 
 
 def _resolve(path: str) -> Path:
@@ -26,84 +27,49 @@ def _resolve(path: str) -> Path:
     return p if p.is_absolute() else REPO_ROOT / p
 
 
-@torch.no_grad()
-def _joint_L_samples(posterior, D, n_post, n_dyn):
-    """(n_test, n_post, n_dyn) L draws from a pickled sbi posterior."""
-    out = np.zeros((D.shape[0], n_post, n_dyn), dtype=np.float32)
-    for i in range(D.shape[0]):
-        s = posterior.sample((n_post,), x=D[i], show_progress_bars=False)
-        out[i] = s[:, :n_dyn].cpu().numpy()
-    return out
-
-
-@torch.no_grad()
-def _factorized_L_samples(flow, D, n_post, n_dyn, device):
-    out = np.zeros((D.shape[0], n_post, n_dyn), dtype=np.float32)
-    for i in range(D.shape[0]):
-        s = flow.sample(n_post, D[i].to(device))
-        out[i] = s[:, :n_dyn].cpu().numpy()
-    return out
-
-
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--dataset-path", required=True)
-    p.add_argument("--joint-ckpt", default=None, help="pickled sbi posterior (train_joint.py)")
-    p.add_argument("--factorized-ckpt", default=None,
-                   help="flow {state_dict, ctor} (train_factorized.py)")
-    p.add_argument("--n-test", type=int, default=50)
+    p.add_argument("--model", action="append", default=[], metavar="LABEL=CKPT[:KIND]",
+                   help="repeatable; e.g. li_flow=results/run/ckpt.pt or joint=post.pkl:sbi")
+    p.add_argument("--n-test", type=int, default=200)
     p.add_argument("--n-post", type=int, default=500)
     p.add_argument("--device", default="auto")
     p.add_argument("--results-dir", default=None)
+    p.add_argument("--no-plots", action="store_true")
     args = p.parse_args()
 
+    if not args.model:
+        raise SystemExit("pass at least one --model LABEL=CKPT")
+
     device = resolve_device(args.device)
-    results_dir = Path(args.results_dir) if args.results_dir else make_results_dir(
-        suffix="compare_models")
+    results_dir = (Path(args.results_dir) if args.results_dir
+                   else make_results_dir(suffix="compare_models"))
 
-    from sbi_bayesianreproductionnumber.evaluation.metrics import trajectory_summary
-    from sbi_bayesianreproductionnumber.evaluation.plots import plot_L_band, savefig
-    from sbi_bayesianreproductionnumber.evaluation.trajectory import coverage_per_t
-    from sbi_bayesianreproductionnumber.models.sbi import LTauFlow
-    from sbi_bayesianreproductionnumber.simulator.constants import N_DYN
-    from sbi_bayesianreproductionnumber.simulator.io import load_simulated_dataset
+    from sbi_bayesianreproductionnumber.evaluation.datasets import from_simulated_dir
+    from sbi_bayesianreproductionnumber.evaluation.plots import make_model_figures
+    from sbi_bayesianreproductionnumber.evaluation.posteriors import load_posterior
+    from sbi_bayesianreproductionnumber.evaluation.runner import Evaluator
 
-    ds = load_simulated_dataset(_resolve(args.dataset_path))
-    assert ds["L"] is not None, "dataset missing L columns"
-    L = ds["L"][: args.n_test]
-    D = ds["D"][: args.n_test]
-    print(f"Comparing on {len(L)} held-out observations (n_post={args.n_post})")
+    dataset = from_simulated_dir(_resolve(args.dataset_path), max_n=args.n_test)
+    print(f"Comparing on {len(dataset)} held-out cases (n_post={args.n_post})")
 
-    samples = {}
-    if args.joint_ckpt:
-        with _resolve(args.joint_ckpt).open("rb") as f:
-            posterior = pickle.load(f)
-        samples["joint"] = _joint_L_samples(posterior, D, args.n_post, N_DYN)
-    if args.factorized_ckpt:
-        ckpt = torch.load(_resolve(args.factorized_ckpt), map_location=device)
-        flow = LTauFlow(**ckpt["ctor"]).to(device)
-        flow.load_state_dict(ckpt["state_dict"])
-        flow.eval()
-        samples["factorized"] = _factorized_L_samples(flow, D, args.n_post, N_DYN, device)
+    evaluator = Evaluator(n_post=args.n_post)
+    rows = []
+    for spec in args.model:
+        label, _, rest = spec.partition("=")
+        ckpt, _, kind = rest.partition(":")
+        adapter = load_posterior(_resolve(ckpt), kind=kind or "auto", device=device)
+        res = evaluator.run(adapter, dataset, model_label=label, checkpoint=ckpt)
+        res.to_dir(results_dir / label)
+        if not args.no_plots:
+            make_model_figures(res, dataset, results_dir / label)
+        rows.append(res.summary_row())
+        print(f"[{label}] " + "  ".join(
+            f"{k}={res.summary[k]:.3f}" for k in res.summary
+            if k.endswith((".rmse", ".coverage_95"))))
 
-    if not samples:
-        raise SystemExit("pass --joint-ckpt and/or --factorized-ckpt")
-
-    for name, S in samples.items():
-        cov = coverage_per_t(S, L)
-        summ = trajectory_summary(L.cpu().numpy(), S)
-        print(f"\n[{name}] trajectory summary: "
-              + "  ".join(f"{k}={v:.3f}" for k, v in summ.items()))
-        print(f"[{name}] mean per-t coverage: "
-              + "  ".join(f"{lev}={arr.mean():.3f}" for lev, arr in cov.items()))
-
-        fig, ax = plt.subplots(figsize=(7, 4))
-        plot_L_band(ax, S[0], n_dyn=N_DYN, label=name, L_true=L[0].cpu().numpy())
-        ax.legend(fontsize=8)
-        ax.set_title(f"{name}: posterior L-band (obs 0)")
-        savefig(fig, results_dir / "plots" / f"L_band_{name}.png")
-        plt.close(fig)
-
+    pd.DataFrame(rows).to_csv(results_dir / "leaderboard.csv", index=False)
     print(f"\nRun dir: {results_dir}")
 
 

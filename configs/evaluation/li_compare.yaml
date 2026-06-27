@@ -1,0 +1,36 @@
+# Compare trained (L, I) models on one frozen held-out test set.
+#
+# Workflow:
+#   1. Freeze a test set from the SAME simulation config as training, different seed:
+#        python -m scripts.simulate_dataset --config configs/simulation/li_ou.yaml \
+#               --seed 999 --out-dir data/simulated/li_ou_test
+#   2. Train each model (scripts/train_li.py) and note its checkpoint path.
+#   3. Point each model below at its checkpoint, then:
+#        python -m scripts.evaluate --config configs/evaluation/li_compare.yaml
+#
+# Every model is scored on the identical test set, so model_comparison.csv (paired bootstrap
+# CI + Wilcoxon) is valid.
+name: li_compare
+
+dataset:
+  path: data/simulated/li_ou_test     # frozen test set (set me)
+  max_n: 200                          # cases to score (null = all)
+
+models:
+  - { label: li_flow,             checkpoint: results/<run>/checkpoints/li_flow.pt }
+  - { label: li_transformer_flow, checkpoint: results/<run>/checkpoints/li_transformer_flow.pt }
+  # - { label: joint_sbi, checkpoint: results/<run>/posterior.pkl, kind: sbi }
+
+targets: [L, R, I, log1p_I]           # tau2 also available for joint/factorized models
+metrics: [point_summary, per_time_coverage, sbc, window_summary, crossing_lag]
+levels: [0.5, 0.8, 0.9, 0.95]
+windows: [7, 14, 28]                  # nowcast-window summaries (last-k days)
+
+n_post: 1000
+seed: 0
+device: auto
+plots: true
+
+compare:
+  baseline: li_flow                   # everyone else is compared against this
+  tests: [paired_bootstrap, wilcoxon]
