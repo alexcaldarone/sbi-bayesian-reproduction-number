@@ -83,3 +83,16 @@ def stack_joint_L_tau2(L: torch.Tensor, tau2: torch.Tensor,
     """Concatenate (N, N_DYN) L with (N,) τ² -> (N, N_DYN + 1) joint target [L, τ²]."""
     assert L.shape[1] == n_dyn
     return torch.cat([L, tau2.view(-1, 1)], dim=1)
+
+
+def stack_joint_L_y(L: torch.Tensor, I: torch.Tensor,
+                    n_dyn: int = N_DYN) -> torch.Tensor:
+    """Concatenate (N, N_DYN) L with y = log1p(I) -> (N, 2*N_DYN) joint target [L, log1p(I)].
+
+    The infection block is modelled in y = log1p(I) space (counts are large and over-dispersed),
+    matching the autoregressive `LIFlow`; recover I = expm1(y) at sampling time. L and I are
+    index-aligned on the N_DYN grid (I is the dynamic block I[K_w:]; see `simulate_L_I_D`).
+    """
+    assert L.shape[1] == n_dyn and I.shape[1] == n_dyn
+    y = torch.log1p(I.clamp(min=0.0))
+    return torch.cat([L, y], dim=1)

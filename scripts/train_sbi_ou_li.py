@@ -1,0 +1,350 @@
+"""End-to-end amortized SBI over the JOINT (log-R path L, infections I) with the OU prior.
+
+Normalizing-flow counterpart to scripts/train_li.py's autoregressive-Gaussian
+``TransformerLIFlow`` / ``LIFlow``: instead of factorising p(L, I | D) into per-step diagonal
+Gaussians, this trains a single sbi NSF/MAF flow over the flat target [L, log1p(I)] (2*N_DYN dims),
+conditioned on a CNN/BiLSTM embedding of D, with training pairs drawn from the stationary OU process.
+
+Pipeline mirrors scripts/train_sbi_ou.py (which targets L only):
+  1. Stationary OU prior over L (+ a full-support placeholder over y=log1p(I); see
+     training.priors.build_L_y_prior_ou for why I cannot have an independent marginal prior).
+  2. Simulate (L, I, D) triples from the SAME OU process (latent="ou").
+  3. Train SNPE with an NSF (default) or MAF density estimator + CNN/BiLSTM embedding.
+  4. SBC + per-time coverage on BOTH the L block (R = exp L) and the I block, on a held-out OU
+     test set, and — by default — posterior inference on the real Swiss CH detections.
+  5. Save the posterior, figures, a metrics JSON, and CSVs.
+
+The L-block diagnostics reuse the helper suite from scripts/train_sbi_ou.py verbatim; the I-block
+gets its own (linear-space) figure + coverage/KS.
+
+Examples:
+  python -m scripts.train_sbi_ou_li --smoke                       # tiny, fast wiring check
+  python -m scripts.train_sbi_ou_li --n-sims 30000 --device cuda
+  python -m scripts.train_sbi_ou_li --density-estimator maf --mean-kind smooth
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import pickle
+
+import numpy as np
+import pandas as pd
+import torch
+from scipy.stats import kstest
+from tqdm import tqdm
+
+from scripts._common import (  # noqa: F401 — import adds src/ to sys.path
+    REPO_ROOT, dump_config, make_results_dir, resolve_device, seed_all,
+)
+from scripts.train_sbi_ou import (
+    LAM0_SEED_DEFAULT, load_R_true_reference, per_time_coverage, plot_extra,
+    plot_main, plot_test_grid, real_ch_observation, save_csvs,
+)
+from sbi_bayesianreproductionnumber.models.estimators import JointLISequenceEstimator
+from sbi_bayesianreproductionnumber.simulator.constants import N_DYN, T
+from sbi_bayesianreproductionnumber.simulator.latent_process import prior_mean_curve
+from sbi_bayesianreproductionnumber.training.simulate_dataset import simulate_L_I_D_batch
+
+
+def simulate_li_training_set(n_sims, lam0_seed, phi, sigma, mu, observation, gamma, seed):
+    """Draw (L, I, D) triples from the OU prior. theta rows are dummy (OU is param-free)."""
+    dummy_theta = torch.zeros(n_sims, 2)
+    latent_params = {"phi": phi, "sigma": sigma, "mu": mu}
+    L, I, D = simulate_L_I_D_batch(
+        dummy_theta, lam0_seed, observation=observation, gamma=gamma, seed=seed,
+        latent="ou", latent_params=latent_params,
+    )
+    return L, I, D  # (n_sims, N_DYN), (n_sims, N_DYN), (n_sims, T)
+
+
+def sbc_sample_blocks(posterior, D_test, L_test, I_test, n_post, device):
+    """Sample [L, log1p(I)] posteriors per test obs; split into L and I blocks.
+
+    Returns (L_samples, I_samples, L_ranks, I_ranks) where the *_samples are
+    (N_TEST, n_post, N_DYN) and *_ranks are (N_TEST, N_DYN). I is mapped back from y=log1p(I).
+    """
+    n_test = D_test.shape[0]
+    L_s = np.empty((n_test, n_post, N_DYN), dtype=np.float32)
+    I_s = np.empty((n_test, n_post, N_DYN), dtype=np.float32)
+    L_ranks = np.empty((n_test, N_DYN), dtype=np.int64)
+    I_ranks = np.empty((n_test, N_DYN), dtype=np.int64)
+    for i in tqdm(range(n_test), desc="SBC"):
+        x_obs = D_test[i].unsqueeze(0).to(device)
+        s = posterior.sample((n_post,), x=x_obs, show_progress_bars=False).cpu().numpy()
+        ls = s[:, :N_DYN]
+        is_ = np.expm1(s[:, N_DYN:]).clip(min=0.0)
+        L_s[i], I_s[i] = ls, is_
+        L_ranks[i] = (ls < L_test[i][None, :]).sum(axis=0)
+        I_ranks[i] = (is_ < I_test[i][None, :]).sum(axis=0)
+    return L_s, I_s, L_ranks, I_ranks
+
+
+def plot_i_block(ranks, cov, samples_3d, I_test, real_I, n_dyn, n_post, ks_p, out_path):
+    """4-panel I-block diagnostic (linear infections space): rank hist, coverage, recovery, real D."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    fig, axes = plt.subplots(2, 2, figsize=(14, 10))
+    days = np.arange(n_dyn)
+
+    # Panel 1 — aggregated SBC rank histogram (I).
+    ax = axes[0, 0]
+    agg = ranks.reshape(-1)
+    n_bins = 40
+    ax.hist(agg, bins=n_bins, color="C4", alpha=0.8, edgecolor="white")
+    expected = len(agg) / n_bins
+    ax.axhline(expected, color="C1", linestyle="--", label=f"uniform expected = {expected:.0f}")
+    ax.set_xlabel(f"rank of true I[t] among {n_post} samples (aggregated over t)")
+    ax.set_ylabel("count")
+    ax.set_title(f"Aggregated SBC rank histogram — I  (KS p vs uniform = {ks_p:.3g})")
+    ax.legend()
+
+    # Panel 2 — per-time coverage (I).
+    ax = axes[0, 1]
+    for level, color in zip((0.5, 0.8, 0.9, 0.95), ("C0", "C2", "C1", "C3")):
+        ax.plot(days, cov[level], color=color, label=f"nominal {level:.2f}")
+        ax.axhline(level, color=color, linestyle=":", linewidth=0.7)
+    ax.set_xlabel("day (t in dynamic phase, 0..n_dyn-1)")
+    ax.set_ylabel("empirical coverage")
+    ax.set_ylim(0, 1)
+    ax.set_title("Per-time coverage at nominal levels — I")
+    ax.legend(loc="lower right", fontsize=8)
+
+    # Panel 3 — one held-out I recovery.
+    ax = axes[1, 0]
+    idx = samples_3d.shape[0] // 2
+    q10, q50, q90 = np.percentile(samples_3d[idx], [10, 50, 90], axis=0)
+    ax.fill_between(days, q10, q90, color="C4", alpha=0.3, label="post 10-90%")
+    ax.plot(days, q50, color="C4", label="post median")
+    ax.plot(days, I_test[idx], color="C1", linewidth=2, label="true I")
+    ax.set_xlabel("day")
+    ax.set_ylabel("infections I")
+    ax.set_title(f"Held-out I recovery (test idx={idx})")
+    ax.legend()
+
+    # Panel 4 — posterior over I at real D.
+    ax = axes[1, 1]
+    if real_I is not None:
+        r10, r50, r90 = np.percentile(real_I, [10, 50, 90], axis=0)
+        ax.fill_between(days, r10, r90, color="C4", alpha=0.3, label="post 10-90%")
+        ax.plot(days, r50, color="C4", label="post median")
+        ax.set_title("Posterior over I at real CH D")
+        ax.legend()
+    else:
+        ax.set_title("Posterior over I at real D (disabled: --no-real-data)")
+    ax.set_xlabel("day")
+    ax.set_ylabel("infections I")
+
+    fig.tight_layout()
+    fig.savefig(out_path, dpi=120)
+    plt.close(fig)
+    print(f"figure saved to {out_path}")
+
+
+def run(args):
+    device = resolve_device(args.device)
+    seed_all(args.seed)
+    tag = f"-{args.tag}" if args.tag else ""
+    out_dir = make_results_dir(suffix=f"sbi-ou-li-{args.mean_kind}{tag}")
+    print(f"results dir: {out_dir}\ndevice: {device}")
+
+    mu = prior_mean_curve(args.mean_kind, N_DYN)
+
+    # 1) training data (L, I, D) from the OU prior
+    print(f"simulating {args.n_sims} (L, I, D) triples from OU prior "
+          f"(phi={args.phi}, sigma={args.sigma}, mean={args.mean_kind}) ...")
+    L, I, D = simulate_li_training_set(args.n_sims, args.lam0, args.phi, args.sigma, mu,
+                                       args.observation, args.gamma, args.seed)
+
+    # 2) estimator: NSF/MAF flow over [L, log1p(I)] + CNN/BiLSTM embedding
+    est = JointLISequenceEstimator(
+        phi=args.phi, sigma=args.sigma, mean_kind=args.mean_kind, mu=mu,
+        density_estimator=args.density_estimator,
+        summary_dim=args.summary_dim, cnn_branch_channels=args.cnn_branch_channels,
+        lstm_hidden=args.lstm_hidden, lstm_layers=args.lstm_layers,
+        bidirectional=args.bidirectional, hidden_features=args.hidden_features,
+        num_transforms=args.num_transforms, device=device,
+    )
+    print(f"training SNPE ({args.density_estimator.upper()} + CNN/BiLSTM embedding) "
+          f"over [L, log1p(I)] ({2 * N_DYN} dims) ...")
+    est.fit(L, I, D, training_batch_size=args.batch_size)
+    posterior = est.posterior
+
+    # 3) save posterior
+    post_path = out_dir / "checkpoints" / "posterior.pkl"
+    try:
+        with open(post_path, "wb") as f:
+            pickle.dump(posterior, f)
+        print(f"saved posterior -> {post_path}")
+    except Exception as e:  # pragma: no cover - pickling sbi objects can be finicky
+        print(f"warning: could not pickle posterior ({e}); saving embedding weights only")
+        torch.save(est.embedding.state_dict(), out_dir / "checkpoints" / "embedding.pt")
+
+    # 4) SBC on a held-out test set drawn from the SAME OU prior
+    n_post = args.n_post_samples
+    print(f"simulating {args.n_test} held-out (L, I, D) test triples ...")
+    L_test_t, I_test_t, D_test = simulate_li_training_set(
+        args.n_test, args.lam0, args.phi, args.sigma, mu,
+        args.observation, args.gamma, args.seed + 1,
+    )
+    L_test, I_test = L_test_t.numpy(), I_test_t.numpy()
+
+    print("sampling per-test posteriors and computing SBC ranks (L and I) ...")
+    L_s, I_s, L_ranks, I_ranks = sbc_sample_blocks(
+        posterior, D_test, L_test, I_test, n_post, device)
+
+    L_cov = per_time_coverage(L_test, L_s)
+    I_cov = per_time_coverage(I_test, I_s)
+    L_ks_stat, L_ks_p = kstest(L_ranks.reshape(-1) / n_post, "uniform")
+    I_ks_stat, I_ks_p = kstest(I_ranks.reshape(-1) / n_post, "uniform")
+    print(f"KS(L ranks vs uniform): stat={L_ks_stat:.4f}  p={L_ks_p:.3g}")
+    print(f"KS(I ranks vs uniform): stat={I_ks_stat:.4f}  p={I_ks_p:.3g}")
+
+    # 5) reference R_true for the L/R panels
+    R_true_full, log_R_true_full = load_R_true_reference()
+
+    # 6) posterior at real D (on by default; --no-real-data disables)
+    real_L = real_I = real_q = None
+    method_label = "n/a"
+    extras = {}
+    if args.real_data:
+        print("sampling posterior at real CH detections ...")
+        holder = {}
+        D_real, method_label = real_ch_observation(holder)
+        extras["real_lam0"] = holder.get("real_lam0")
+        extras["real_smoothing"] = method_label
+        x_real = D_real.to(device)
+        if x_real.dim() == 1:
+            x_real = x_real.unsqueeze(0)
+        s_real = posterior.sample((n_post,), x=x_real, show_progress_bars=False).cpu().numpy()
+        real_L = s_real[:, :N_DYN]
+        real_I = np.expm1(s_real[:, N_DYN:]).clip(min=0.0)
+        real_q = np.percentile(real_L, [10, 50, 90], axis=0)
+
+    # 7) figures — L block reuses the train_sbi_ou suite; I block has its own
+    plot_main(L_ranks, L_cov, L_s, L_test, N_DYN, n_post, L_ks_p,
+              real_q, log_R_true_full, method_label, out_dir / "plots" / "sbc_ou_L.png")
+    plot_extra(real_L, L_s, log_R_true_full, R_true_full, L_test,
+               L_cov, N_DYN, method_label, out_dir / "plots" / "sbc_ou_L_extra.png")
+    plot_test_grid(L_test, L_s, N_DYN, args.n_test_shown,
+                   out_dir / "plots" / "sbc_ou_L_test_grid.png")
+    plot_i_block(I_ranks, I_cov, I_s, I_test, real_I, N_DYN, n_post, I_ks_p,
+                 out_dir / "plots" / "sbc_ou_I.png")
+
+    # 8) metrics JSON (both blocks)
+    def _cov_summary(cov):
+        return {f"{lvl:.2f}": float(cov[lvl].mean()) for lvl in (0.5, 0.8, 0.9, 0.95)}
+
+    metrics = {
+        "n_sims": args.n_sims,
+        "n_test": args.n_test,
+        "n_post_samples": n_post,
+        "phi": args.phi,
+        "sigma": args.sigma,
+        "mean_kind": args.mean_kind,
+        "n_dyn": N_DYN,
+        "T": T,
+        "target": "[L, log1p(I)]",
+        "target_dim": 2 * N_DYN,
+        "embedding": {
+            "summary_dim": args.summary_dim,
+            "cnn_branch_channels": args.cnn_branch_channels,
+            "lstm_hidden": args.lstm_hidden,
+            "lstm_layers": args.lstm_layers,
+            "bidirectional": args.bidirectional,
+        },
+        "density_estimator": {
+            "model": args.density_estimator,
+            "hidden_features": args.hidden_features,
+            "num_transforms": args.num_transforms,
+        },
+        "L": {
+            "ks_statistic_ranks_vs_uniform": float(L_ks_stat),
+            "ks_pvalue_ranks_vs_uniform": float(L_ks_p),
+            "mean_coverage_per_level": _cov_summary(L_cov),
+            "per_time_coverage": {f"{lvl:.2f}": L_cov[lvl].tolist()
+                                  for lvl in (0.5, 0.8, 0.9, 0.95)},
+        },
+        "I": {
+            "ks_statistic_ranks_vs_uniform": float(I_ks_stat),
+            "ks_pvalue_ranks_vs_uniform": float(I_ks_p),
+            "mean_coverage_per_level": _cov_summary(I_cov),
+            "per_time_coverage": {f"{lvl:.2f}": I_cov[lvl].tolist()
+                                  for lvl in (0.5, 0.8, 0.9, 0.95)},
+        },
+    }
+    metrics_path = out_dir / "sbc_ou_li_metrics.json"
+    with metrics_path.open("w") as f:
+        json.dump(metrics, f, indent=2)
+    print(f"metrics saved to {metrics_path}")
+
+    # 9) CSVs — L block reuses save_csvs; I block gets a coverage CSV
+    save_meta = {
+        "n_sims": args.n_sims, "n_test": args.n_test, "n_post_samples": n_post,
+        "phi": args.phi, "sigma": args.sigma, "mean_kind": args.mean_kind, "n_dyn": N_DYN,
+    }
+    save_csvs(out_dir, real_L, L_s, L_test, L_ranks, L_cov, N_DYN,
+              L_ks_stat, L_ks_p, save_meta)
+    pd.DataFrame({
+        "day": np.arange(N_DYN),
+        "cov_50": I_cov[0.5], "cov_80": I_cov[0.8],
+        "cov_90": I_cov[0.9], "cov_95": I_cov[0.95],
+    }).to_csv(out_dir / "coverage_per_time_I.csv", index=False)
+
+    extras.update({"L_ks_pvalue": float(L_ks_p), "I_ks_pvalue": float(I_ks_p)})
+    dump_config(out_dir, vars(args), extras=extras)
+    print(f"\nDone. Artifacts in {out_dir}")
+    return out_dir
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--n-sims", type=int, default=20000)
+    p.add_argument("--phi", type=float, default=0.95)
+    p.add_argument("--sigma", type=float, default=0.08)
+    p.add_argument("--mean-kind", choices=["flat", "smooth"], default="flat")
+    p.add_argument("--observation", choices=["poisson", "negbin"], default="poisson")
+    p.add_argument("--gamma", type=float, default=None, help="overdispersion for negbin")
+    p.add_argument("--lam0", type=float, default=LAM0_SEED_DEFAULT)
+    p.add_argument("--density-estimator", choices=["nsf", "maf"], default="nsf",
+                   help="sbi normalizing-flow family for the [L, log1p(I)] target")
+    p.add_argument("--summary-dim", type=int, default=128)
+    p.add_argument("--cnn-branch-channels", type=int, default=32)
+    p.add_argument("--lstm-hidden", type=int, default=128)
+    p.add_argument("--lstm-layers", type=int, default=2)
+    p.add_argument("--bidirectional", action=argparse.BooleanOptionalAction,
+                   default=True)  # --bidirectional / --no-bidirectional
+    p.add_argument("--hidden-features", type=int, default=128)
+    p.add_argument("--num-transforms", type=int, default=8)
+    p.add_argument("--batch-size", type=int, default=256)
+    p.add_argument("--n-test", type=int, default=200,
+                   help="held-out SBC test cases drawn from the OU prior")
+    p.add_argument("--n-test-shown", type=int, default=9,
+                   help="number of test cases shown in the test-grid figure")
+    p.add_argument("--n-post-samples", type=int, default=2000)
+    p.add_argument("--device", default="auto")
+    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--tag", default="")  # results-dir suffix (e.g. SLURM job id)
+    p.add_argument("--real-data", action=argparse.BooleanOptionalAction, default=True,
+                   help="posterior inference + panels on the real Swiss CH detections "
+                        "(--no-real-data to skip)")
+    p.add_argument("--smoke", action="store_true",
+                   help="tiny run to check wiring (overrides n-sims/n-test/batch/post-samples)")
+    args = p.parse_args()
+    if args.observation == "negbin" and args.gamma is None:
+        p.error("--gamma is required when --observation negbin")
+    if args.smoke:
+        args.n_sims = min(args.n_sims, 400)
+        args.batch_size = 50
+        args.n_post_samples = 200
+        args.n_test = min(args.n_test, 16)
+        args.n_test_shown = min(args.n_test_shown, 4)
+    run(args)
+
+
+if __name__ == "__main__":
+    main()
