@@ -44,7 +44,7 @@ from scripts.train_sbi_ou import (
 )
 from sbi_bayesianreproductionnumber.models.estimators import JointLISequenceEstimator
 from sbi_bayesianreproductionnumber.models.sbi import TransformerEpidemicEmbedding
-from sbi_bayesianreproductionnumber.simulator.constants import N_DYN, T
+from sbi_bayesianreproductionnumber.simulator.constants import K_w, N_DYN, T
 from sbi_bayesianreproductionnumber.simulator.latent_process import prior_mean_curve
 from sbi_bayesianreproductionnumber.training.simulate_dataset import simulate_L_I_D_batch
 
@@ -82,8 +82,28 @@ def sbc_sample_blocks(posterior, D_test, L_test, I_test, n_post, device):
     return L_s, I_s, L_ranks, I_ranks
 
 
-def plot_i_block(ranks, cov, samples_3d, I_test, real_I, n_dyn, n_post, ks_p, out_path):
-    """4-panel I-block diagnostic (linear infections space): rank hist, coverage, recovery, real D."""
+def load_I_true_reference():
+    """Cached MCMC 'true' Poisson infections, head-aligned to the N_DYN grid; NaN over the tail.
+
+    Mirrors `train_sbi_ou.load_R_true_reference`: read `data/raw/I_true_poisson.csv`, drop the
+    first K_w seed infections (so day j lines up with the dynamic grid), and write the resulting
+    ~90 values into the head of a length-N_DYN array (trailing days stay NaN).
+    """
+    I_true_full = np.full(N_DYN, np.nan)
+    csv = REPO_ROOT / "data" / "raw" / "I_true_poisson.csv"
+    if csv.exists():
+        I_dyn = pd.read_csv(csv)["I"].to_numpy(dtype=float)[K_w:]
+        I_true_full[:len(I_dyn)] = I_dyn
+    return I_true_full
+
+
+def plot_i_block(ranks, cov, samples_3d, I_test, real_I, n_dyn, n_post, ks_p, out_path,
+                 i_true_full=None, crop_real_to=None):
+    """4-panel I-block diagnostic (linear infections space): rank hist, coverage, recovery, real D.
+
+    i_true_full / crop_real_to: if given, the real-D panel overlays the true infections and crops
+    both the posterior and the truth to `crop_real_to` leading days so they share one time axis.
+    """
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -126,12 +146,18 @@ def plot_i_block(ranks, cov, samples_3d, I_test, real_I, n_dyn, n_post, ks_p, ou
     ax.set_title(f"Held-out I recovery (test idx={idx})")
     ax.legend()
 
-    # Panel 4 — posterior over I at real D.
+    # Panel 4 — posterior over I at real D (cropped to the truth window so lengths match).
     ax = axes[1, 1]
     if real_I is not None:
+        n_real = int(crop_real_to) if crop_real_to else n_dyn
+        days_real = np.arange(n_real)
         r10, r50, r90 = np.percentile(real_I, [10, 50, 90], axis=0)
-        ax.fill_between(days, r10, r90, color="C4", alpha=0.3, label="post 10-90%")
-        ax.plot(days, r50, color="C4", label="post median")
+        ax.fill_between(days_real, r10[:n_real], r90[:n_real], color="C4", alpha=0.3,
+                        label="post 10-90%")
+        ax.plot(days_real, r50[:n_real], color="C4", label="post median")
+        if i_true_full is not None:
+            ax.plot(days_real, np.asarray(i_true_full)[:n_real], color="C1", linewidth=2,
+                    label="true Poisson I")
         ax.set_title("Posterior over I at real CH D")
         ax.legend()
     else:
@@ -215,8 +241,10 @@ def run(args):
     print(f"KS(L ranks vs uniform): stat={L_ks_stat:.4f}  p={L_ks_p:.3g}")
     print(f"KS(I ranks vs uniform): stat={I_ks_stat:.4f}  p={I_ks_p:.3g}")
 
-    # 5) reference R_true for the L/R panels
+    # 5) reference R_true (L/R panels) + true I (I panel); crop real-D panels to the truth window
     R_true_full, log_R_true_full = load_R_true_reference()
+    I_true_full = load_I_true_reference()
+    n_ref = int(np.sum(~np.isnan(log_R_true_full))) or None  # common real-D plot length (~90)
 
     # 6) posterior at real D (on by default; --no-real-data disables)
     real_L = real_I = real_q = None
@@ -238,13 +266,15 @@ def run(args):
 
     # 7) figures — L block reuses the train_sbi_ou suite; I block has its own
     plot_main(L_ranks, L_cov, L_s, L_test, N_DYN, n_post, L_ks_p,
-              real_q, log_R_true_full, method_label, out_dir / "plots" / "sbc_ou_L.png")
+              real_q, log_R_true_full, method_label, out_dir / "plots" / "sbc_ou_L.png",
+              crop_real_to=n_ref)
     plot_extra(real_L, L_s, log_R_true_full, R_true_full, L_test,
                L_cov, N_DYN, method_label, out_dir / "plots" / "sbc_ou_L_extra.png")
     plot_test_grid(L_test, L_s, N_DYN, args.n_test_shown,
                    out_dir / "plots" / "sbc_ou_L_test_grid.png")
     plot_i_block(I_ranks, I_cov, I_s, I_test, real_I, N_DYN, n_post, I_ks_p,
-                 out_dir / "plots" / "sbc_ou_I.png")
+                 out_dir / "plots" / "sbc_ou_I.png",
+                 i_true_full=I_true_full, crop_real_to=n_ref)
 
     # 8) metrics JSON (both blocks)
     def _cov_summary(cov):
