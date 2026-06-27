@@ -27,7 +27,7 @@ class TransformerEpidemicEmbedding(nn.Module):
     """D -> transformer per-day contexts -> learned-query attention pool -> (B, summary_dim)."""
 
     def __init__(self, summary_dim: int = 128, d_model: int = 128, n_heads: int = 4,
-                 n_encoder_layers: int = 3, n_cross_layers: int = 2,
+                 n_encoder_layers: int = 1, n_cross_layers: int = 1,
                  dim_feedforward: int = 256, dropout: float = 0.1,
                  use_delay_bias: bool = True):
         super().__init__()
@@ -43,6 +43,9 @@ class TransformerEpidemicEmbedding(nn.Module):
         self.summary_query = nn.Parameter(torch.empty(1, 1, d_model))
         nn.init.normal_(self.summary_query, std=0.02)
         self.pool = _CrossAttentionBlock(d_model, n_heads, dim_feedforward, dropout)
+        # terminal norm: the pre-norm pooling block has no output norm, so without this the
+        # residual stream magnitude runs away (a collapsed run hit ||out||~134 vs CNN+LSTM ~1).
+        self.pool_norm = nn.LayerNorm(d_model)
         self.projection = nn.Sequential(
             nn.Linear(d_model, summary_dim),
             nn.ReLU(),
@@ -55,5 +58,5 @@ class TransformerEpidemicEmbedding(nn.Module):
                 completeness: torch.Tensor | None = None) -> torch.Tensor:
         h = self.per_step(D, observed_mask, completeness)        # (B, N_DYN, d_model)
         q = self.summary_query.expand(h.shape[0], -1, -1)        # (B, 1, d_model)
-        pooled = self.pool(q, h)                                 # (B, 1, d_model); full grid -> no mask
-        return self.projection(pooled.squeeze(1))                # (B, summary_dim)
+        pooled = self.pool(q, h).squeeze(1)                      # (B, d_model); full grid -> no mask
+        return self.projection(self.pool_norm(pooled))           # (B, summary_dim)

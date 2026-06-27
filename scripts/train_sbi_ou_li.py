@@ -180,7 +180,9 @@ def run(args):
     emb_label = "transformer" if args.embedding == "transformer" else "CNN/BiLSTM"
     print(f"training SNPE ({args.density_estimator.upper()} + {emb_label} embedding) "
           f"over [L, log1p(I)] ({2 * N_DYN} dims) ...")
-    est.fit(L, I, D, training_batch_size=args.batch_size)
+    est.fit(L, I, D, training_batch_size=args.batch_size,
+            learning_rate=args.learning_rate, stop_after_epochs=args.stop_after_epochs,
+            clip_max_norm=args.clip_max_norm, max_num_epochs=args.max_num_epochs)
     posterior = est.posterior
 
     # 3) save posterior
@@ -344,8 +346,9 @@ def main():
     # transformer embedding (--embedding transformer)
     p.add_argument("--d-model", type=int, default=128)
     p.add_argument("--n-heads", type=int, default=4)
-    p.add_argument("--n-encoder-layers", type=int, default=3)
-    p.add_argument("--n-cross-layers", type=int, default=2)
+    p.add_argument("--n-encoder-layers", type=int, default=1,
+                   help="shallow by default: deeper stacks collapsed to a constant embedding")
+    p.add_argument("--n-cross-layers", type=int, default=1)
     p.add_argument("--dim-feedforward", type=int, default=256)
     p.add_argument("--dropout", type=float, default=0.1)
     p.add_argument("--use-delay-bias", action=argparse.BooleanOptionalAction,
@@ -353,6 +356,16 @@ def main():
     p.add_argument("--hidden-features", type=int, default=128)
     p.add_argument("--num-transforms", type=int, default=8)
     p.add_argument("--batch-size", type=int, default=256)
+    # SNPE training controls (forwarded to sbi's train). Lower LR + more patience help the
+    # transformer embedding actually learn instead of collapsing while the flow fits the prior.
+    p.add_argument("--learning-rate", type=float, default=1e-4,
+                   help="Adam LR (sbi default 5e-4; lowered to 1e-4 to avoid embedding collapse)")
+    p.add_argument("--stop-after-epochs", type=int, default=30,
+                   help="early-stopping patience on validation log-prob (sbi default 20)")
+    p.add_argument("--clip-max-norm", type=float, default=5.0,
+                   help="gradient-norm clip (sbi default 5.0)")
+    p.add_argument("--max-num-epochs", type=int, default=2147483647,
+                   help="hard cap on training epochs (sbi default: no cap)")
     p.add_argument("--n-test", type=int, default=200,
                    help="held-out SBC test cases drawn from the OU prior")
     p.add_argument("--n-test-shown", type=int, default=9,
