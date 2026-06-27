@@ -57,6 +57,20 @@ def test_sbi_adapter_splits_joint_columns(fake_posterior):
     assert (out["tau2"] >= 0).all()
 
 
+def test_legacy_embedding_keys_are_remapped(tmp_path):
+    # simulate a pre-refactor checkpoint: embedding.encoder.X stored flat as embedding.X
+    ctor = {"lstm_hidden": 8, "gru_hidden": 8}
+    sd = LIFlow(**ctor).state_dict()
+    legacy = {k.replace("embedding.encoder.", "embedding.", 1): v for k, v in sd.items()}
+    assert any(k.startswith("embedding.block") for k in legacy)   # genuinely flattened
+    ckpt = tmp_path / "legacy.pt"
+    torch.save({"state_dict": legacy, "ctor": ctor}, ckpt)
+
+    adapter = load_posterior(ckpt)                                # must remap and load
+    out = adapter.sample_paths_batch(torch.zeros(1, T), n=3)
+    assert out["L"].shape == (1, 3, N_DYN)
+
+
 def test_explicit_method_override(tmp_path):
     ctor = {"lstm_hidden": 8, "gru_hidden": 8}
     model = LIFlow(**ctor)

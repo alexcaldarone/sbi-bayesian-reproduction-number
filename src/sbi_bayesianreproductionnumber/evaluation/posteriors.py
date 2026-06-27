@@ -24,6 +24,7 @@ imported lazily, so this module also works on branches where it is not yet prese
 from __future__ import annotations
 
 import pickle
+import re
 from pathlib import Path
 
 import numpy as np
@@ -128,6 +129,29 @@ def _build_flow(method: str, ctor: dict):
     raise ValueError(f"unknown flow method: {method!r}")
 
 
+def _remap_legacy_keys(state_dict: dict) -> dict:
+    """Rename pre-refactor flow keys to the current layout.
+
+    Older checkpoints stored the per-step embedding's conv/LSTM directly on ``embedding.*``
+    (``embedding.block1`` / ``block2`` / ``lstm``); these were later nested under
+    ``embedding.encoder.*``. The tensors are identical, so a prefix rename is enough.
+    """
+    return {re.sub(r"^embedding\.(?!encoder\.)", "embedding.encoder.", k): v
+            for k, v in state_dict.items()}
+
+
+def _load_state_dict_compat(model, state_dict: dict) -> None:
+    """Load a flow state_dict, falling back to legacy-key remapping on a strict mismatch."""
+    try:
+        model.load_state_dict(state_dict)
+        return
+    except RuntimeError:
+        remapped = _remap_legacy_keys(state_dict)
+        if remapped.keys() == state_dict.keys():
+            raise                                            # nothing to remap -> original error
+        model.load_state_dict(remapped)                      # propagate if it still mismatches
+
+
 def _sniff_method(state_dict: dict) -> str:
     """Infer the flow class from its parameter names (checkpoints w/o a 'method' key)."""
     keys = list(state_dict)
@@ -168,7 +192,7 @@ def load_posterior(path, *, kind: str = "auto", device: str = "cpu") -> Posterio
         obj.get("method") or obj.get("model") or _sniff_method(obj["state_dict"]))
     ctor = obj.get("ctor", {})
     model, adapter_cls, extra = _build_flow(method, ctor)
-    model.load_state_dict(obj["state_dict"])
+    _load_state_dict_compat(model, obj["state_dict"])
     return adapter_cls(model, device=device, **extra)
 
 
