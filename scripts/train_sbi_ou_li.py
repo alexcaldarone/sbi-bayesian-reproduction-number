@@ -264,19 +264,8 @@ def run(args):
         real_I = np.expm1(s_real[:, N_DYN:]).clip(min=0.0)
         real_q = np.percentile(real_L, [10, 50, 90], axis=0)
 
-    # 7) figures — L block reuses the train_sbi_ou suite; I block has its own
-    plot_main(L_ranks, L_cov, L_s, L_test, N_DYN, n_post, L_ks_p,
-              real_q, log_R_true_full, method_label, out_dir / "plots" / "sbc_ou_L.png",
-              crop_real_to=n_ref)
-    plot_extra(real_L, L_s, log_R_true_full, R_true_full, L_test,
-               L_cov, N_DYN, method_label, out_dir / "plots" / "sbc_ou_L_extra.png")
-    plot_test_grid(L_test, L_s, N_DYN, args.n_test_shown,
-                   out_dir / "plots" / "sbc_ou_L_test_grid.png")
-    plot_i_block(I_ranks, I_cov, I_s, I_test, real_I, N_DYN, n_post, I_ks_p,
-                 out_dir / "plots" / "sbc_ou_I.png",
-                 i_true_full=I_true_full, crop_real_to=n_ref)
-
-    # 8) metrics JSON (both blocks)
+    # 7) metrics JSON (both blocks) — written BEFORE figures so a plotting error can never
+    #    discard a completed (expensive) training + SBC run.
     def _cov_summary(cov):
         return {f"{lvl:.2f}": float(cov[lvl].mean()) for lvl in (0.5, 0.8, 0.9, 0.95)}
 
@@ -348,6 +337,26 @@ def run(args):
 
     extras.update({"L_ks_pvalue": float(L_ks_p), "I_ks_pvalue": float(I_ks_p)})
     dump_config(out_dir, vars(args), extras=extras)
+
+    # 10) figures LAST and non-fatal — the posterior, metrics JSON and CSVs are already on disk,
+    #     so a plotting bug warns but never throws away a completed run.
+    try:
+        plot_main(L_ranks, L_cov, L_s, L_test, N_DYN, n_post, L_ks_p,
+                  real_q, log_R_true_full, method_label, out_dir / "plots" / "sbc_ou_L.png",
+                  crop_real_to=n_ref)
+        plot_extra(real_L, L_s, log_R_true_full, R_true_full, L_test,
+                   L_cov, N_DYN, method_label, out_dir / "plots" / "sbc_ou_L_extra.png")
+        plot_test_grid(L_test, L_s, N_DYN, args.n_test_shown,
+                       out_dir / "plots" / "sbc_ou_L_test_grid.png")
+        plot_i_block(I_ranks, I_cov, I_s, I_test, real_I, N_DYN, n_post, I_ks_p,
+                     out_dir / "plots" / "sbc_ou_I.png",
+                     i_true_full=I_true_full, crop_real_to=n_ref)
+    except Exception as e:
+        import traceback
+        print(f"WARNING: plotting failed ({e!r}); posterior, metrics JSON and CSVs were "
+              f"already saved to {out_dir}.")
+        traceback.print_exc()
+
     print(f"\nDone. Artifacts in {out_dir}")
     return out_dir
 

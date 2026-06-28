@@ -6,6 +6,7 @@ from sbi_bayesianreproductionnumber.models.sbi import (
     EpidemicEmbedding,
     EpidemicEmbeddingPerStep,
     InceptionBlock1d,
+    TransformerEpidemicEmbedding,
     TransformerEpidemicEmbeddingPerStep,
 )
 from sbi_bayesianreproductionnumber.simulator.constants import N_DYN, T as T_FULL
@@ -91,6 +92,26 @@ def test_transformer_epidemic_embedding_delay_bias_shape():
         dropout=0.0,
     )
     assert emb._delay_bias.shape == (1, 1, N_DYN, T_FULL)
+
+
+def test_transformer_epidemic_embedding_summary_shape_and_1d():
+    # single-vector transformer embedding: D (B, T) -> (B, summary_dim), drop-in for EpidemicEmbedding
+    emb = TransformerEpidemicEmbedding(
+        summary_dim=8,
+        d_model=16,
+        n_heads=4,
+        n_encoder_layers=1,
+        n_cross_layers=1,
+        dim_feedforward=32,
+        dropout=0.0,
+    ).eval()
+    with torch.no_grad():
+        out = emb(torch.rand(2, T_FULL) * 10)
+        out1d = emb(torch.rand(T_FULL) * 10)
+    assert emb.summary_dim == 8
+    assert out.shape == (2, 8)
+    assert out1d.shape == (1, 8)         # 1-D input is treated as batch of 1
+    assert torch.isfinite(out).all()
 
 
 def test_transformer_epidemic_embedding_determinism_in_eval():
