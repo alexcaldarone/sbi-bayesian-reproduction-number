@@ -193,7 +193,7 @@ def run(args):
             summary_dim=args.summary_dim, d_model=args.d_model, n_heads=args.n_heads,
             n_encoder_layers=args.n_encoder_layers, n_cross_layers=args.n_cross_layers,
             dim_feedforward=args.dim_feedforward, dropout=args.dropout,
-            use_delay_bias=args.use_delay_bias,
+            use_delay_bias=args.use_delay_bias, num_summary_tokens=args.num_summary_tokens,
         )
     est = JointLISequenceEstimator(
         phi=args.phi, sigma=args.sigma, mean_kind=args.mean_kind, mu=mu,
@@ -295,6 +295,7 @@ def run(args):
                 "dim_feedforward": args.dim_feedforward,
                 "dropout": args.dropout,
                 "use_delay_bias": args.use_delay_bias,
+                "num_summary_tokens": args.num_summary_tokens,
             },
         },
         "density_estimator": {
@@ -392,6 +393,8 @@ def main():
     p.add_argument("--dropout", type=float, default=0.1)
     p.add_argument("--use-delay-bias", action=argparse.BooleanOptionalAction,
                    default=True)  # --use-delay-bias / --no-use-delay-bias
+    p.add_argument("--num-summary-tokens", type=int, default=1,
+                   help="number of learned transformer pooling queries before projection")
     p.add_argument("--hidden-features", type=int, default=128)
     p.add_argument("--num-transforms", type=int, default=8)
     p.add_argument("--batch-size", type=int, default=256)
@@ -421,6 +424,8 @@ def main():
     args = p.parse_args()
     if args.observation == "negbin" and args.gamma is None:
         p.error("--gamma is required when --observation negbin")
+    if args.num_summary_tokens < 1:
+        p.error("--num-summary-tokens must be >= 1")
     if args.smoke:
         args.n_sims = min(args.n_sims, 400)
         args.batch_size = 50
