@@ -13,12 +13,18 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import torch
 from scipy.stats import kstest
 from torch.utils.data import DataLoader, Dataset
 
 from scripts._common import dump_config, make_results_dir, resolve_device, seed_all
-from scripts.train_sbi_ou import LAM0_SEED_DEFAULT, real_ch_observation
+from scripts.train_sbi_ou import (
+    LAM0_SEED_DEFAULT,
+    load_R_true_reference,
+    real_ch_observation,
+)
+from scripts.train_sbi_ou_li import load_I_true_reference
 from sbi_bayesianreproductionnumber.models.sbi import LIFlowMatchingPosterior
 from sbi_bayesianreproductionnumber.simulator.constants import K_m, K_w
 from sbi_bayesianreproductionnumber.simulator.epidemic import simulate_epidemic
@@ -233,6 +239,83 @@ def plot_examples(eval_out, out_path: Path):
     print(f"figure saved to {out_path}")
 
 
+def _reference_fit(samples: np.ndarray, truth: np.ndarray) -> dict[str, float | int]:
+    """Median RMSE and 90% reference coverage over non-NaN truth entries."""
+    mask = ~np.isnan(truth)
+    if not np.any(mask):
+        return {"rmse": float("nan"), "refcov90": float("nan"), "n_ref": 0}
+    q05, q50, q95 = np.percentile(samples[:, mask], [5, 50, 95], axis=0)
+    truth_m = truth[mask]
+    return {
+        "rmse": float(np.sqrt(np.mean((q50 - truth_m) ** 2))),
+        "refcov90": float(np.mean((truth_m >= q05) & (truth_m <= q95))),
+        "n_ref": int(mask.sum()),
+    }
+
+
+def save_real_dataset_outputs(out_dir: Path, D_real: torch.Tensor, method_label: str,
+                              L_real: np.ndarray, I_real: np.ndarray,
+                              R_true: np.ndarray, log_R_true: np.ndarray,
+                              I_true: np.ndarray) -> dict:
+    """Save real-CH posterior samples, reference-fit metrics, and overlay plot."""
+    n_dyn = L_real.shape[1]
+    day_cols = [f"day_{t}" for t in range(n_dyn)]
+    pd.DataFrame(L_real, columns=day_cols).to_csv(
+        out_dir / "posterior_samples_real_D_L.csv", index_label="sample_idx")
+    pd.DataFrame(np.exp(L_real), columns=day_cols).to_csv(
+        out_dir / "posterior_samples_real_D_R.csv", index_label="sample_idx")
+    pd.DataFrame(I_real, columns=day_cols).to_csv(
+        out_dir / "posterior_samples_real_D_I.csv", index_label="sample_idx")
+    np.savez_compressed(
+        out_dir / "posterior_real_D.npz",
+        samples_L=L_real,
+        samples_R=np.exp(L_real),
+        samples_I=I_real,
+        D_real=D_real.cpu().numpy(),
+        method_label=method_label,
+    )
+
+    real_metrics = {
+        "method_label": method_label,
+        "L_vs_log_R_true": _reference_fit(L_real, log_R_true[:n_dyn]),
+        "R_vs_R_true": _reference_fit(np.exp(L_real), R_true[:n_dyn]),
+        "I_vs_I_true": _reference_fit(I_real, I_true[:n_dyn]),
+    }
+
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    n_ref = max(
+        int(np.sum(~np.isnan(log_R_true[:n_dyn]))),
+        int(np.sum(~np.isnan(I_true[:n_dyn]))),
+        1,
+    )
+    n_plot = min(n_dyn, n_ref)
+    days = np.arange(n_plot)
+    fig, axes = plt.subplots(3, 1, figsize=(12, 10), sharex=True)
+
+    for ax, samples, truth, ylabel, title in (
+        (axes[0], L_real, log_R_true, "log R", "Posterior L at real CH detections"),
+        (axes[1], np.exp(L_real), R_true, "R", "Posterior R at real CH detections"),
+        (axes[2], I_real, I_true, "I", "Posterior infections at real CH detections"),
+    ):
+        q05, q50, q95 = np.percentile(samples[:, :n_plot], [5, 50, 95], axis=0)
+        ax.fill_between(days, q05, q95, alpha=0.3, label="post 5-95%")
+        ax.plot(days, q50, label="post median")
+        ax.plot(days, truth[:n_plot], color="C1", linewidth=1.8, label="reference")
+        ax.set_ylabel(ylabel)
+        ax.set_title(f"{title} ({method_label})")
+        ax.legend(fontsize=8)
+    axes[-1].set_xlabel("latent day")
+    fig.tight_layout()
+    out_path = out_dir / "plots" / "flow_matching_real_dataset.png"
+    fig.savefig(out_path, dpi=120)
+    plt.close(fig)
+    print(f"figure saved to {out_path}")
+    return real_metrics
+
+
 def run(args):
     device = resolve_device(args.device)
     seed_all(args.seed)
@@ -288,6 +371,27 @@ def run(args):
         n_steps=args.n_ode_steps, device=device,
     )
     metrics = summarize_metrics(eval_out, args.n_post_samples)
+    real_metrics = None
+    if args.real_data:
+        print("sampling posterior at real CH detections ...")
+        holder = {}
+        D_real, method_label = real_ch_observation(holder)
+        L_real, I_real = model.sample(D_real.to(device), args.n_post_samples,
+                                      n_steps=args.n_ode_steps)
+        R_true, log_R_true = load_R_true_reference()
+        I_true = load_I_true_reference()
+        real_metrics = save_real_dataset_outputs(
+            out_dir,
+            D_real,
+            method_label,
+            L_real.cpu().numpy(),
+            I_real.cpu().numpy(),
+            R_true,
+            log_R_true,
+            I_true,
+        )
+        real_metrics["real_lam0"] = holder.get("real_lam0")
+
     metrics.update({
         "n_sims": args.n_sims,
         "n_test": args.n_test,
@@ -299,24 +403,12 @@ def run(args):
         "mean_kind": args.mean_kind,
         "n_ode_steps": args.n_ode_steps,
     })
+    if real_metrics is not None:
+        metrics["posterior_at_real_D"] = real_metrics
     with (out_dir / "flow_matching_metrics.json").open("w") as f:
         json.dump(metrics, f, indent=2)
     dump_config(out_dir, vars(args), extras={"checkpoint": str(ckpt)})
     plot_examples(eval_out, out_dir / "plots" / "flow_matching_recovery_examples.png")
-
-    if args.real_data:
-        holder = {}
-        D_real, method_label = real_ch_observation(holder)
-        L_real, I_real = model.sample(D_real.to(device), args.n_post_samples,
-                                      n_steps=args.n_ode_steps)
-        np.savez_compressed(
-            out_dir / "posterior_real_D.npz",
-            samples_L=L_real.cpu().numpy(),
-            samples_I=I_real.cpu().numpy(),
-            D_real=D_real.cpu().numpy(),
-            method_label=method_label,
-        )
-        print(f"real-data posterior saved to {out_dir / 'posterior_real_D.npz'}")
 
     print(f"\nDone. Artifacts in {out_dir}")
     return out_dir
@@ -349,7 +441,7 @@ def main():
     p.add_argument("--device", default="auto")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--tag", default="")
-    p.add_argument("--real-data", action=argparse.BooleanOptionalAction, default=False)
+    p.add_argument("--real-data", action=argparse.BooleanOptionalAction, default=True)
     p.add_argument("--smoke", action="store_true")
     args = p.parse_args()
     if args.observation == "negbin" and args.gamma is None:
