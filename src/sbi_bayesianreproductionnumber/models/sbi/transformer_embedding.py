@@ -29,7 +29,8 @@ class TransformerEpidemicEmbedding(nn.Module):
     def __init__(self, summary_dim: int = 128, d_model: int = 128, n_heads: int = 4,
                  n_encoder_layers: int = 1, n_cross_layers: int = 1,
                  dim_feedforward: int = 256, dropout: float = 0.1,
-                 use_delay_bias: bool = True, num_summary_tokens: int = 1):
+                 use_delay_bias: bool = True, num_summary_tokens: int = 1,
+                 use_latent_self_attention: bool = False):
         super().__init__()
         if num_summary_tokens < 1:
             raise ValueError("num_summary_tokens must be >= 1")
@@ -41,6 +42,7 @@ class TransformerEpidemicEmbedding(nn.Module):
             dim_feedforward=dim_feedforward,
             dropout=dropout,
             use_delay_bias=use_delay_bias,
+            use_latent_self_attention=use_latent_self_attention,
         )
         self.summary_query = nn.Parameter(torch.empty(1, num_summary_tokens, d_model))
         nn.init.normal_(self.summary_query, std=0.02)
@@ -56,6 +58,7 @@ class TransformerEpidemicEmbedding(nn.Module):
         self.summary_dim = summary_dim
         self.d_model = d_model
         self.num_summary_tokens = num_summary_tokens
+        self.use_latent_self_attention = use_latent_self_attention
 
     def forward(self, D: torch.Tensor, observed_mask: torch.Tensor | None = None,
                 completeness: torch.Tensor | None = None) -> torch.Tensor:

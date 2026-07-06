@@ -26,6 +26,7 @@ def li_ctor_from_config(cfg: dict[str, Any]) -> tuple[str, dict[str, Any]]:
             "dropout": float(cfg.get("dropout", 0.1)),
             "use_delay_bias": bool(cfg.get("use_delay_bias", True)),
             "gru_hidden": int(cfg.get("gru_hidden", 128)),
+            "use_latent_self_attention": bool(cfg.get("use_latent_self_attention", False)),
         }
     raise ValueError(f"unknown LI flow method: {method!r}")
 

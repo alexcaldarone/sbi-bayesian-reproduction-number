@@ -194,6 +194,7 @@ def run(args):
             n_encoder_layers=args.n_encoder_layers, n_cross_layers=args.n_cross_layers,
             dim_feedforward=args.dim_feedforward, dropout=args.dropout,
             use_delay_bias=args.use_delay_bias, num_summary_tokens=args.num_summary_tokens,
+            use_latent_self_attention=args.use_latent_self_attention,
         )
     est = JointLISequenceEstimator(
         phi=args.phi, sigma=args.sigma, mean_kind=args.mean_kind, mu=mu,
@@ -296,6 +297,7 @@ def run(args):
                 "dropout": args.dropout,
                 "use_delay_bias": args.use_delay_bias,
                 "num_summary_tokens": args.num_summary_tokens,
+                "use_latent_self_attention": args.use_latent_self_attention,
             },
         },
         "density_estimator": {
@@ -395,6 +397,9 @@ def main():
                    default=True)  # --use-delay-bias / --no-use-delay-bias
     p.add_argument("--num-summary-tokens", type=int, default=1,
                    help="number of learned transformer pooling queries before projection")
+    p.add_argument("--use-latent-self-attention", action=argparse.BooleanOptionalAction,
+                   default=False,
+                   help="add latent-day self-attention after each cross-attention layer")
     p.add_argument("--hidden-features", type=int, default=128)
     p.add_argument("--num-transforms", type=int, default=8)
     p.add_argument("--batch-size", type=int, default=256)

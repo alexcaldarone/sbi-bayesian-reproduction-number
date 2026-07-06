@@ -77,13 +77,15 @@ class TransformerEpidemicEmbeddingPerStep(nn.Module):
     def __init__(self, d_model: int = 128, n_heads: int = 4,
                  n_encoder_layers: int = 3, n_cross_layers: int = 2,
                  dim_feedforward: int = 256, dropout: float = 0.1,
-                 use_delay_bias: bool = True, delay_out_of_window_bias: float = -5.0):
+                 use_delay_bias: bool = True, delay_out_of_window_bias: float = -5.0,
+                 use_latent_self_attention: bool = False):
         super().__init__()
         if d_model % n_heads != 0:
             raise ValueError(f"d_model={d_model} must be divisible by n_heads={n_heads}")
         self.feature_dim = d_model
         self.d_model = d_model
         self.use_delay_bias = use_delay_bias
+        self.use_latent_self_attention = use_latent_self_attention
 
         self.d_value_proj = nn.Linear(4, d_model)
         self.query_value_proj = nn.Linear(2, d_model)
@@ -105,6 +107,18 @@ class TransformerEpidemicEmbeddingPerStep(nn.Module):
             _CrossAttentionBlock(d_model, n_heads, dim_feedforward, dropout)
             for _ in range(n_cross_layers)
         ])
+        self.latent_self_layers = nn.ModuleList([
+            nn.TransformerEncoderLayer(
+                d_model=d_model,
+                nhead=n_heads,
+                dim_feedforward=dim_feedforward,
+                dropout=dropout,
+                activation="gelu",
+                batch_first=True,
+                norm_first=True,
+            )
+            for _ in range(n_cross_layers)
+        ]) if use_latent_self_attention else nn.ModuleList()
         self.out_norm = nn.LayerNorm(d_model)
 
         self.register_buffer("_d_time", torch.arange(T), persistent=False)
@@ -175,7 +189,9 @@ class TransformerEpidemicEmbeddingPerStep(nn.Module):
         d_encoded = self.d_encoder(d_tokens, src_key_padding_mask=padding_mask)
         h = self._latent_queries(D.shape[0], D.device)
         attn_bias = self._delay_bias if self.use_delay_bias else None
-        for layer in self.cross_layers:
+        for i, layer in enumerate(self.cross_layers):
             h = layer(h, d_encoded, attn_bias=attn_bias,
                       memory_padding_mask=padding_mask)
+            if self.use_latent_self_attention:
+                h = self.latent_self_layers[i](h)
         return self.out_norm(h)
