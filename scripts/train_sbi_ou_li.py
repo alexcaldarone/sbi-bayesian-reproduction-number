@@ -43,7 +43,8 @@ from scripts.train_sbi_ou import (
     plot_main, plot_test_grid, real_ch_observation, save_csvs,
 )
 from sbi_bayesianreproductionnumber.models.estimators import JointLISequenceEstimator
-from sbi_bayesianreproductionnumber.simulator.constants import N_DYN, T
+from sbi_bayesianreproductionnumber.models.sbi import TransformerEpidemicEmbedding
+from sbi_bayesianreproductionnumber.simulator.constants import K_w, N_DYN, T
 from sbi_bayesianreproductionnumber.simulator.latent_process import prior_mean_curve
 from sbi_bayesianreproductionnumber.training.simulate_dataset import simulate_L_I_D_batch
 
@@ -81,8 +82,28 @@ def sbc_sample_blocks(posterior, D_test, L_test, I_test, n_post, device):
     return L_s, I_s, L_ranks, I_ranks
 
 
-def plot_i_block(ranks, cov, samples_3d, I_test, real_I, n_dyn, n_post, ks_p, out_path):
-    """4-panel I-block diagnostic (linear infections space): rank hist, coverage, recovery, real D."""
+def load_I_true_reference():
+    """Cached MCMC 'true' Poisson infections, head-aligned to the N_DYN grid; NaN over the tail.
+
+    Mirrors `train_sbi_ou.load_R_true_reference`: read `data/raw/I_true_poisson.csv`, drop the
+    first K_w seed infections (so day j lines up with the dynamic grid), and write the resulting
+    ~90 values into the head of a length-N_DYN array (trailing days stay NaN).
+    """
+    I_true_full = np.full(N_DYN, np.nan)
+    csv = REPO_ROOT / "data" / "raw" / "I_true_poisson.csv"
+    if csv.exists():
+        I_dyn = pd.read_csv(csv)["I"].to_numpy(dtype=float)[K_w:]
+        I_true_full[:len(I_dyn)] = I_dyn
+    return I_true_full
+
+
+def plot_i_block(ranks, cov, samples_3d, I_test, real_I, n_dyn, n_post, ks_p, out_path,
+                 i_true_full=None, crop_real_to=None):
+    """4-panel I-block diagnostic (linear infections space): rank hist, coverage, recovery, real D.
+
+    i_true_full / crop_real_to: if given, the real-D panel overlays the true infections and crops
+    both the posterior and the truth to `crop_real_to` leading days so they share one time axis.
+    """
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -125,12 +146,18 @@ def plot_i_block(ranks, cov, samples_3d, I_test, real_I, n_dyn, n_post, ks_p, ou
     ax.set_title(f"Held-out I recovery (test idx={idx})")
     ax.legend()
 
-    # Panel 4 — posterior over I at real D.
+    # Panel 4 — posterior over I at real D (cropped to the truth window so lengths match).
     ax = axes[1, 1]
     if real_I is not None:
+        n_real = int(crop_real_to) if crop_real_to else n_dyn
+        days_real = np.arange(n_real)
         r10, r50, r90 = np.percentile(real_I, [10, 50, 90], axis=0)
-        ax.fill_between(days, r10, r90, color="C4", alpha=0.3, label="post 10-90%")
-        ax.plot(days, r50, color="C4", label="post median")
+        ax.fill_between(days_real, r10[:n_real], r90[:n_real], color="C4", alpha=0.3,
+                        label="post 10-90%")
+        ax.plot(days_real, r50[:n_real], color="C4", label="post median")
+        if i_true_full is not None:
+            ax.plot(days_real, np.asarray(i_true_full)[:n_real], color="C1", linewidth=2,
+                    label="true Poisson I")
         ax.set_title("Posterior over I at real CH D")
         ax.legend()
     else:
@@ -159,18 +186,30 @@ def run(args):
     L, I, D = simulate_li_training_set(args.n_sims, args.lam0, args.phi, args.sigma, mu,
                                        args.observation, args.gamma, args.seed)
 
-    # 2) estimator: NSF/MAF flow over [L, log1p(I)] + CNN/BiLSTM embedding
+    # 2) estimator: NSF/MAF flow over [L, log1p(I)] + summary embedding (CNN/BiLSTM or transformer)
+    embedding = None
+    if args.embedding == "transformer":
+        embedding = TransformerEpidemicEmbedding(
+            summary_dim=args.summary_dim, d_model=args.d_model, n_heads=args.n_heads,
+            n_encoder_layers=args.n_encoder_layers, n_cross_layers=args.n_cross_layers,
+            dim_feedforward=args.dim_feedforward, dropout=args.dropout,
+            use_delay_bias=args.use_delay_bias, num_summary_tokens=args.num_summary_tokens,
+            use_latent_self_attention=args.use_latent_self_attention,
+        )
     est = JointLISequenceEstimator(
         phi=args.phi, sigma=args.sigma, mean_kind=args.mean_kind, mu=mu,
         density_estimator=args.density_estimator,
         summary_dim=args.summary_dim, cnn_branch_channels=args.cnn_branch_channels,
         lstm_hidden=args.lstm_hidden, lstm_layers=args.lstm_layers,
         bidirectional=args.bidirectional, hidden_features=args.hidden_features,
-        num_transforms=args.num_transforms, device=device,
+        num_transforms=args.num_transforms, embedding=embedding, device=device,
     )
-    print(f"training SNPE ({args.density_estimator.upper()} + CNN/BiLSTM embedding) "
+    emb_label = "transformer" if args.embedding == "transformer" else "CNN/BiLSTM"
+    print(f"training SNPE ({args.density_estimator.upper()} + {emb_label} embedding) "
           f"over [L, log1p(I)] ({2 * N_DYN} dims) ...")
-    est.fit(L, I, D, training_batch_size=args.batch_size)
+    est.fit(L, I, D, training_batch_size=args.batch_size,
+            learning_rate=args.learning_rate, stop_after_epochs=args.stop_after_epochs,
+            clip_max_norm=args.clip_max_norm, max_num_epochs=args.max_num_epochs)
     posterior = est.posterior
 
     # 3) save posterior
@@ -203,8 +242,10 @@ def run(args):
     print(f"KS(L ranks vs uniform): stat={L_ks_stat:.4f}  p={L_ks_p:.3g}")
     print(f"KS(I ranks vs uniform): stat={I_ks_stat:.4f}  p={I_ks_p:.3g}")
 
-    # 5) reference R_true for the L/R panels
+    # 5) reference R_true (L/R panels) + true I (I panel); crop real-D panels to the truth window
     R_true_full, log_R_true_full = load_R_true_reference()
+    I_true_full = load_I_true_reference()
+    n_ref = int(np.sum(~np.isnan(log_R_true_full))) or None  # common real-D plot length (~90)
 
     # 6) posterior at real D (on by default; --no-real-data disables)
     real_L = real_I = real_q = None
@@ -224,17 +265,8 @@ def run(args):
         real_I = np.expm1(s_real[:, N_DYN:]).clip(min=0.0)
         real_q = np.percentile(real_L, [10, 50, 90], axis=0)
 
-    # 7) figures — L block reuses the train_sbi_ou suite; I block has its own
-    plot_main(L_ranks, L_cov, L_s, L_test, N_DYN, n_post, L_ks_p,
-              real_q, log_R_true_full, method_label, out_dir / "plots" / "sbc_ou_L.png")
-    plot_extra(real_L, L_s, log_R_true_full, R_true_full, L_test,
-               L_cov, N_DYN, method_label, out_dir / "plots" / "sbc_ou_L_extra.png")
-    plot_test_grid(L_test, L_s, N_DYN, args.n_test_shown,
-                   out_dir / "plots" / "sbc_ou_L_test_grid.png")
-    plot_i_block(I_ranks, I_cov, I_s, I_test, real_I, N_DYN, n_post, I_ks_p,
-                 out_dir / "plots" / "sbc_ou_I.png")
-
-    # 8) metrics JSON (both blocks)
+    # 7) metrics JSON (both blocks) — written BEFORE figures so a plotting error can never
+    #    discard a completed (expensive) training + SBC run.
     def _cov_summary(cov):
         return {f"{lvl:.2f}": float(cov[lvl].mean()) for lvl in (0.5, 0.8, 0.9, 0.95)}
 
@@ -250,11 +282,23 @@ def run(args):
         "target": "[L, log1p(I)]",
         "target_dim": 2 * N_DYN,
         "embedding": {
+            "kind": args.embedding,
             "summary_dim": args.summary_dim,
             "cnn_branch_channels": args.cnn_branch_channels,
             "lstm_hidden": args.lstm_hidden,
             "lstm_layers": args.lstm_layers,
             "bidirectional": args.bidirectional,
+            "transformer": {
+                "d_model": args.d_model,
+                "n_heads": args.n_heads,
+                "n_encoder_layers": args.n_encoder_layers,
+                "n_cross_layers": args.n_cross_layers,
+                "dim_feedforward": args.dim_feedforward,
+                "dropout": args.dropout,
+                "use_delay_bias": args.use_delay_bias,
+                "num_summary_tokens": args.num_summary_tokens,
+                "use_latent_self_attention": args.use_latent_self_attention,
+            },
         },
         "density_estimator": {
             "model": args.density_estimator,
@@ -296,6 +340,26 @@ def run(args):
 
     extras.update({"L_ks_pvalue": float(L_ks_p), "I_ks_pvalue": float(I_ks_p)})
     dump_config(out_dir, vars(args), extras=extras)
+
+    # 10) figures LAST and non-fatal — the posterior, metrics JSON and CSVs are already on disk,
+    #     so a plotting bug warns but never throws away a completed run.
+    try:
+        plot_main(L_ranks, L_cov, L_s, L_test, N_DYN, n_post, L_ks_p,
+                  real_q, log_R_true_full, method_label, out_dir / "plots" / "sbc_ou_L.png",
+                  crop_real_to=n_ref)
+        plot_extra(real_L, L_s, log_R_true_full, R_true_full, L_test,
+                   L_cov, N_DYN, method_label, out_dir / "plots" / "sbc_ou_L_extra.png")
+        plot_test_grid(L_test, L_s, N_DYN, args.n_test_shown,
+                       out_dir / "plots" / "sbc_ou_L_test_grid.png")
+        plot_i_block(I_ranks, I_cov, I_s, I_test, real_I, N_DYN, n_post, I_ks_p,
+                     out_dir / "plots" / "sbc_ou_I.png",
+                     i_true_full=I_true_full, crop_real_to=n_ref)
+    except Exception as e:
+        import traceback
+        print(f"WARNING: plotting failed ({e!r}); posterior, metrics JSON and CSVs were "
+              f"already saved to {out_dir}.")
+        traceback.print_exc()
+
     print(f"\nDone. Artifacts in {out_dir}")
     return out_dir
 
@@ -312,15 +376,43 @@ def main():
     p.add_argument("--lam0", type=float, default=LAM0_SEED_DEFAULT)
     p.add_argument("--density-estimator", choices=["nsf", "maf"], default="nsf",
                    help="sbi normalizing-flow family for the [L, log1p(I)] target")
+    p.add_argument("--embedding", choices=["cnn_lstm", "transformer"], default="cnn_lstm",
+                   help="summary network conditioning the flow on D")
     p.add_argument("--summary-dim", type=int, default=128)
+    # CNN/BiLSTM embedding (--embedding cnn_lstm)
     p.add_argument("--cnn-branch-channels", type=int, default=32)
     p.add_argument("--lstm-hidden", type=int, default=128)
     p.add_argument("--lstm-layers", type=int, default=2)
     p.add_argument("--bidirectional", action=argparse.BooleanOptionalAction,
                    default=True)  # --bidirectional / --no-bidirectional
+    # transformer embedding (--embedding transformer)
+    p.add_argument("--d-model", type=int, default=128)
+    p.add_argument("--n-heads", type=int, default=4)
+    p.add_argument("--n-encoder-layers", type=int, default=1,
+                   help="shallow by default: deeper stacks collapsed to a constant embedding")
+    p.add_argument("--n-cross-layers", type=int, default=1)
+    p.add_argument("--dim-feedforward", type=int, default=256)
+    p.add_argument("--dropout", type=float, default=0.1)
+    p.add_argument("--use-delay-bias", action=argparse.BooleanOptionalAction,
+                   default=True)  # --use-delay-bias / --no-use-delay-bias
+    p.add_argument("--num-summary-tokens", type=int, default=1,
+                   help="number of learned transformer pooling queries before projection")
+    p.add_argument("--use-latent-self-attention", action=argparse.BooleanOptionalAction,
+                   default=False,
+                   help="add latent-day self-attention after each cross-attention layer")
     p.add_argument("--hidden-features", type=int, default=128)
     p.add_argument("--num-transforms", type=int, default=8)
     p.add_argument("--batch-size", type=int, default=256)
+    # SNPE training controls (forwarded to sbi's train). Lower LR + more patience help the
+    # transformer embedding actually learn instead of collapsing while the flow fits the prior.
+    p.add_argument("--learning-rate", type=float, default=1e-4,
+                   help="Adam LR (sbi default 5e-4; lowered to 1e-4 to avoid embedding collapse)")
+    p.add_argument("--stop-after-epochs", type=int, default=30,
+                   help="early-stopping patience on validation log-prob (sbi default 20)")
+    p.add_argument("--clip-max-norm", type=float, default=5.0,
+                   help="gradient-norm clip (sbi default 5.0)")
+    p.add_argument("--max-num-epochs", type=int, default=2147483647,
+                   help="hard cap on training epochs (sbi default: no cap)")
     p.add_argument("--n-test", type=int, default=200,
                    help="held-out SBC test cases drawn from the OU prior")
     p.add_argument("--n-test-shown", type=int, default=9,
@@ -337,6 +429,8 @@ def main():
     args = p.parse_args()
     if args.observation == "negbin" and args.gamma is None:
         p.error("--gamma is required when --observation negbin")
+    if args.num_summary_tokens < 1:
+        p.error("--num-summary-tokens must be >= 1")
     if args.smoke:
         args.n_sims = min(args.n_sims, 400)
         args.batch_size = 50

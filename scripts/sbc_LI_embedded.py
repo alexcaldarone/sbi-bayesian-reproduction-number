@@ -67,6 +67,17 @@ def parse_args():
     p.add_argument("--lam0", type=float, default=LAM0)
     p.add_argument("--lstm-hidden", type=int, default=LSTM_HIDDEN)
     p.add_argument("--gru-hidden", type=int, default=GRU_HIDDEN)
+    p.add_argument("--model", default="li_flow",
+                   choices=["li_flow", "li_transformer_flow"],
+                   help="(L,I) flow architecture")
+    p.add_argument("--d-model", type=int, default=128)
+    p.add_argument("--n-heads", type=int, default=4)
+    p.add_argument("--n-encoder-layers", type=int, default=3)
+    p.add_argument("--n-cross-layers", type=int, default=2)
+    p.add_argument("--dim-feedforward", type=int, default=256)
+    p.add_argument("--dropout", type=float, default=0.1)
+    p.add_argument("--no-delay-bias", action="store_true",
+                   help="disable detection-delay bias in transformer cross-attention")
     p.add_argument("--n-epochs", type=int, default=N_EPOCHS)
     p.add_argument("--lr", type=float, default=LR)
     p.add_argument("--batch", type=int, default=BATCH)
@@ -77,6 +88,25 @@ def parse_args():
                    help="skip the posterior-at-real-CH-D panel")
     p.add_argument("--tag", default="")
     return p.parse_args()
+
+
+def build_model(args, device):
+    if args.model == "li_flow":
+        ctor = {"lstm_hidden": args.lstm_hidden, "gru_hidden": args.gru_hidden}
+    elif args.model == "li_transformer_flow":
+        ctor = {
+            "d_model": args.d_model,
+            "n_heads": args.n_heads,
+            "n_encoder_layers": args.n_encoder_layers,
+            "n_cross_layers": args.n_cross_layers,
+            "dim_feedforward": args.dim_feedforward,
+            "dropout": args.dropout,
+            "use_delay_bias": not args.no_delay_bias,
+            "gru_hidden": args.gru_hidden,
+        }
+    else:
+        raise ValueError(args.model)
+    return build_li_flow(args.model, ctor).to(device), ctor
 
 
 def sample_LID_batch(n, seed, *, lam0, phi, sigma, mean_kind):
@@ -304,6 +334,44 @@ def plot_real_data(model, n_post, device, results_dir):
     real_D_t, method_label = stl_smooth(ch_raw)
     real_D = real_D_t.numpy().astype(np.float32)[None, :]   # (1, T)
     sL, sI = sample_posteriors(model, real_D, n_post, device)
+    with open(REPO_ROOT / "data" / "raw" / "R_true_cache.json") as f:
+        R_true = np.asarray(json.load(f)["R.true"], dtype=float)
+    R_post = np.exp(sL[0])
+    R_q05, R_q50, R_q95 = np.quantile(R_post, [0.05, 0.5, 0.95], axis=0)
+    n_ref = min(len(R_true), R_q50.shape[0])
+    R_err = R_q50[:n_ref] - R_true[:n_ref]
+    compare = {
+        "n_ref": int(n_ref),
+        "rmse_R_vs_R_true": float(np.sqrt(np.mean(R_err ** 2))),
+        "bias_R_vs_R_true": float(np.mean(R_err)),
+        "coverage90_R_true": float(np.mean(
+            (R_q05[:n_ref] <= R_true[:n_ref]) & (R_true[:n_ref] <= R_q95[:n_ref])
+        )),
+    }
+    pd.DataFrame({
+        "day": np.arange(n_ref),
+        "R_true": R_true[:n_ref],
+        "R_q05": R_q05[:n_ref],
+        "R_q50": R_q50[:n_ref],
+        "R_q95": R_q95[:n_ref],
+    }).to_csv(results_dir / "real_CH_R_vs_R_true.csv", index=False)
+    days = np.arange(N_DYN)
+    fig, axes = plt.subplots(1, 2, figsize=(14, 5))
+    axes[0].fill_between(days, R_q05, R_q95, color="C0", alpha=0.3,
+                         label="post 5-95%")
+    axes[0].plot(days, R_q50, color="C0", label="post median")
+    axes[0].plot(np.arange(n_ref), R_true[:n_ref], color="C1", linewidth=2,
+                 label="R_true reference")
+    axes[0].axhline(1.0, color="black", lw=0.8, ls="--")
+    axes[0].set_xlabel("day")
+    axes[0].set_ylabel("R")
+    axes[0].set_title(f"Posterior over R at real D (CH {method_label})")
+    axes[0].legend(fontsize=8)
+
+    i_q10, i_q50, i_q90 = np.percentile(sI[0], [10, 50, 90], axis=0)
+    axes[1].fill_between(days, i_q10, i_q90, color="C0", alpha=0.3,
+                         label="post 10-90%")
+    axes[1].plot(days, i_q50, color="C0", label="post median")
     R_true, I_true = load_ch_truth()
     summary = real_ch_summary_frame(np.exp(sL[0]), sI[0], R_true, I_true)
     summary_path = results_dir / "real_ch_posterior_summary.csv"
@@ -331,12 +399,15 @@ def plot_real_data(model, n_post, device, results_dir):
     axes[1].set_ylabel("infections I")
     axes[1].set_title(f"Posterior over I at real D (CH {method_label})")
     axes[1].legend(fontsize=8)
-
     fig.tight_layout()
     path = results_dir / "sbc_LI_real_d.png"
     fig.savefig(path, dpi=120)
     plt.close(fig)
     print(f"figure saved to {path}")
+    with (results_dir / "real_CH_R_true_metrics.json").open("w") as f:
+        json.dump(compare, f, indent=2)
+    print(f"R_true comparison: {compare}")
+    return compare
 
 
 def save_outputs(results_dir, ks, cov_L, cov_I, sL, sI, L_test, I_test, args, device):
@@ -372,8 +443,15 @@ def save_outputs(results_dir, ks, cov_L, cov_I, sL, sI, L_test, I_test, args, de
             "n_train": args.n_train, "n_test": args.n_test,
             "n_post_samples": args.n_post_samples, "seed": args.seed,
             "latent": "ou", "phi": args.phi, "sigma": args.sigma,
-            "mean_kind": args.mean_kind, "lam0": args.lam0,
+            "mean_kind": args.mean_kind, "lam0": args.lam0, "model": args.model,
             "lstm_hidden": args.lstm_hidden, "gru_hidden": args.gru_hidden,
+            "d_model": getattr(args, "d_model", None),
+            "n_heads": getattr(args, "n_heads", None),
+            "n_encoder_layers": getattr(args, "n_encoder_layers", None),
+            "n_cross_layers": getattr(args, "n_cross_layers", None),
+            "dim_feedforward": getattr(args, "dim_feedforward", None),
+            "dropout": getattr(args, "dropout", None),
+            "use_delay_bias": not getattr(args, "no_delay_bias", False),
             "n_epochs": args.n_epochs, "lr": args.lr, "batch": args.batch,
             "device": device, "n_dyn": N_DYN, "T": T,
         },
@@ -414,9 +492,8 @@ def main():
     L_tr, I_tr, D_tr = sample_LID_batch(args.n_train, args.seed, **common)
     L_te, I_te, D_te = sample_LID_batch(args.n_test, args.seed + 1, **common)
 
-    print(f"Training LIFlow on {device} ...")
-    model = LIFlow(lstm_hidden=args.lstm_hidden,
-                   gru_hidden=args.gru_hidden).to(device)
+    print(f"Training {args.model} on {device} ...")
+    model, ctor = build_model(args, device)
     model = train_flow(
         model,
         (torch.from_numpy(L_tr).to(device),
@@ -446,8 +523,7 @@ def main():
     metrics = save_outputs(results_dir, ks, cov_L, cov_I, sL, sI, L_te, I_te, args, device)
 
     ckpt = results_dir / "checkpoints" / "li_flow.pt"
-    torch.save({"state_dict": model.state_dict(),
-                "ctor": {"lstm_hidden": args.lstm_hidden, "gru_hidden": args.gru_hidden}},
+    torch.save({"state_dict": model.state_dict(), "method": args.model, "ctor": ctor},
                ckpt)
     print(f"checkpoint saved to {ckpt}")
 
