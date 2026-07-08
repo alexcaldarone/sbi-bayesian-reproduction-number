@@ -72,6 +72,31 @@ def make_observed_R_curve(kind: str, T: int = _T_DEFAULT, **params) -> np.ndarra
         fall = 1.0 / (1.0 + np.exp(-fall_steepness * (t - fall_mid)))
         R = baseline + amplitude * (rise - fall)
 
+    elif kind == "pulse":
+        # Sharp transient spike-then-return (superspreading event). Unlike
+        # ``logistic_up_down`` (a wide smooth bump) this is a narrow pulse.
+        base = float(params.get("base", 1.0))
+        spike = float(params.get("spike", 2.5))
+        start_day = int(params.get("start_day", 45))
+        width = int(params.get("width", 10))
+        shape = str(params.get("shape", "rect"))
+        if width < 1:
+            raise ValueError(f"pulse width must be >= 1, got {width}")
+        if not 0 <= start_day < T:
+            raise ValueError(f"pulse start_day must be in [0, {T - 1}], got {start_day}")
+        R = np.full(T, base)
+        end = min(start_day + width, T)
+        if shape == "rect":
+            R[start_day:end] = spike
+        elif shape == "tri":
+            span = end - start_day
+            centre = (span - 1) / 2.0
+            local = np.arange(span, dtype=float)
+            frac = 1.0 - np.abs(local - centre) / max(centre, 1.0)
+            R[start_day:end] = base + (spike - base) * frac
+        else:
+            raise ValueError(f"unknown pulse shape: {shape!r}")
+
     else:
         raise ValueError(f"unknown scripted R kind: {kind!r}")
 
