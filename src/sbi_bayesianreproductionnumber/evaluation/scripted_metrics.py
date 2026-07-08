@@ -31,13 +31,17 @@ def detection_lag(truth_obs, med_obs, *, change_day: int, direction: str,
     med_obs = np.asarray(med_obs, dtype=float)
     if med_obs.ndim == 1:
         med_obs = med_obs[None, :]
-    t_obs = truth_obs.shape[0]
     r_pre = float(truth_obs[max(change_day - 1, 0)])
-    r_post = float(truth_obs[min(change_day, t_obs - 1)])
+    # Post level = the extreme reached after the change, so a *ramped* drop is scored
+    # against its final level (not the barely-moved value at the change day). For a flat
+    # scripted step this is identical to the value at change_day.
+    post = truth_obs[change_day:]
     if direction == "down":
+        r_post = float(post.min()) if post.size else r_pre
         threshold = r_pre - level_frac * (r_pre - r_post)
         crossed = med_obs <= threshold
     elif direction == "up":
+        r_post = float(post.max()) if post.size else r_pre
         threshold = r_pre + level_frac * (r_post - r_pre)
         crossed = med_obs >= threshold
     else:
