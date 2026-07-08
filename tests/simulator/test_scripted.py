@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 import torch
 
 from sbi_bayesianreproductionnumber.simulator.constants import K_m, N_DYN, T
@@ -33,6 +34,36 @@ def test_logistic_up_down_R_curve_is_positive():
     assert np.all(R > 0)
     assert R.max() > R[0]
     assert R.max() > R[-1]
+
+
+def test_make_pulse_rect_is_flat_then_spike_then_flat():
+    R = make_observed_R_curve("pulse", T=T, base=1.0, spike=2.5,
+                              start_day=45, width=10, shape="rect")
+    assert R.shape == (T,)
+    assert np.all(R > 0)
+    assert np.allclose(R[:45], 1.0)
+    assert np.allclose(R[45:55], 2.5)
+    assert np.allclose(R[55:], 1.0)
+
+
+def test_make_pulse_tri_peaks_near_centre():
+    R = make_observed_R_curve("pulse", T=T, base=1.0, spike=3.0,
+                              start_day=40, width=11, shape="tri")
+    assert R.max() <= 3.0 + 1e-9
+    assert R.max() > 1.0
+    assert 43 <= int(np.argmax(R)) <= 47
+
+
+def test_make_pulse_rejects_unknown_shape():
+    with pytest.raises(ValueError):
+        make_observed_R_curve("pulse", T=T, shape="wobble")
+
+
+def test_dieout_direction_agnostic_supports_step_up():
+    # step UP needs no new kind: post_value > pre_value
+    R = make_observed_R_curve("dieout", T=T, pre_value=0.8, post_value=1.6, change_day=50)
+    assert np.allclose(R[:50], 0.8)
+    assert np.allclose(R[50:], 1.6)
 
 
 def test_extend_R_to_latent_grid_prepends_first_value():
