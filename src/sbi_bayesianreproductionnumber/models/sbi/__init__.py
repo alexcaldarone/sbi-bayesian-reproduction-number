@@ -3,6 +3,7 @@ from .autoregressive_l_tau_flow import LTauFlow
 from .autoregressive_li_flow import LIFlow
 from .epidemic_embedding import EpidemicEmbedding
 from .epidemic_embedding_per_step import EpidemicEmbeddingPerStep
+from .flow_matching_li import LIFlowMatchingPosterior
 from .inception_block import InceptionBlock1d
 
 __all__ = [
@@ -11,5 +12,6 @@ __all__ = [
     "LTauFlow",
     "EpidemicEmbedding",
     "EpidemicEmbeddingPerStep",
+    "LIFlowMatchingPosterior",
     "InceptionBlock1d",
 ]
