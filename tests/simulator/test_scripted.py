@@ -8,8 +8,10 @@ from sbi_bayesianreproductionnumber.simulator.scripted import (
     apply_reporting_scenario,
     apply_right_truncation,
     extend_R_to_latent_grid,
+    make_intervention_mean_curve,
     make_observed_R_curve,
 )
+from sbi_bayesianreproductionnumber.training.simulate_dataset import simulate_L_I_D_batch
 
 
 def test_make_piecewise_R_curve_default_values():
@@ -98,3 +100,65 @@ def test_reporting_complete_is_identity_copy():
     out = apply_reporting_scenario(D, "complete")
     assert torch.equal(out, D)
     assert out is not D
+
+
+def test_intervention_mean_curve_sustained_steps_down_and_stays():
+    c = 40
+    mu = make_intervention_mean_curve(N_DYN, c, mu_pre=0.3, delta=0.8, ramp=1, mode="sustained")
+    assert mu.shape == (N_DYN,)
+    assert np.allclose(mu[:c], 0.3)                 # pre-intervention level
+    assert np.allclose(mu[c:], 0.3 - 0.8)           # instantaneous drop, sustained
+    assert mu[-1] == pytest.approx(0.3 - 0.8)
+
+
+def test_intervention_mean_curve_ramp_is_linear():
+    c, ramp = 30, 5
+    mu = make_intervention_mean_curve(N_DYN, c, mu_pre=0.0, delta=1.0, ramp=ramp, mode="sustained")
+    # first affected day is c (matches dieout); drop completes at c+ramp-1
+    assert mu[c - 1] == pytest.approx(0.0)
+    assert mu[c + ramp - 1] == pytest.approx(-1.0)
+    assert np.allclose(np.diff(mu[c - 1:c + ramp]), -1.0 / ramp)
+
+
+def test_intervention_mean_curve_transient_returns_to_pre_level():
+    c = 30
+    mu = make_intervention_mean_curve(
+        N_DYN, c, mu_pre=0.2, delta=0.9, ramp=4, mode="transient", hold=10, decay=10)
+    trough = c + 4 + 5                              # inside the hold window
+    assert mu[trough] == pytest.approx(0.2 - 0.9)   # fully dropped during hold
+    assert mu[-1] == pytest.approx(0.2)             # recovered to the original level
+    assert mu.min() == pytest.approx(0.2 - 0.9)
+
+
+def test_intervention_mean_curve_validates_args():
+    with pytest.raises(ValueError):
+        make_intervention_mean_curve(N_DYN, 40, mu_pre=0.0, delta=-0.1)
+    with pytest.raises(ValueError):
+        make_intervention_mean_curve(N_DYN, 40, mu_pre=0.0, delta=0.5, ramp=0)
+    with pytest.raises(ValueError):
+        make_intervention_mean_curve(N_DYN, 40, mu_pre=0.0, delta=0.5, mode="bogus")
+
+
+def test_ou_intervention_batch_drops_in_mean_and_transient_recovers():
+    # sustained: empirical mean-L is near mu_pre before the break, near mu_post well after.
+    c_obs, c_lat = 50, 50 + K_m - 1
+    mu_pre, delta = np.log(1.3), np.log(1.3) - np.log(0.7)
+    mu_sus = make_intervention_mean_curve(N_DYN, c_lat, mu_pre=mu_pre, delta=delta,
+                                          ramp=6, mode="sustained")
+    L, I, D = simulate_L_I_D_batch(
+        torch.zeros(400, 2), 120.0, seed=0,
+        latent="ou", latent_params={"phi": 0.95, "sigma": 0.08, "mu": mu_sus})
+    assert L.shape == (400, N_DYN) and D.shape[1] == T
+    meanL = L.numpy().mean(axis=0)
+    assert abs(meanL[c_lat - 10] - mu_pre) < 0.1                 # normal before
+    assert abs(meanL[c_lat + 25] - (mu_pre - delta)) < 0.1       # dropped and stays
+
+    # transient: mean recovers toward mu_pre by the end of the window.
+    mu_tr = make_intervention_mean_curve(N_DYN, c_lat, mu_pre=mu_pre, delta=delta,
+                                         ramp=6, mode="transient", hold=14, decay=14)
+    L2, _, _ = simulate_L_I_D_batch(
+        torch.zeros(400, 2), 120.0, seed=1,
+        latent="ou", latent_params={"phi": 0.95, "sigma": 0.08, "mu": mu_tr})
+    meanL2 = L2.numpy().mean(axis=0)
+    assert meanL2[c_lat + 10] < mu_pre - 0.3                     # clearly dropped mid-intervention
+    assert abs(meanL2[-1] - mu_pre) < 0.12                       # recovered near the original level
