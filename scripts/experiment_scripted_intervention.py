@@ -206,7 +206,8 @@ def main() -> None:
     p.add_argument("--checkpoint", required=True,
                    help="flow_matching: *.pt (state_dict+ctor); discrete_nf: posterior.pkl")
     p.add_argument("--scenario", default="S1",
-                   help=f"one of {list(SCENARIOS)} or 'all'")
+                   help="'all', a single id, or a comma-separated subset "
+                        f"(e.g. O1,O2,O3,O4). Known ids: {list(SCENARIOS)}")
     p.add_argument("--lam0", type=float, default=120.0)
     p.add_argument("--phi", type=float, default=0.95, help="OU-intervention scenarios only")
     p.add_argument("--sigma", type=float, default=0.08, help="OU-intervention scenarios only")
@@ -225,8 +226,20 @@ def main() -> None:
 
     if args.observation == "negbin" and args.gamma is None:
         p.error("--gamma is required when --observation negbin")
-    if args.scenario != "all" and args.scenario not in SCENARIOS:
-        p.error(f"--scenario must be 'all' or one of {list(SCENARIOS)}")
+    if args.scenario == "all":
+        scenarios = list(SCENARIOS)
+    else:
+        scenarios = []
+        for sid in (s.strip() for s in args.scenario.split(",")):
+            if not sid:
+                continue
+            if sid not in SCENARIOS:
+                p.error(f"--scenario: unknown id {sid!r}; use 'all' or a comma-separated "
+                        f"subset of {list(SCENARIOS)}")
+            if sid not in scenarios:
+                scenarios.append(sid)
+        if not scenarios:
+            p.error("--scenario must be 'all' or a comma-separated list of ids")
     if args.smoke:
         args.n_test = min(args.n_test, 4)
         args.n_post = min(args.n_post, 8)
@@ -237,9 +250,9 @@ def main() -> None:
     print(f"loading {args.model} <- {args.checkpoint}  (device={device})")
     loaded = load_model(args.model, args.checkpoint, device, n_steps=args.n_ode_steps)
 
-    scenarios = list(SCENARIOS) if args.scenario == "all" else [args.scenario]
+    scenario_tag = args.tag or ("all" if args.scenario == "all" else "-".join(scenarios))
     out_root = make_results_dir(root="results/scripted_intervention",
-                                suffix=f"{args.model}-{args.tag or args.scenario}")
+                                suffix=f"{args.model}-{scenario_tag}")
     print(f"results dir: {out_root}")
 
     all_metrics = {}
