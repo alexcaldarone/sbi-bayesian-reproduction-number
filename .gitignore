@@ -276,3 +276,6 @@ old_plots/
 results/
 .claude/notes/
 neurips_workshop_paper/
+
+# IRE
+.ire/cache/

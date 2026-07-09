@@ -67,6 +67,19 @@ def parse_args():
     p.add_argument("--lam0", type=float, default=LAM0)
     p.add_argument("--lstm-hidden", type=int, default=LSTM_HIDDEN)
     p.add_argument("--gru-hidden", type=int, default=GRU_HIDDEN)
+    p.add_argument("--model", default="li_flow",
+                   choices=["li_flow", "li_transformer_flow"],
+                   help="(L,I) flow architecture")
+    p.add_argument("--d-model", type=int, default=128)
+    p.add_argument("--n-heads", type=int, default=4)
+    p.add_argument("--n-encoder-layers", type=int, default=3)
+    p.add_argument("--n-cross-layers", type=int, default=2)
+    p.add_argument("--dim-feedforward", type=int, default=256)
+    p.add_argument("--dropout", type=float, default=0.1)
+    p.add_argument("--no-delay-bias", action="store_true",
+                   help="disable detection-delay bias in transformer cross-attention")
+    p.add_argument("--use-latent-self-attention", action="store_true",
+                   help="add latent-day self-attention after each transformer cross-attention layer")
     p.add_argument("--n-epochs", type=int, default=N_EPOCHS)
     p.add_argument("--lr", type=float, default=LR)
     p.add_argument("--batch", type=int, default=BATCH)
@@ -77,6 +90,26 @@ def parse_args():
                    help="skip the posterior-at-real-CH-D panel")
     p.add_argument("--tag", default="")
     return p.parse_args()
+
+
+def build_model(args, device):
+    if args.model == "li_flow":
+        ctor = {"lstm_hidden": args.lstm_hidden, "gru_hidden": args.gru_hidden}
+    elif args.model == "li_transformer_flow":
+        ctor = {
+            "d_model": args.d_model,
+            "n_heads": args.n_heads,
+            "n_encoder_layers": args.n_encoder_layers,
+            "n_cross_layers": args.n_cross_layers,
+            "dim_feedforward": args.dim_feedforward,
+            "dropout": args.dropout,
+            "use_delay_bias": not args.no_delay_bias,
+            "gru_hidden": args.gru_hidden,
+            "use_latent_self_attention": args.use_latent_self_attention,
+        }
+    else:
+        raise ValueError(args.model)
+    return build_li_flow(args.model, ctor).to(device), ctor
 
 
 def sample_LID_batch(n, seed, *, lam0, phi, sigma, mean_kind):
@@ -374,6 +407,14 @@ def save_outputs(results_dir, ks, cov_L, cov_I, sL, sI, L_test, I_test, args, de
             "latent": "ou", "phi": args.phi, "sigma": args.sigma,
             "mean_kind": args.mean_kind, "lam0": args.lam0,
             "lstm_hidden": args.lstm_hidden, "gru_hidden": args.gru_hidden,
+            "d_model": getattr(args, "d_model", None),
+            "n_heads": getattr(args, "n_heads", None),
+            "n_encoder_layers": getattr(args, "n_encoder_layers", None),
+            "n_cross_layers": getattr(args, "n_cross_layers", None),
+            "dim_feedforward": getattr(args, "dim_feedforward", None),
+            "dropout": getattr(args, "dropout", None),
+            "use_delay_bias": not getattr(args, "no_delay_bias", False),
+            "use_latent_self_attention": getattr(args, "use_latent_self_attention", False),
             "n_epochs": args.n_epochs, "lr": args.lr, "batch": args.batch,
             "device": device, "n_dyn": N_DYN, "T": T,
         },
