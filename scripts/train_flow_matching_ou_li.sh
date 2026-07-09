@@ -3,7 +3,7 @@
 #SBATCH --nodes=1
 #SBATCH --ntasks-per-node=1
 #SBATCH --cpus-per-task=8
-#SBATCH --mem=128G
+#SBATCH --mem-per-cpu=32G
 #SBATCH --output=logs/train_flow_matching_ou_li_%j.out
 #SBATCH --error=logs/train_flow_matching_ou_li_%j.err
 #SBATCH --time=48:00:00
