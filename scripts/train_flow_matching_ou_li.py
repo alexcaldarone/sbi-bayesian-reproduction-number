@@ -129,7 +129,7 @@ def train_model(model, train_data, *, n_epochs, lr, batch_size, device):
 
 
 @torch.no_grad()
-def evaluate(model, test_data, *, n_post, n_steps, device):
+def evaluate(model, test_data, *, n_post, n_steps, device, sample_batch=128):
     metrics = {
         "L_ranks": [],
         "I_ranks": [],
@@ -146,7 +146,7 @@ def evaluate(model, test_data, *, n_post, n_steps, device):
     model.eval()
     for idx, item in enumerate(test_data):
         D = item.D.to(device)
-        L_s, I_s = model.sample(D, n_post, n_steps=n_steps)
+        L_s, I_s = model.sample(D, n_post, n_steps=n_steps, max_batch=sample_batch)
         L_s_np = L_s.cpu().numpy()
         I_s_np = I_s.cpu().numpy()
         L_true = item.L.numpy()
@@ -323,41 +323,65 @@ def run(args):
     out_dir = make_results_dir(suffix=f"flow-matching-ou-li{tag}")
     print(f"results dir: {out_dir}\ndevice: {device}")
 
-    print(f"simulating {args.n_sims} variable-length train trajectories "
-          f"(T in [{args.min_T}, {args.max_T}]) ...")
-    train_data = simulate_variable_li_set(
-        args.n_sims, min_T=args.min_T, max_T=args.max_T, lam0=args.lam0,
-        phi=args.phi, sigma=args.sigma, mean_kind=args.mean_kind,
-        observation=args.observation, gamma=args.gamma, seed=args.seed,
-    )
+    if args.from_checkpoint:
+        # Eval-only: load a previously trained model and skip simulate+train. The
+        # checkpoint carries its own ctor kwargs and persistent standardizer buffers,
+        # so the loaded architecture matches the saved weights regardless of --d-model &c.
+        ckpt = Path(args.from_checkpoint)
+        print(f"eval-only: loading trained checkpoint <- {ckpt}")
+        blob = torch.load(ckpt, map_location=device)
+        model = LIFlowMatchingPosterior(**blob.get("ctor", {})).to(device)
+        model.load_state_dict(blob["state_dict"])
+        model.eval()
+        # Pull the training data-generation params from the run's config.json (sibling of
+        # checkpoints/) so the held-out test set matches the checkpoint's distribution.
+        cfg_path = ckpt.parent.parent / "config.json"
+        if cfg_path.exists():
+            saved = json.loads(cfg_path.read_text())
+            for k in ("phi", "sigma", "mean_kind", "lam0", "min_T", "max_T",
+                      "observation", "gamma", "seed"):
+                if k in saved:
+                    setattr(args, k, saved[k])
+            print(f"loaded data-gen config from {cfg_path} "
+                  f"(phi/sigma/mean_kind/lam0/min_T/max_T/observation/gamma/seed)")
+        else:
+            print(f"warning: no config.json at {cfg_path}; using CLI data-gen args")
+    else:
+        print(f"simulating {args.n_sims} variable-length train trajectories "
+              f"(T in [{args.min_T}, {args.max_T}]) ...")
+        train_data = simulate_variable_li_set(
+            args.n_sims, min_T=args.min_T, max_T=args.max_T, lam0=args.lam0,
+            phi=args.phi, sigma=args.sigma, mean_kind=args.mean_kind,
+            observation=args.observation, gamma=args.gamma, seed=args.seed,
+        )
 
-    model = LIFlowMatchingPosterior(
-        d_model=args.d_model,
-        n_heads=args.n_heads,
-        n_encoder_layers=args.n_encoder_layers,
-        n_vector_layers=args.n_vector_layers,
-        dim_feedforward=args.dim_feedforward,
-        dropout=args.dropout,
-    ).to(device)
-    model = train_model(
-        model, train_data, n_epochs=args.n_epochs, lr=args.lr,
-        batch_size=args.batch_size, device=device,
-    )
+        model = LIFlowMatchingPosterior(
+            d_model=args.d_model,
+            n_heads=args.n_heads,
+            n_encoder_layers=args.n_encoder_layers,
+            n_vector_layers=args.n_vector_layers,
+            dim_feedforward=args.dim_feedforward,
+            dropout=args.dropout,
+        ).to(device)
+        model = train_model(
+            model, train_data, n_epochs=args.n_epochs, lr=args.lr,
+            batch_size=args.batch_size, device=device,
+        )
 
-    ckpt = out_dir / "checkpoints" / "flow_matching_li.pt"
-    torch.save({
-        "state_dict": model.state_dict(),
-        "method": "li_flow_matching",
-        "ctor": {
-            "d_model": args.d_model,
-            "n_heads": args.n_heads,
-            "n_encoder_layers": args.n_encoder_layers,
-            "n_vector_layers": args.n_vector_layers,
-            "dim_feedforward": args.dim_feedforward,
-            "dropout": args.dropout,
-        },
-    }, ckpt)
-    print(f"saved checkpoint -> {ckpt}")
+        ckpt = out_dir / "checkpoints" / "flow_matching_li.pt"
+        torch.save({
+            "state_dict": model.state_dict(),
+            "method": "li_flow_matching",
+            "ctor": {
+                "d_model": args.d_model,
+                "n_heads": args.n_heads,
+                "n_encoder_layers": args.n_encoder_layers,
+                "n_vector_layers": args.n_vector_layers,
+                "dim_feedforward": args.dim_feedforward,
+                "dropout": args.dropout,
+            },
+        }, ckpt)
+        print(f"saved checkpoint -> {ckpt}")
 
     print(f"simulating {args.n_test} variable-length held-out trajectories ...")
     test_data = simulate_variable_li_set(
@@ -368,7 +392,7 @@ def run(args):
     print("sampling held-out posteriors ...")
     eval_out = evaluate(
         model, test_data, n_post=args.n_post_samples,
-        n_steps=args.n_ode_steps, device=device,
+        n_steps=args.n_ode_steps, device=device, sample_batch=args.sample_batch,
     )
     metrics = summarize_metrics(eval_out, args.n_post_samples)
     real_metrics = None
@@ -377,7 +401,7 @@ def run(args):
         holder = {}
         D_real, method_label = real_ch_observation(holder)
         L_real, I_real = model.sample(D_real.to(device), args.n_post_samples,
-                                      n_steps=args.n_ode_steps)
+                                      n_steps=args.n_ode_steps, max_batch=args.sample_batch)
         R_true, log_R_true = load_R_true_reference()
         I_true = load_I_true_reference()
         real_metrics = save_real_dataset_outputs(
@@ -437,10 +461,20 @@ def main():
     p.add_argument("--lr", type=float, default=1e-4)
     p.add_argument("--batch-size", type=int, default=128)
     p.add_argument("--n-post-samples", type=int, default=1000)
+    p.add_argument("--sample-batch", type=int, default=128,
+                   help="posterior draws integrated per forward pass at eval time; "
+                        "caps GPU memory (draws are i.i.d. given D). <=0 = all at once")
     p.add_argument("--n-ode-steps", type=int, default=50)
     p.add_argument("--device", default="auto")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--tag", default="")
+    p.add_argument("--from-checkpoint", default=None,
+                   help="path to a trained flow_matching_li.pt; skip training and run only "
+                        "the held-out + real-data evaluation. Data-gen params (phi, sigma, "
+                        "mean_kind, lam0, min_T, max_T, observation, gamma, seed) are "
+                        "auto-loaded from the run's config.json; eval knobs (--n-test, "
+                        "--n-post-samples, --n-ode-steps, --sample-batch, --device, "
+                        "--real-data) stay CLI-controlled")
     p.add_argument("--real-data", action=argparse.BooleanOptionalAction, default=True)
     p.add_argument("--smoke", action="store_true")
     args = p.parse_args()
@@ -452,6 +486,8 @@ def main():
         p.error("--d-model must be divisible by --n-heads")
     if args.n_ode_steps < 1:
         p.error("--n-ode-steps must be >= 1")
+    if args.sample_batch <= 0:
+        args.sample_batch = None  # integrate all posterior draws in one batch
     if args.smoke:
         args.n_sims = min(args.n_sims, 20)
         args.n_test = min(args.n_test, 2)
