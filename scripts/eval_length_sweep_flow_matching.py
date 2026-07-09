@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from pathlib import Path
 
 import matplotlib
 
@@ -125,6 +126,78 @@ def plot_collapse(results, out_dir, hmax=70):
     plt.close(fig)
 
 
+def training_range(checkpoint_path, override):
+    """(min_T, max_T) to shade: --train-range override, else the checkpoint's run config."""
+    if override:
+        try:
+            lo, hi = (int(x) for x in override.split(","))
+            return lo, hi
+        except (ValueError, TypeError):
+            print(f"warning: could not parse --train-range {override!r}; not shading")
+            return None
+    try:  # results/<run>/checkpoints/*.pt -> results/<run>/config.json
+        cfg = json.load(open(Path(checkpoint_path).resolve().parents[1] / "config.json"))
+        return int(cfg["min_T"]), int(cfg["max_T"])
+    except Exception:
+        return None
+
+
+def plot_summary_vs_T(summary, out_dir, channel, train_range=None):
+    """Scalar metrics (whole-path + right-edge nowcast) vs series length T."""
+    Ts = sorted(int(t) for t in summary)
+    blk = {T: summary[str(T)][channel] for T in Ts}
+
+    def shade(ax):
+        if train_range:
+            ax.axvspan(train_range[0], train_range[1], color="tab:green", alpha=0.10,
+                       lw=0, label="training range")
+
+    fig, axes = plt.subplots(2, 2, figsize=(11.5, 8))
+    panels = [
+        ("CRPS (lower = better)", "crps_overall", "right_edge_crps"),
+        ("median RMSE (lower = better)", "rmse_overall", "right_edge_rmse"),
+        ("mean 95% band width", "width95_overall", "right_edge_width95"),
+    ]
+    for ax, (title, ov, re) in zip(axes.flat[:3], panels):
+        shade(ax)
+        ax.plot(Ts, [blk[T][ov] for T in Ts], "o-", color="tab:blue", label="whole path")
+        ax.plot(Ts, [blk[T][re] for T in Ts], "s--", color="tab:orange",
+                label="right edge (nowcast)")
+        ax.set_title(title); ax.set_xlabel("series length T"); ax.legend(fontsize=8)
+    ax = axes.flat[3]; shade(ax)
+    ax.axhline(0, color="gray", lw=0.8)
+    ax.plot(Ts, [abs(blk[T]["coverage_overall"]["0.90"] - 0.9) for T in Ts], "o-",
+            color="tab:blue", label="whole path")
+    ax.plot(Ts, [blk[T]["right_edge_coverage_error"] for T in Ts], "s--",
+            color="tab:orange", label="right edge (nowcast)")
+    ax.set_title("90% coverage error  |empirical - 0.90|  (0 = calibrated)")
+    ax.set_xlabel("series length T"); ax.legend(fontsize=8)
+    fig.suptitle(f"Length sweep summary ({channel}) — metric vs series length")
+    fig.tight_layout()
+    fig.savefig(out_dir / "plots" / f"length_summary_vs_T_{channel}.png", dpi=130)
+    plt.close(fig)
+
+
+def plot_reliability(summary, out_dir, channels=("L", "logI")):
+    """Empirical vs nominal coverage per length; below the diagonal = overconfident."""
+    Ts = sorted(int(t) for t in summary)
+    levels = [0.5, 0.8, 0.9, 0.95]
+    fig, axes = plt.subplots(1, len(channels), figsize=(6 * len(channels), 5.5),
+                             squeeze=False)
+    for ax, ch in zip(axes[0], channels):
+        ax.plot([0, 1], [0, 1], "k--", lw=1, label="perfect")
+        for T in Ts:
+            cov = summary[str(T)][ch]["coverage_overall"]
+            ax.plot(levels, [cov[f"{lv:.2f}"] for lv in levels], "o-", label=f"T={T}")
+        ax.set_xlim(0.4, 1); ax.set_ylim(0.2, 1)
+        ax.set_xlabel("nominal coverage"); ax.set_ylabel("empirical coverage")
+        ax.set_title(f"{ch}: below diagonal = overconfident"); ax.legend(fontsize=8)
+    fig.suptitle("Reliability by series length")
+    fig.tight_layout()
+    fig.savefig(out_dir / "plots" / "length_reliability.png", dpi=130)
+    plt.close(fig)
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -140,6 +213,9 @@ def main() -> None:
     p.add_argument("--n-test", type=int, default=200)
     p.add_argument("--n-post", type=int, default=1000)
     p.add_argument("--n-ode-steps", type=int, default=50)
+    p.add_argument("--train-range", default=None,
+                   help="MIN,MAX to shade as the training range; auto-read from the "
+                        "checkpoint's run config if omitted")
     p.add_argument("--device", default="auto")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--tag", default="")
@@ -173,7 +249,11 @@ def main() -> None:
     with (out_dir / "length_sweep_metrics.json").open("w") as f:
         json.dump(summary, f, indent=2)
     dump_config(out_dir, vars(args), extras={"grid": grid, "checkpoint": args.checkpoint})
+    tr = training_range(args.checkpoint, args.train_range)
     plot_collapse(results, out_dir)
+    for ch in ("L", "logI"):
+        plot_summary_vs_T(summary, out_dir, ch, tr)
+    plot_reliability(summary, out_dir)
     print(f"\nDone. Artifacts in {out_dir}")
 
 
