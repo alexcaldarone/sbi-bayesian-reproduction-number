@@ -178,12 +178,35 @@ class LIFlowMatchingPosterior(nn.Module):
         return sq[mask].mean()
 
     @torch.no_grad()
-    def sample(self, D: torch.Tensor, n_samples: int, n_steps: int = 50
-               ) -> tuple[torch.Tensor, torch.Tensor]:
-        """Sample ``(L, I)`` for one observed detection sequence."""
+    def sample(self, D: torch.Tensor, n_samples: int, n_steps: int = 50,
+               max_batch: int | None = 128) -> tuple[torch.Tensor, torch.Tensor]:
+        """Sample ``(L, I)`` for one observed detection sequence.
+
+        ``max_batch`` caps how many posterior draws are integrated in a single
+        forward pass to bound peak GPU memory. The draws are i.i.d. given ``D``,
+        so chunking is distributionally identical to sampling all at once (only
+        the exact random draws differ). Pass ``None`` to integrate every draw in
+        one batch (the old behaviour).
+        """
         D = self._as_batch(D).float()
         if D.shape[0] != 1:
             raise ValueError("sample() expects a single observation D")
+        if max_batch is None or max_batch >= n_samples:
+            return self._sample_chunk(D, n_samples, n_steps)
+        L_parts, I_parts = [], []
+        remaining = n_samples
+        while remaining > 0:
+            n = min(max_batch, remaining)
+            L_c, I_c = self._sample_chunk(D, n, n_steps)
+            L_parts.append(L_c)
+            I_parts.append(I_c)
+            remaining -= n
+        return torch.cat(L_parts, dim=0), torch.cat(I_parts, dim=0)
+
+    @torch.no_grad()
+    def _sample_chunk(self, D: torch.Tensor, n_samples: int, n_steps: int
+                      ) -> tuple[torch.Tensor, torch.Tensor]:
+        """Integrate ``n_samples`` draws for a single observation ``D`` (shape ``(1, T)``)."""
         valid_t = int(D.shape[1])
         n_dyn = valid_t + self.k_m - 1
         D_rep = D.expand(n_samples, -1).contiguous()

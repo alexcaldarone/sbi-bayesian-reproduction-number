@@ -6,8 +6,10 @@ from sbi_bayesianreproductionnumber.models.sbi import (
     EpidemicEmbedding,
     EpidemicEmbeddingPerStep,
     InceptionBlock1d,
+    TransformerEpidemicEmbedding,
+    TransformerEpidemicEmbeddingPerStep,
 )
-from sbi_bayesianreproductionnumber.simulator.constants import N_DYN
+from sbi_bayesianreproductionnumber.simulator.constants import N_DYN, T as T_FULL
 
 T = 30
 
@@ -60,3 +62,70 @@ def test_epidemic_embedding_per_step_shape_and_padding():
     last_real = out[:, T - 1, :]
     assert torch.equal(out[:, T, :], last_real)
     assert torch.equal(out[:, N_DYN - 1, :], last_real)
+
+
+def test_transformer_epidemic_embedding_per_step_shape_and_1d():
+    emb = TransformerEpidemicEmbeddingPerStep(
+        d_model=16,
+        n_heads=4,
+        n_encoder_layers=1,
+        n_cross_layers=1,
+        dim_feedforward=32,
+        dropout=0.0,
+    ).eval()
+    with torch.no_grad():
+        out = emb(torch.rand(2, T_FULL) * 10)
+        out1d = emb(torch.rand(T_FULL) * 10)
+    assert emb.feature_dim == 16
+    assert out.shape == (2, N_DYN, 16)
+    assert out1d.shape == (1, N_DYN, 16)
+    assert torch.isfinite(out).all()
+
+
+def test_transformer_epidemic_embedding_delay_bias_shape():
+    emb = TransformerEpidemicEmbeddingPerStep(
+        d_model=16,
+        n_heads=4,
+        n_encoder_layers=1,
+        n_cross_layers=1,
+        dim_feedforward=32,
+        dropout=0.0,
+    )
+    assert emb._delay_bias.shape == (1, 1, N_DYN, T_FULL)
+
+
+def test_transformer_epidemic_embedding_summary_shape_and_1d():
+    # single-vector transformer embedding: D (B, T) -> (B, summary_dim), drop-in for EpidemicEmbedding
+    emb = TransformerEpidemicEmbedding(
+        summary_dim=8,
+        d_model=16,
+        n_heads=4,
+        n_encoder_layers=1,
+        n_cross_layers=1,
+        dim_feedforward=32,
+        dropout=0.0,
+    ).eval()
+    with torch.no_grad():
+        out = emb(torch.rand(2, T_FULL) * 10)
+        out1d = emb(torch.rand(T_FULL) * 10)
+    assert emb.summary_dim == 8
+    assert out.shape == (2, 8)
+    assert out1d.shape == (1, 8)         # 1-D input is treated as batch of 1
+    assert torch.isfinite(out).all()
+
+
+def test_transformer_epidemic_embedding_determinism_in_eval():
+    emb = TransformerEpidemicEmbeddingPerStep(
+        d_model=16,
+        n_heads=4,
+        n_encoder_layers=1,
+        n_cross_layers=1,
+        dim_feedforward=32,
+        dropout=0.0,
+    ).eval()
+    D = torch.zeros(2, T_FULL)
+    with torch.no_grad():
+        a = emb(D)
+        b = emb(D)
+    assert torch.equal(a, b)
+    assert torch.isfinite(a).all()
