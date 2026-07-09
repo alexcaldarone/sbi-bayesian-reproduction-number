@@ -52,6 +52,25 @@ def per_time_coverage(truth, samples_3d,
     return cov
 
 
+def crps_per_day(truth, samples_3d) -> np.ndarray:
+    """Sample-based CRPS per case-day (lower is better).
+
+    truth: (N, n_t); samples_3d: (N, S, n_t). Returns (N, n_t).
+    CRPS = E|X - y| - 0.5 E|X - X'|, estimated from the S posterior draws using
+    the sorted-sample identity E|X - X'| = (2/S^2) Σ_i (2i - S - 1) x_(i).
+    A proper scoring rule: it rewards sharpness only when calibration holds, so
+    it separates "genuinely sharper" from "just wider" where raw width cannot.
+    """
+    truth = np.asarray(truth, dtype=float)
+    samples = np.asarray(samples_3d, dtype=float)
+    _, S, _ = samples.shape
+    term1 = np.abs(samples - truth[:, None, :]).mean(axis=1)          # (N, n_t)
+    xs = np.sort(samples, axis=1)                                     # ascending over S
+    i = np.arange(1, S + 1).reshape(1, S, 1)
+    e_pair = (2.0 / (S * S)) * ((2 * i - S - 1) * xs).sum(axis=1)     # E|X - X'|, (N, n_t)
+    return term1 - 0.5 * e_pair
+
+
 def trajectory_summary(truth, samples_3d) -> dict:
     """bias / rmse / 95% coverage / 95% width aggregated over a trajectory (W1).
 
