@@ -82,6 +82,24 @@ SCENARIOS: dict[str, dict] = {
     "O2": {"type": "ou_intervention", "mode": "transient",
            "R_pre": 1.3, "R_post": 0.7, "change_day": 50, "ramp": 6, "hold": 14, "decay": 14,
            "direction": "down"},
+    # Sharper-drop stress ladder (run with --phi 0.95 --sigma 0.08 so only the mean is
+    # sharpened): steepness = drop / ramp days, magnitude = log(R_pre) - log(R_post).
+    # steepness sweep: fixed magnitude 1.3 -> 0.7, decreasing ramp.
+    "O3": {"type": "ou_intervention", "mode": "sustained",
+           "R_pre": 1.3, "R_post": 0.7, "change_day": 50, "ramp": 3, "direction": "down"},
+    "O4": {"type": "ou_intervention", "mode": "sustained",
+           "R_pre": 1.3, "R_post": 0.7, "change_day": 50, "ramp": 1, "direction": "down"},
+    # magnitude sweep: fixed 1-day step, increasing drop size.
+    "O5": {"type": "ou_intervention", "mode": "sustained",
+           "R_pre": 1.6, "R_post": 0.5, "change_day": 50, "ramp": 1, "direction": "down"},
+    "O6": {"type": "ou_intervention", "mode": "sustained",
+           "R_pre": 2.0, "R_post": 0.4, "change_day": 50, "ramp": 1, "direction": "down"},
+    "O7": {"type": "ou_intervention", "mode": "sustained",
+           "R_pre": 2.5, "R_post": 0.35, "change_day": 50, "ramp": 1, "direction": "down"},
+    # sharp down + sharp recover (measured on the down leg only, like O2).
+    "O8": {"type": "ou_intervention", "mode": "transient",
+           "R_pre": 2.0, "R_post": 0.5, "change_day": 50, "ramp": 1, "hold": 10, "decay": 3,
+           "direction": "down"},
 }
 
 
