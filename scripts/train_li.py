@@ -54,12 +54,14 @@ def main():
 
     name = args.name or cfg["name"]
 
-    from sbi_bayesianreproductionnumber.models.sbi import LIFlow
+    from sbi_bayesianreproductionnumber.models.sbi.li_factory import (
+        build_li_flow,
+        li_ctor_from_config,
+    )
     from sbi_bayesianreproductionnumber.training.custom_loops import train_flow
 
-    ctor = {"lstm_hidden": cfg.get("lstm_hidden", 128),
-            "gru_hidden": cfg.get("gru_hidden", 128)}
-    model = LIFlow(**ctor).to(device)
+    method, ctor = li_ctor_from_config(cfg)
+    model = build_li_flow(method, ctor).to(device)
     model = train_flow(
         model, (L, I), D,
         n_epochs=cfg.get("n_epochs", 20),
@@ -69,9 +71,10 @@ def main():
     )
     ckpt = results_dir / "checkpoints" / f"{name}.pt"
     ckpt.parent.mkdir(parents=True, exist_ok=True)
-    torch.save({"state_dict": model.state_dict(), "ctor": ctor}, ckpt)
+    torch.save({"state_dict": model.state_dict(), "method": method, "ctor": ctor}, ckpt)
 
     dump_config(results_dir, cfg, extras={"script": "train_li.py",
+                                          "method": method,
                                           "checkpoint": str(ckpt),
                                           "dataset_path": str(ds_path),
                                           "lam0_seed": lam0,

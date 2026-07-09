@@ -29,9 +29,9 @@ class AutoRegressiveFlow(nn.Module):
     and the `_n_dyn` / `feature_dim` attributes set here.
     """
 
-    def __init__(self, lstm_hidden: int = 128):
+    def __init__(self, lstm_hidden: int = 128, embedding_net: nn.Module | None = None):
         super().__init__()
-        self.embedding = EpidemicEmbeddingPerStep(lstm_hidden=lstm_hidden)
+        self.embedding = embedding_net or EpidemicEmbeddingPerStep(lstm_hidden=lstm_hidden)
         self._n_dyn = N_DYN
         self._log2pi = math.log(2 * math.pi)
 

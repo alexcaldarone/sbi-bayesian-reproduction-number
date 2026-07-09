@@ -6,7 +6,9 @@ from sbi_bayesianreproductionnumber.models.sbi import (
     EpidemicEmbedding,
     EpidemicEmbeddingPerStep,
     InceptionBlock1d,
+    TransformerEpidemicEmbeddingPerStep
 )
+from sbi_bayesianreproductionnumber.models.sbi.transformer_embedding import TransformerEpidemicEmbedding
 from sbi_bayesianreproductionnumber.simulator.constants import N_DYN
 
 T = 30
@@ -60,7 +62,6 @@ def test_epidemic_embedding_per_step_shape_and_padding():
     last_real = out[:, T - 1, :]
     assert torch.equal(out[:, T, :], last_real)
     assert torch.equal(out[:, N_DYN - 1, :], last_real)
-
 
 def test_transformer_epidemic_embedding_per_step_shape_and_1d():
     emb = TransformerEpidemicEmbeddingPerStep(

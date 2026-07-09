@@ -54,7 +54,10 @@ from _common import (
 )
 
 from sbi_bayesianreproductionnumber.evaluation.plots import savefig
-from sbi_bayesianreproductionnumber.models.sbi import LIFlow
+from sbi_bayesianreproductionnumber.models.sbi.li_factory import (
+    build_li_flow,
+    li_ctor_from_config,
+)
 from sbi_bayesianreproductionnumber.simulator.constants import N_DYN, T
 from sbi_bayesianreproductionnumber.simulator.data import (
     list_eu_countries,
@@ -123,8 +126,7 @@ def simulate_dataset(config_sim, out_dir, num_sims):
 
 def train_flow(args, device, run_dir):
     train_cfg = load_yaml(_resolve_under_repo(args.config_train))
-    ctor = {"lstm_hidden": int(train_cfg["lstm_hidden"]),
-            "gru_hidden": int(train_cfg["gru_hidden"])}
+    method, ctor = li_ctor_from_config(train_cfg)
     n_epochs = args.n_epochs if args.n_epochs is not None else int(train_cfg["n_epochs"])
     lr = args.lr if args.lr is not None else float(train_cfg["lr"])
     batch = int(train_cfg["batch"])
@@ -151,22 +153,23 @@ def train_flow(args, device, run_dir):
 
     # Imported lazily so the help text / dataset reuse path works without a CUDA build.
     from sbi_bayesianreproductionnumber.training.custom_loops import train_flow
-    model = LIFlow(**ctor).to(device)
+    model = build_li_flow(method, ctor).to(device)
     model = train_flow(model, (L, I), D, n_epochs=n_epochs, lr=lr, batch=batch,
                        device=device)
 
     ckpt = run_dir / "checkpoints" / "li_ou_flow.pt"
-    torch.save({"state_dict": model.state_dict(), "ctor": ctor}, ckpt)
+    torch.save({"state_dict": model.state_dict(), "method": method, "ctor": ctor}, ckpt)
     print(f"[train] checkpoint saved to {ckpt}")
     return model
 
 
 def load_checkpoint(path, device):
     ckpt = torch.load(_resolve_under_repo(path), map_location=device)
-    model = LIFlow(**ckpt["ctor"]).to(device)
+    method = ckpt.get("method", "li_flow")
+    model = build_li_flow(method, ckpt["ctor"]).to(device)
     model.load_state_dict(ckpt["state_dict"])
     model.eval()
-    print(f"[apply] loaded checkpoint {path} (ctor={ckpt['ctor']})")
+    print(f"[apply] loaded checkpoint {path} (method={method}, ctor={ckpt['ctor']})")
     return model
 
 

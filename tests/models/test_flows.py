@@ -6,7 +6,6 @@ from sbi_bayesianreproductionnumber.models.sbi import (
     AutoRegressiveFlow,
     LIFlow,
     LTauFlow,
-    TransformerLISmootherFlow,
     TransformerLIFlow,
 )
 from sbi_bayesianreproductionnumber.simulator.constants import N_DYN
@@ -90,51 +89,6 @@ def test_transformer_li_flow_sample_is_seedable():
         dim_feedforward=32,
         dropout=0.0,
         gru_hidden=8,
-    ).eval()
-    D = torch.rand(100) * 10
-    torch.manual_seed(0)
-    La, Ia = model.sample(4, D)
-    torch.manual_seed(0)
-    Lb, Ib = model.sample(4, D)
-    assert torch.equal(La, Lb)
-    assert torch.equal(Ia, Ib)
-
-
-def test_transformer_li_smoother_log_prob_and_sample_shapes():
-    model = TransformerLISmootherFlow(
-        d_model=16,
-        n_heads=4,
-        n_encoder_layers=1,
-        n_cross_layers=1,
-        dim_feedforward=32,
-        dropout=0.0,
-        gru_hidden=8,
-        num_mixture_components=3,
-    ).eval()
-    L = torch.randn(2, N_DYN)
-    I = torch.rand(2, N_DYN) * 100
-    D = torch.rand(2, 100) * 10
-    lp = model.log_prob(L, I, D)
-    assert lp.shape == (2,)
-    assert torch.isfinite(lp).all()
-
-    L_s, I_s = model.sample(3, torch.rand(100) * 10)
-    assert L_s.shape == (3, N_DYN)
-    assert I_s.shape == (3, N_DYN)
-    assert torch.isfinite(L_s).all()
-    assert (I_s >= 0).all()
-
-
-def test_transformer_li_smoother_sample_is_seedable():
-    model = TransformerLISmootherFlow(
-        d_model=16,
-        n_heads=4,
-        n_encoder_layers=1,
-        n_cross_layers=1,
-        dim_feedforward=32,
-        dropout=0.0,
-        gru_hidden=8,
-        num_mixture_components=3,
     ).eval()
     D = torch.rand(100) * 10
     torch.manual_seed(0)

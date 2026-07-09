@@ -72,12 +72,76 @@ def make_observed_R_curve(kind: str, T: int = _T_DEFAULT, **params) -> np.ndarra
         fall = 1.0 / (1.0 + np.exp(-fall_steepness * (t - fall_mid)))
         R = baseline + amplitude * (rise - fall)
 
+    elif kind == "pulse":
+        # Sharp transient spike-then-return (superspreading event). Unlike
+        # ``logistic_up_down`` (a wide smooth bump) this is a narrow pulse.
+        base = float(params.get("base", 1.0))
+        spike = float(params.get("spike", 2.5))
+        start_day = int(params.get("start_day", 45))
+        width = int(params.get("width", 10))
+        shape = str(params.get("shape", "rect"))
+        if width < 1:
+            raise ValueError(f"pulse width must be >= 1, got {width}")
+        if not 0 <= start_day < T:
+            raise ValueError(f"pulse start_day must be in [0, {T - 1}], got {start_day}")
+        R = np.full(T, base)
+        end = min(start_day + width, T)
+        if shape == "rect":
+            R[start_day:end] = spike
+        elif shape == "tri":
+            span = end - start_day
+            centre = (span - 1) / 2.0
+            local = np.arange(span, dtype=float)
+            frac = 1.0 - np.abs(local - centre) / max(centre, 1.0)
+            R[start_day:end] = base + (spike - base) * frac
+        else:
+            raise ValueError(f"unknown pulse shape: {shape!r}")
+
     else:
         raise ValueError(f"unknown scripted R kind: {kind!r}")
 
     if np.any(R <= 0):
         raise ValueError("scripted R curve must stay positive")
     return R.astype(np.float64)
+
+
+def make_intervention_mean_curve(n_dyn: int, change_idx: int, *, mu_pre: float,
+                                 delta: float, ramp: int = 1, mode: str = "sustained",
+                                 hold: int = 14, decay: int = 14) -> np.ndarray:
+    """Per-day OU **mean** vector (log-R space) for an intervention on natural dynamics.
+
+    The OU sampler uses the deviation form, so an OU path around this mean equals the
+    usual OU-around-zero noise *plus* this curve. Feeding it as ``mu`` to
+    ``simulate_L_I_D_batch(latent="ou", ...)`` therefore yields "continue as normal ->
+    drop -> continue as normal", with real stochastic fluctuations on both sides.
+
+    change_idx : first latent-grid index affected by the drop (observed day + K_m - 1).
+                 For ``ramp=1`` R is already at the post level here — matching ``dieout``'s
+                 change-day convention; for ``ramp>1`` the drop completes at
+                 ``change_idx + ramp - 1``.
+    mu_pre     : pre-intervention mean level, log R.
+    delta      : drop size in log-R (>= 0); post level = ``mu_pre - delta``.
+    ramp       : days over which R eases down (>= 1; 1 = instantaneous one-day step).
+    mode       : "sustained" (stays at ``mu_pre - delta``) or "transient" (holds ``hold``
+                 days at the low level, then ramps back up to ``mu_pre`` over ``decay`` days).
+    """
+    if ramp < 1:
+        raise ValueError(f"ramp must be >= 1, got {ramp}")
+    if delta < 0:
+        raise ValueError(f"delta (drop size) must be >= 0, got {delta}")
+    t = np.arange(n_dyn, dtype=float)
+    down = np.clip((t - change_idx + 1) / ramp, 0.0, 1.0)  # first affected day = change_idx
+    if mode == "sustained":
+        eff = down
+    elif mode == "transient":
+        if hold < 0 or decay < 1:
+            raise ValueError("transient requires hold >= 0 and decay >= 1")
+        recover_start = change_idx + ramp + hold
+        up = np.clip((t - recover_start) / decay, 0.0, 1.0)
+        eff = down * (1.0 - up)  # drop, hold at 1, then recover to 0
+    else:
+        raise ValueError(f"mode must be 'sustained' or 'transient', got {mode!r}")
+    return float(mu_pre) - float(delta) * eff
 
 
 def extend_R_to_latent_grid(R_obs: np.ndarray, K_m: int = _K_m_DEFAULT) -> np.ndarray:
@@ -200,6 +264,7 @@ __all__ = [
     "apply_reporting_scenario",
     "apply_right_truncation",
     "extend_R_to_latent_grid",
+    "make_intervention_mean_curve",
     "make_observed_R_curve",
     "simulate_scripted_L_I_D_batch",
 ]

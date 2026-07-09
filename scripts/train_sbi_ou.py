@@ -126,8 +126,13 @@ def per_test_cov_at_90(L_true, samples_3d):
 
 
 def plot_main(ranks, cov, samples_3d, L_test, n_dyn, n_post_samples, ks_p,
-              real_q, log_R_true_full, method_label, out_path):
-    """4-panel diagnostic: SBC rank hist, per-time coverage, one recovery, real-D posterior."""
+              real_q, log_R_true_full, method_label, out_path, crop_real_to=None):
+    """4-panel diagnostic: SBC rank hist, per-time coverage, one recovery, real-D posterior.
+
+    crop_real_to: if set, the real-D panel is cropped to this many leading days so the model
+    posterior and the truth reference share one equal-length time axis (default None keeps the
+    full n_dyn window). Only the real-D panel is affected; the SBC panels stay at n_dyn.
+    """
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -179,15 +184,19 @@ def plot_main(ranks, cov, samples_3d, L_test, n_dyn, n_post_samples, ks_p,
     ax = axes[1, 1]
     if real_q is not None:
         real_q10, real_q50, real_q90 = real_q
-        ax.fill_between(days, real_q10, real_q90, color="C0", alpha=0.3,
-                        label="post 10-90%")
-        ax.plot(days, real_q50, color="C0", label="post median")
-        ax.plot(days, log_R_true_full, color="C1", linewidth=2,
+        # crop model posterior + truth to a common window so both share one time axis
+        n_real = int(crop_real_to) if crop_real_to else n_dyn
+        days_real = np.arange(n_real)
+        ax.fill_between(days_real, real_q10[:n_real], real_q90[:n_real], color="C0",
+                        alpha=0.3, label="post 10-90%")
+        ax.plot(days_real, real_q50[:n_real], color="C0", label="post median")
+        ax.plot(days_real, log_R_true_full[:n_real], color="C1", linewidth=2,
                 label="log(R_true) reference")
-        ref_end = int(np.sum(~np.isnan(log_R_true_full)))
-        if 0 < ref_end < n_dyn:
-            ax.axvline(ref_end - 0.5, color="gray", linestyle="--", linewidth=1,
-                       label="R_true reference ends")
+        if crop_real_to is None:
+            ref_end = int(np.sum(~np.isnan(log_R_true_full)))
+            if 0 < ref_end < n_dyn:
+                ax.axvline(ref_end - 0.5, color="gray", linestyle="--", linewidth=1,
+                           label="R_true reference ends")
         ax.set_title(f"Posterior over L at real D (CH {method_label})")
         ax.legend()
     else:

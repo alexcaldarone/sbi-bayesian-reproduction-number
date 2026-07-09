@@ -3,7 +3,11 @@ from .autoregressive_l_tau_flow import LTauFlow
 from .autoregressive_li_flow import LIFlow
 from .epidemic_embedding import EpidemicEmbedding
 from .epidemic_embedding_per_step import EpidemicEmbeddingPerStep
+from .flow_matching_li import LIFlowMatchingPosterior
 from .inception_block import InceptionBlock1d
+from .transformer_embedding import TransformerEpidemicEmbedding
+from .transformer_embedding_per_step import TransformerEpidemicEmbeddingPerStep
+from .transformer_li_flow import TransformerLIFlow
 
 __all__ = [
     "AutoRegressiveFlow",
@@ -11,5 +15,9 @@ __all__ = [
     "LTauFlow",
     "EpidemicEmbedding",
     "EpidemicEmbeddingPerStep",
+    "LIFlowMatchingPosterior",
     "InceptionBlock1d",
+    "TransformerEpidemicEmbedding",
+    "TransformerEpidemicEmbeddingPerStep",
+    "TransformerLIFlow",
 ]
