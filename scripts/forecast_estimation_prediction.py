@@ -4,8 +4,13 @@ Reproduces the MCMC-paper figure: condition a frozen amortized posterior on data
 an analysis cutoff day (solid = *estimation*), then forecast beyond it (dashed =
 *prediction*) by propagating the log-R path forward under the OU prior and pushing it
 through the renewal equation. Uncertainty bands + a vertical line per cutoff. Produces both
-an incidence figure and a reproduction-number R(t)=exp(L) figure. On the real panel the R
-figure overlays the MCMC reference R and is cut to its length so the two curves align.
+an incidence figure and a reproduction-number R(t)=exp(L) figure.
+
+The real dataset yields TWO panels: `real` (full 100-day window, `--cutoffs`, long-horizon
+forecast) and `real_trueR` (cut to the MCMC true-R length ~day 62, early `--real-cutoffs` so
+the prediction is long AND overlaps the 63-day true R). The MCMC reference R is overlaid on
+both. Because flow_matching's short-window path is OOD below its min training length (60),
+`real_trueR` conditions BOTH models via the held-last full-length path to stay length-valid.
 
 The latent (L, I) grid is fixed length N_DYN = T + K_m - 1 and extends K_m-1 days
 *backward* (detection warm-up); it has no future region, so a real forecast must be
@@ -88,8 +93,8 @@ def resolve_ou(ckpt_path: str | Path, args) -> dict:
 
 
 def condition_estimation(loaded, D_obs: np.ndarray, t_cut: int, *,
-                         n_post: int, n_steps: int,
-                         nf_tail: str = "hold") -> tuple[np.ndarray, np.ndarray]:
+                         n_post: int, n_steps: int, nf_tail: str = "hold",
+                         conditioning: str = "native") -> tuple[np.ndarray, np.ndarray]:
     """Posterior (L, I) on latent indices 0..c (c = t_cut + OBS_OFFSET), given days 0..t_cut.
 
     Returns (L_est, I_est), each (n_post, c + 1). The forecast never uses the post-cutoff
@@ -97,9 +102,16 @@ def condition_estimation(loaded, D_obs: np.ndarray, t_cut: int, *,
     model matters a lot: zeroing makes the CNN/LSTM summary net read a crash and collapse
     the whole reconstruction; holding the last observed value is a neutral plateau that keeps
     the estimation region accurate (near complete-data quality). See --nf-tail.
+
+    ``conditioning``:
+      "native" -- flow_matching is fed the short window D[:t_cut+1] (its in-distribution
+                  variable-length path); fixed-length models use the hold/zero tail path.
+      "hold"   -- force the fixed-length tail path for EVERY model. Used for early cutoffs
+                  where the short window would be below flow_matching's min training length
+                  (min_T=60): a full-length held-last window keeps fm inside its length range.
     """
     c = t_cut + OBS_OFFSET
-    if loaded.kind == "flow_matching":  # variable-length: feed the short window (in-distribution)
+    if conditioning == "native" and loaded.kind == "flow_matching":
         D_in = torch.as_tensor(D_obs[: t_cut + 1], dtype=torch.float32).to(loaded.device)
         L, I = loaded.obj.sample(D_in, n_post, n_steps=n_steps)
         return L.cpu().numpy(), I.cpu().numpy()
@@ -200,37 +212,40 @@ def load_real_epidemic(args) -> np.ndarray:
 
 def plot_forecast_panel(ax, I_by_cutoff: dict[int, np.ndarray], cutoffs: list[int], *,
                         truth_I: np.ndarray | None = None, obs_D: np.ndarray | None = None,
-                        plot_start: int = 0, title: str = "",
+                        plot_start: int = 0, x_max_obs: int | None = None, title: str = "",
                         show_implied_D: bool = True) -> None:
     obs_days = np.arange(N_DYN) - OBS_OFFSET  # -27..T-1
     d_days = np.arange(T)
+    hi_obs = T - 1 if x_max_obs is None else x_max_obs
     for k, t_cut in enumerate(cutoffs):
         color = _PALETTE[k % len(_PALETTE)]
         I_full = I_by_cutoff[t_cut]
         med = np.median(I_full, axis=0)
         lo = np.quantile(I_full, 0.025, axis=0)
         hi = np.quantile(I_full, 0.975, axis=0)
-        est = (obs_days >= plot_start) & (obs_days <= t_cut)
-        pred = (obs_days >= t_cut) & (obs_days <= T - 1)
+        est = (obs_days >= plot_start) & (obs_days <= min(t_cut, hi_obs))
+        pred = (obs_days >= t_cut) & (obs_days <= hi_obs)
         ax.fill_between(obs_days[est], lo[est], hi[est], color=color, alpha=0.18)
         ax.plot(obs_days[est], med[est], color=color, lw=2,
                 label=f"cutoff {t_cut}: estimation")
-        ax.fill_between(obs_days[pred], lo[pred], hi[pred], color=color, alpha=0.10)
-        ax.plot(obs_days[pred], med[pred], color=color, lw=2, ls="--",
-                label=f"cutoff {t_cut}: prediction")
-        ax.axvline(t_cut, color=color, ls=":", lw=1.2)
+        if pred.any():
+            ax.fill_between(obs_days[pred], lo[pred], hi[pred], color=color, alpha=0.10)
+            ax.plot(obs_days[pred], med[pred], color=color, lw=2, ls="--",
+                    label=f"cutoff {t_cut}: prediction")
+        if plot_start <= t_cut <= hi_obs:
+            ax.axvline(t_cut, color=color, ls=":", lw=1.2)
         # implied detections: incidence pushed through the delay kernel, comparable to obs D.
         if show_implied_D and obs_D is not None:
             ED = expected_detections(med)
-            mE = d_days >= plot_start
+            mE = (d_days >= plot_start) & (d_days <= hi_obs)
             ax.plot(d_days[mE], np.clip(ED[mE], 1e-6, None), color=color, lw=1.0, ls=":",
                     alpha=0.9, label=f"cutoff {t_cut}: implied detections")
     if truth_I is not None:
-        m = obs_days >= plot_start
+        m = (obs_days >= plot_start) & (obs_days <= hi_obs)
         ax.plot(obs_days[m], np.clip(truth_I[m], 1e-6, None), color="black", lw=1.3,
                 label="true I")
     if obs_D is not None:
-        m = d_days >= plot_start
+        m = (d_days >= plot_start) & (d_days <= hi_obs)
         ax.plot(d_days[m], np.clip(obs_D[m], 1e-6, None), color="black", lw=1.4,
                 alpha=0.8, label="observed detections")
     ax.set_yscale("log")
@@ -282,14 +297,15 @@ def plot_R_panel(ax, R_by_cutoff: dict[int, np.ndarray], cutoffs: list[int], *,
 
 def run_cell(loaded, ou: dict, D_obs: np.ndarray, cutoffs: list[int], *,
              n_post: int, n_steps: int, poisson_noise: bool, nf_tail: str,
-             rng: np.random.Generator) -> dict[int, dict[str, np.ndarray]]:
+             conditioning: str, rng: np.random.Generator) -> dict[int, dict[str, np.ndarray]]:
     """Return {cutoff: {"I": (n_post, N_DYN), "R": (n_post, N_DYN)}}."""
     mu = prior_mean_curve(ou["mean_kind"], N_DYN)
     w = get_infectivity_profile(K_w).numpy().astype(np.float64)
     out: dict[int, dict[str, np.ndarray]] = {}
     for t_cut in cutoffs:
-        L_est, I_est = condition_estimation(loaded, D_obs, t_cut,
-                                            n_post=n_post, n_steps=n_steps, nf_tail=nf_tail)
+        L_est, I_est = condition_estimation(loaded, D_obs, t_cut, n_post=n_post,
+                                            n_steps=n_steps, nf_tail=nf_tail,
+                                            conditioning=conditioning)
         I_full, L_full = forecast(L_est, I_est, t_cut, mu=mu, w=w,
                                   phi=ou["phi"], sigma=ou["sigma"],
                                   rng=rng, poisson_noise=poisson_noise)
@@ -304,7 +320,11 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--nf-checkpoint", help="discrete_nf posterior.pkl (pickled sbi posterior)")
     p.add_argument("--models", choices=("both", "flow_matching", "discrete_nf"), default="both")
     p.add_argument("--datasets", choices=("both", "sim", "real"), default="both")
-    p.add_argument("--cutoffs", default="60,75", help="comma-separated observed-day cutoffs")
+    p.add_argument("--cutoffs", default="60,75",
+                   help="observed-day cutoffs for sim + the full-window real panel")
+    p.add_argument("--real-cutoffs", default="40,50",
+                   help="cutoffs for the cut-to-true-R real panel (early -> long predictions "
+                        "that overlap the 63-day true R)")
     p.add_argument("--n-post", type=int, default=200)
     p.add_argument("--n-ode-steps", type=int, default=50, help="flow_matching only")
     p.add_argument("--poisson-noise", action="store_true",
@@ -341,16 +361,23 @@ def parse_args() -> argparse.Namespace:
 
     if args.sim_observation == "negbin" and args.sim_gamma is None:
         p.error("--sim-gamma is required when --sim-observation negbin")
-    args.cutoffs = [int(c) for c in args.cutoffs.split(",") if c.strip()]
-    if not args.cutoffs:
-        p.error("--cutoffs must contain at least one observed-day integer")
-    for c in args.cutoffs:
-        if not 0 <= c < T:
-            p.error(f"--cutoffs entries must lie in [0, {T - 1}]; got {c}")
+
+    def parse_cutoffs(raw: str, flag: str) -> list[int]:
+        vals = [int(c) for c in raw.split(",") if c.strip()]
+        if not vals:
+            p.error(f"{flag} must contain at least one observed-day integer")
+        for c in vals:
+            if not 0 <= c < T:
+                p.error(f"{flag} entries must lie in [0, {T - 1}]; got {c}")
+        return vals
+
+    args.cutoffs = parse_cutoffs(args.cutoffs, "--cutoffs")
+    args.real_cutoffs = parse_cutoffs(args.real_cutoffs, "--real-cutoffs")
     if args.smoke:
         args.n_post = min(args.n_post, 6)
         args.n_ode_steps = min(args.n_ode_steps, 5)
         args.cutoffs = args.cutoffs[:1]
+        args.real_cutoffs = args.real_cutoffs[:1]
 
     model_names = ["flow_matching", "discrete_nf"] if args.models == "both" else [args.models]
     ckpt_of = {"flow_matching": args.fm_checkpoint, "discrete_nf": args.nf_checkpoint}
@@ -394,65 +421,85 @@ def main() -> None:
             print(f"  discrete_nf is fixed-length; conditioning fills post-cutoff days by "
                   f"--nf-tail={args.nf_tail} (hold keeps the estimation accurate; zero collapses it).")
 
-    # compute cells. sim epidemic is drawn per-model from THAT model's training prior, so the
-    # recovery test is in-distribution; real detections are shared across models.
+    # Panel specs (grid rows). "real" expands into two panels: the full-window long-horizon
+    # forecast, and a cut-to-true-R panel with early cutoffs so the prediction is long AND
+    # overlaps the 63-day MCMC true R.
+    specs: list[dict] = []
+    if "sim" in args.dataset_names:
+        specs.append({"name": "sim", "is_sim": True, "cutoffs": args.cutoffs,
+                      "conditioning": "native", "x_max": None,
+                      "title": "simulated epidemic", "true_R_label": "true R"})
+    if "real" in args.dataset_names:
+        specs.append({"name": "real", "is_sim": False, "cutoffs": args.cutoffs,
+                      "conditioning": "native", "x_max": None,
+                      "title": "real CH (full window)", "true_R_label": "true R (MCMC)"})
+        specs.append({"name": "real_trueR", "is_sim": False, "cutoffs": args.real_cutoffs,
+                      "conditioning": "hold", "x_max": real_R_xmax,
+                      "title": "real CH (vs true R)", "true_R_label": "true R (MCMC)"})
+        print("  Panel 'real_trueR' uses early cutoffs + held-last conditioning (both models) "
+              "to keep predictions long inside the true-R range; the held tail is mildly OOD, "
+              "so read its near-cutoff estimation as approximate.")
+
+    # sim epidemic is drawn per-model from THAT model's training prior (in-distribution test);
+    # real detections + MCMC true R are shared across models.
     cells: dict[tuple[str, str], dict] = {}
     for mname in args.model_names:
         ou = loaded_models[mname]["ou"]
-        for dname in args.dataset_names:
-            if dname == "sim":
+        for spec in specs:
+            if spec["is_sim"]:
                 sim_ou = dict(ou)
                 if args.sim_observation is not None:
                     sim_ou["observation"] = args.sim_observation
                     sim_ou["gamma"] = args.sim_gamma
                 true_I, true_R, D_obs = make_sim_epidemic(sim_ou, args.sim_seed)
-                truth_I, truth_R, obs_D, title = true_I, true_R, None, "simulated epidemic"
-                r_xmax = None
+                truth_I, truth_R, obs_D = true_I, true_R, None
             else:
-                D_obs, truth_I, obs_D, title = real_D, None, real_D, "real CH data"
-                truth_R, r_xmax = mcmc_R, real_R_xmax
-            print(f"forecasting: model={mname} dataset={dname}")
-            by_cut = run_cell(loaded_models[mname]["loaded"], ou, D_obs, args.cutoffs,
+                D_obs, truth_I, truth_R, obs_D = real_D, None, mcmc_R, real_D
+            print(f"forecasting: model={mname} panel={spec['name']} "
+                  f"cutoffs={spec['cutoffs']} conditioning={spec['conditioning']}")
+            by_cut = run_cell(loaded_models[mname]["loaded"], ou, D_obs, spec["cutoffs"],
                               n_post=args.n_post, n_steps=args.n_ode_steps,
-                              poisson_noise=args.poisson_noise, nf_tail=args.nf_tail, rng=rng)
-            cells[(mname, dname)] = {"by_cut": by_cut, "truth_I": truth_I, "truth_R": truth_R,
-                                     "obs_D": obs_D, "r_xmax": r_xmax, "title": title}
+                              poisson_noise=args.poisson_noise, nf_tail=args.nf_tail,
+                              conditioning=spec["conditioning"], rng=rng)
+            cells[(mname, spec["name"])] = {"by_cut": by_cut, "truth_I": truth_I,
+                                            "truth_R": truth_R, "obs_D": obs_D, "spec": spec}
 
-    def draw_I(ax, mname, dname):
-        cell = cells[(mname, dname)]
-        I_by_cut = {tc: cell["by_cut"][tc]["I"] for tc in args.cutoffs}
-        plot_forecast_panel(ax, I_by_cut, args.cutoffs, truth_I=cell["truth_I"],
+    def draw_I(ax, mname, sname):
+        cell = cells[(mname, sname)]
+        spec = cell["spec"]
+        I_by_cut = {tc: cell["by_cut"][tc]["I"] for tc in spec["cutoffs"]}
+        plot_forecast_panel(ax, I_by_cut, spec["cutoffs"], truth_I=cell["truth_I"],
                             obs_D=cell["obs_D"], plot_start=args.plot_start,
-                            show_implied_D=args.implied_detections,
-                            title=f"{mname} | {cell['title']}")
+                            x_max_obs=spec["x_max"], show_implied_D=args.implied_detections,
+                            title=f"{mname} | {spec['title']}")
 
-    def draw_R(ax, mname, dname):
-        cell = cells[(mname, dname)]
-        R_by_cut = {tc: cell["by_cut"][tc]["R"] for tc in args.cutoffs}
-        true_R_label = "true R (MCMC)" if dname == "real" else "true R"
-        plot_R_panel(ax, R_by_cut, args.cutoffs, true_R=cell["truth_R"],
-                     true_R_label=true_R_label, plot_start=args.plot_start,
-                     x_max_obs=cell["r_xmax"], title=f"{mname} | {cell['title']}")
+    def draw_R(ax, mname, sname):
+        cell = cells[(mname, sname)]
+        spec = cell["spec"]
+        R_by_cut = {tc: cell["by_cut"][tc]["R"] for tc in spec["cutoffs"]}
+        plot_R_panel(ax, R_by_cut, spec["cutoffs"], true_R=cell["truth_R"],
+                     true_R_label=spec["true_R_label"], plot_start=args.plot_start,
+                     x_max_obs=spec["x_max"], title=f"{mname} | {spec['title']}")
 
-    # grid figures: rows = datasets, cols = models, one for incidence and one for R(t)
-    nrows, ncols = len(args.dataset_names), len(args.model_names)
-    for quantity, drawer, fname in (("incidence", draw_I, "forecast_estimation_prediction_grid.png"),
-                                    ("R(t)", draw_R, "reproduction_number_grid.png")):
+    # grid figures: rows = panels, cols = models, one for incidence and one for R(t)
+    nrows, ncols = len(specs), len(args.model_names)
+    for drawer, fname in ((draw_I, "forecast_estimation_prediction_grid.png"),
+                          (draw_R, "reproduction_number_grid.png")):
         fig, axes = plt.subplots(nrows, ncols, figsize=(7.5 * ncols, 4.2 * nrows), squeeze=False)
-        for r, dname in enumerate(args.dataset_names):
+        for r, spec in enumerate(specs):
             for c, mname in enumerate(args.model_names):
-                drawer(axes[r][c], mname, dname)
+                drawer(axes[r][c], mname, spec["name"])
         fig.tight_layout()
         savefig(fig, out_dir / "plots" / fname)
         plt.close(fig)
 
     # standalone panels
-    for (mname, dname) in cells:
+    for (mname, sname) in cells:
         for drawer, prefix in ((draw_I, "forecast"), (draw_R, "R")):
             fig, ax = plt.subplots(1, 1, figsize=(8, 4.5))
-            drawer(ax, mname, dname)
+            drawer(ax, mname, sname)
             fig.tight_layout()
-            savefig(fig, out_dir / "plots" / f"{prefix}_{mname}_{dname}.png")
+            savefig(fig, out_dir / "plots" / f"{prefix}_{mname}_{sname}.png")
             plt.close(fig)
 
     dump_config(out_dir, {k: v for k, v in vars(args).items() if k != "ckpt_of"},
