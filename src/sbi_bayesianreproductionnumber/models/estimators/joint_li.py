@@ -15,9 +15,14 @@ from __future__ import annotations
 import torch
 
 from ...simulator.constants import N_DYN
-from ...training.priors import build_L_y_prior_ou
+from ...training.priors import (
+    SIGMA_PRIOR_HI,
+    SIGMA_PRIOR_LO,
+    build_L_y_prior_ou,
+    build_L_y_sigma_prior_ou,
+)
 from ...training.sbi_runner import train_snpe
-from ...training.simulate_dataset import stack_joint_L_y
+from ...training.simulate_dataset import stack_joint_L_y, stack_joint_L_y_sigma
 from ..sbi.epidemic_embedding import EpidemicEmbedding
 
 
@@ -37,13 +42,24 @@ class JointLISequenceEstimator:
                  lstm_layers: int = 2, bidirectional: bool = True,
                  hidden_features: int = 128, num_transforms: int = 8,
                  embedding: torch.nn.Module | None = None,
-                 device: str = "cpu", n_dyn: int = N_DYN):
+                 device: str = "cpu", n_dyn: int = N_DYN,
+                 infer_sigma: bool = False, sigma_lo: float = SIGMA_PRIOR_LO,
+                 sigma_hi: float = SIGMA_PRIOR_HI):
         self.device = device
         self.n_dyn = n_dyn
-        self.prior = build_L_y_prior_ou(
-            phi=phi, sigma=sigma, mean_kind=mean_kind, mu=mu,
-            y_sd=y_sd, n_dyn=n_dyn, device=device,
-        )
+        self.infer_sigma = infer_sigma
+        if infer_sigma:
+            # target gains a trailing log-sigma coordinate; the L-block placeholder uses the
+            # widest sigma (sigma_hi) so its support covers all high-sigma training paths.
+            self.prior = build_L_y_sigma_prior_ou(
+                phi=phi, sigma=sigma_hi, mean_kind=mean_kind, mu=mu, y_sd=y_sd,
+                sigma_lo=sigma_lo, sigma_hi=sigma_hi, n_dyn=n_dyn, device=device,
+            )
+        else:
+            self.prior = build_L_y_prior_ou(
+                phi=phi, sigma=sigma, mean_kind=mean_kind, mu=mu,
+                y_sd=y_sd, n_dyn=n_dyn, device=device,
+            )
         # `embedding` lets callers supply an alternative summary net (e.g. a transformer);
         # default is the CNN+BiLSTM `EpidemicEmbedding`. Either way it must map D (B, T) -> (B, summary_dim)
         # and apply its own log1p(D) (the estimator trains with z_score_x="none").
@@ -61,14 +77,23 @@ class JointLISequenceEstimator:
 
     @property
     def target_dim(self) -> int:
-        """Width of the joint target [L_0..L_{N_DYN-1}, y_0..y_{N_DYN-1}]."""
-        return 2 * self.n_dyn
+        """Width of the joint target: [L, y] (2*N_DYN), or [L, y, log sigma] (2*N_DYN+1)."""
+        return 2 * self.n_dyn + (1 if self.infer_sigma else 0)
+
+    def _pack_theta(self, L: torch.Tensor, I: torch.Tensor,
+                    sigma: torch.Tensor | None) -> torch.Tensor:
+        if self.infer_sigma:
+            if sigma is None:
+                raise ValueError("infer_sigma=True requires `sigma`")
+            return stack_joint_L_y_sigma(L, I, sigma, n_dyn=self.n_dyn)
+        return stack_joint_L_y(L, I, n_dyn=self.n_dyn)
 
     def fit(self, L: torch.Tensor, I: torch.Tensor, D: torch.Tensor, *,
+            sigma: torch.Tensor | None = None,
             training_batch_size: int = 256, show_train_summary: bool = True,
             **kwargs) -> "JointLISequenceEstimator":
-        """Train on simulated (L, I, D); returns self."""
-        theta = stack_joint_L_y(L, I, n_dyn=self.n_dyn)
+        """Train on simulated (L, I, D)[, sigma]; returns self."""
+        theta = self._pack_theta(L, I, sigma)
         self.posterior = train_snpe(
             self.prior, theta, D,
             density_estimator=self.density_estimator,
@@ -88,16 +113,28 @@ class JointLISequenceEstimator:
             raise RuntimeError("call fit() before sampling / log_prob")
 
     def sample_posterior(self, n: int, D: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
-        """Draw n posterior samples for observation D. Returns (L (n, N_DYN), I (n, N_DYN))."""
+        """Draw n posterior samples for observation D. Returns (L (n, N_DYN), I (n, N_DYN)).
+
+        The trailing log-sigma coordinate (if ``infer_sigma``) is dropped here; use
+        :meth:`sample_posterior_sigma` to obtain the sigma posterior.
+        """
         self._require_fitted()
         samples = self.posterior.sample((n,), x=D, show_progress_bars=False)
         L = samples[:, :self.n_dyn]
-        I = torch.expm1(samples[:, self.n_dyn:]).clamp(min=0.0)
+        I = torch.expm1(samples[:, self.n_dyn:2 * self.n_dyn]).clamp(min=0.0)
         return L, I
 
-    def log_prob(self, L: torch.Tensor, I: torch.Tensor,
-                 D: torch.Tensor) -> torch.Tensor:
-        """Log density of (L, I) under the fitted model given D. Returns (batch,)."""
+    def sample_posterior_sigma(self, n: int, D: torch.Tensor) -> torch.Tensor:
+        """Draw n posterior sigma samples (n,) for observation D. Requires ``infer_sigma``."""
+        if not self.infer_sigma:
+            raise RuntimeError("estimator was built with infer_sigma=False")
         self._require_fitted()
-        theta = stack_joint_L_y(L, I, n_dyn=self.n_dyn)
+        samples = self.posterior.sample((n,), x=D, show_progress_bars=False)
+        return torch.exp(samples[:, -1])
+
+    def log_prob(self, L: torch.Tensor, I: torch.Tensor, D: torch.Tensor,
+                 sigma: torch.Tensor | None = None) -> torch.Tensor:
+        """Log density of (L, I)[, sigma] under the fitted model given D. Returns (batch,)."""
+        self._require_fitted()
+        theta = self._pack_theta(L, I, sigma)
         return self.posterior.log_prob(theta, x=D)
