@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import argparse
 import json
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
 
 import matplotlib
@@ -38,9 +38,9 @@ from _posterior_models import load_model, sample_LI  # noqa: E402
 from sbi_bayesianreproductionnumber.evaluation.plots import savefig  # noqa: E402
 from sbi_bayesianreproductionnumber.simulator.constants import K_m, K_w, N_DYN, T  # noqa: E402
 from sbi_bayesianreproductionnumber.simulator.data import load_ch_window, stl_smooth  # noqa: E402
-from sbi_bayesianreproductionnumber.simulator.kernels import get_infectivity_profile  # noqa: E402
+from sbi_bayesianreproductionnumber.simulator.kernels import (  # noqa: E402
+    get_delay_distribution, get_infectivity_profile)
 from sbi_bayesianreproductionnumber.simulator.latent_process import prior_mean_curve  # noqa: E402
-from sbi_bayesianreproductionnumber.simulator.scripted import apply_right_truncation  # noqa: E402
 from sbi_bayesianreproductionnumber.training.simulate_dataset import simulate_L_I_D_batch  # noqa: E402
 
 OBS_OFFSET = K_m - 1  # latent index of observed day 0 (latent j <-> observed day j - OBS_OFFSET)
@@ -84,20 +84,28 @@ def resolve_ou(ckpt_path: str | Path, args) -> dict:
 
 
 def condition_estimation(loaded, D_obs: np.ndarray, t_cut: int, *,
-                         n_post: int, n_steps: int) -> tuple[np.ndarray, np.ndarray]:
+                         n_post: int, n_steps: int,
+                         nf_tail: str = "hold") -> tuple[np.ndarray, np.ndarray]:
     """Posterior (L, I) on latent indices 0..c (c = t_cut + OBS_OFFSET), given days 0..t_cut.
 
-    Returns (L_est, I_est), each (n_post, c + 1).
+    Returns (L_est, I_est), each (n_post, c + 1). The forecast never uses the post-cutoff
+    tail -- it is only what the model conditions on, so how we fill it for the fixed-length
+    model matters a lot: zeroing makes the CNN/LSTM summary net read a crash and collapse
+    the whole reconstruction; holding the last observed value is a neutral plateau that keeps
+    the estimation region accurate (near complete-data quality). See --nf-tail.
     """
     c = t_cut + OBS_OFFSET
     if loaded.kind == "flow_matching":  # variable-length: feed the short window (in-distribution)
         D_in = torch.as_tensor(D_obs[: t_cut + 1], dtype=torch.float32).to(loaded.device)
         L, I = loaded.obj.sample(D_in, n_post, n_steps=n_steps)
         return L.cpu().numpy(), I.cpu().numpy()
-    # fixed length T: zero the tail after the cutoff, then keep the estimation region (OOD).
-    D_full = torch.as_tensor(D_obs, dtype=torch.float32)
-    D_trunc = apply_right_truncation(D_full, T - (t_cut + 1))
-    L_s, I_s = sample_LI(loaded, D_trunc, n_post)  # (1, n_post, N_DYN)
+    # fixed length T: fill the post-cutoff tail before conditioning (keep only 0..c after).
+    D_full = torch.as_tensor(D_obs, dtype=torch.float32).clone()
+    if nf_tail == "zero":
+        D_full[t_cut + 1:] = 0.0
+    else:  # "hold" -- carry the last observed value forward (in-distribution plateau)
+        D_full[t_cut + 1:] = D_full[t_cut]
+    L_s, I_s = sample_LI(loaded, D_full, n_post)  # (1, n_post, N_DYN)
     return L_s[0][:, : c + 1], I_s[0][:, : c + 1]
 
 
@@ -129,15 +137,38 @@ def forecast(L_est: np.ndarray, I_est: np.ndarray, t_cut: int, *,
 # --------------------------------------------------------------------------- data
 
 
-def make_sim_epidemic(args) -> tuple[np.ndarray, np.ndarray]:
-    """One OU-consistent simulated epidemic. Returns (true_I (N_DYN,), D (T,))."""
-    mu = prior_mean_curve(args.sim_mean_kind, N_DYN)
+def make_sim_epidemic(ou: dict, seed: int) -> tuple[np.ndarray, np.ndarray]:
+    """One simulated epidemic drawn from the model's OWN training prior (``ou``).
+
+    Evaluating on an epidemic generated with different settings than the model was trained
+    on makes the whole recovery look off, so we tie the sim epidemic to each model's config.
+    Returns (true_I (N_DYN,), D (T,)).
+    """
+    mu = prior_mean_curve(ou["mean_kind"], N_DYN)
     L, I, D = simulate_L_I_D_batch(
-        torch.zeros(1, 2), args.sim_lam0,
-        observation=args.sim_observation, gamma=args.sim_gamma, seed=args.sim_seed,
-        latent="ou", latent_params={"phi": args.sim_phi, "sigma": args.sim_sigma, "mu": mu},
+        torch.zeros(1, 2), ou["lam0"],
+        observation=ou["observation"], gamma=ou["gamma"], seed=seed,
+        latent="ou", latent_params={"phi": ou["phi"], "sigma": ou["sigma"], "mu": mu},
     )
     return I[0].numpy(), D[0].numpy()
+
+
+def expected_detections(I_latent: np.ndarray) -> np.ndarray:
+    """Push a latent incidence path (N_DYN,) through the delay kernel to expected D (T,).
+
+    Mirrors simulator/epidemic.py: infection at dynamic step i detects on observed day
+    t = i + 1 - K_m + k with prob m[k]. Lets the real-data panel compare the model's fit to
+    observed detections directly -- the raw incidence I *leads* detections by the reporting
+    delay (~10 days), which is correct, not a bug.
+    """
+    m = get_delay_distribution(K_m).numpy()
+    ED = np.zeros(T)
+    for i in range(N_DYN):
+        for k in range(K_m):
+            t = i + 1 - K_m + k
+            if 0 <= t < T:
+                ED[t] += I_latent[i] * m[k]
+    return ED
 
 
 def load_real_epidemic(args) -> np.ndarray:
@@ -152,8 +183,10 @@ def load_real_epidemic(args) -> np.ndarray:
 
 def plot_forecast_panel(ax, I_by_cutoff: dict[int, np.ndarray], cutoffs: list[int], *,
                         truth_I: np.ndarray | None = None, obs_D: np.ndarray | None = None,
-                        plot_start: int = 0, title: str = "") -> None:
+                        plot_start: int = 0, title: str = "",
+                        show_implied_D: bool = True) -> None:
     obs_days = np.arange(N_DYN) - OBS_OFFSET  # -27..T-1
+    d_days = np.arange(T)
     for k, t_cut in enumerate(cutoffs):
         color = _PALETTE[k % len(_PALETTE)]
         I_full = I_by_cutoff[t_cut]
@@ -169,34 +202,39 @@ def plot_forecast_panel(ax, I_by_cutoff: dict[int, np.ndarray], cutoffs: list[in
         ax.plot(obs_days[pred], med[pred], color=color, lw=2, ls="--",
                 label=f"cutoff {t_cut}: prediction")
         ax.axvline(t_cut, color=color, ls=":", lw=1.2)
+        # implied detections: incidence pushed through the delay kernel, comparable to obs D.
+        if show_implied_D and obs_D is not None:
+            ED = expected_detections(med)
+            mE = d_days >= plot_start
+            ax.plot(d_days[mE], np.clip(ED[mE], 1e-6, None), color=color, lw=1.0, ls=":",
+                    alpha=0.9, label=f"cutoff {t_cut}: implied detections")
     if truth_I is not None:
         m = obs_days >= plot_start
         ax.plot(obs_days[m], np.clip(truth_I[m], 1e-6, None), color="black", lw=1.3,
                 label="true I")
     if obs_D is not None:
-        d_days = np.arange(T)
         m = d_days >= plot_start
-        ax.plot(d_days[m], np.clip(obs_D[m], 1e-6, None), color="gray", lw=1.0,
-                alpha=0.7, label="observed D")
+        ax.plot(d_days[m], np.clip(obs_D[m], 1e-6, None), color="black", lw=1.4,
+                alpha=0.8, label="observed detections")
     ax.set_yscale("log")
     ax.set_xlabel("day")
     ax.set_ylabel("incidence")
     ax.set_title(title)
-    ax.legend(fontsize=7, ncol=2)
+    ax.legend(fontsize=6, ncol=2)
 
 
 # --------------------------------------------------------------------------- driver
 
 
 def run_cell(loaded, ou: dict, D_obs: np.ndarray, cutoffs: list[int], *,
-             n_post: int, n_steps: int, poisson_noise: bool,
+             n_post: int, n_steps: int, poisson_noise: bool, nf_tail: str,
              rng: np.random.Generator) -> dict[int, np.ndarray]:
     mu = prior_mean_curve(ou["mean_kind"], N_DYN)
     w = get_infectivity_profile(K_w).numpy().astype(np.float64)
     out: dict[int, np.ndarray] = {}
     for t_cut in cutoffs:
         L_est, I_est = condition_estimation(loaded, D_obs, t_cut,
-                                            n_post=n_post, n_steps=n_steps)
+                                            n_post=n_post, n_steps=n_steps, nf_tail=nf_tail)
         out[t_cut] = forecast(L_est, I_est, t_cut, mu=mu, w=w,
                               phi=ou["phi"], sigma=ou["sigma"],
                               rng=rng, poisson_noise=poisson_noise)
@@ -215,22 +253,22 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--n-ode-steps", type=int, default=50, help="flow_matching only")
     p.add_argument("--poisson-noise", action="store_true",
                    help="draw forecast incidence ~ Poisson(lam) instead of expected lam")
+    p.add_argument("--nf-tail", choices=("hold", "zero"), default="hold",
+                   help="fixed-length (discrete_nf) conditioning: fill post-cutoff days by "
+                        "holding the last value (hold, default) or zeroing (zero, collapses)")
+    p.add_argument("--no-implied-detections", dest="implied_detections",
+                   action="store_false", help="hide the model-implied-detections overlay")
     p.add_argument("--plot-start", type=int, default=0, help="first observed day to plot")
     # forward-sim OU overrides (None -> read from each checkpoint's config.json)
     p.add_argument("--phi", type=float, default=None)
     p.add_argument("--sigma", type=float, default=None)
     p.add_argument("--mean-kind", choices=("flat", "smooth"), default=None)
     p.add_argument("--lam0", type=float, default=None)
-    # simulated-epidemic controls (shared across models)
-    p.add_argument("--sim-phi", type=float, default=0.995)
-    p.add_argument("--sim-sigma", type=float, default=0.025)
-    p.add_argument("--sim-mean-kind", choices=("flat", "smooth"), default="smooth")
-    p.add_argument("--sim-lam0", type=float, default=300.0)
-    p.add_argument("--sim-observation", choices=("poisson", "negbin"), default="poisson")
+    # simulated-epidemic controls: OU params default to each model's OWN training config
+    # (so the recovery test is in-distribution). Only --sim-seed is fixed by default.
+    # seed 26 gives a moderate, hump-shaped epidemic whose cutoffs 60/75 straddle the turnover.
+    p.add_argument("--sim-observation", choices=("poisson", "negbin"), default=None)
     p.add_argument("--sim-gamma", type=float, default=None)
-    # seed 26 gives a moderate, hump-shaped epidemic (peak ~9.4k incidence near day 66,
-    # then declines) that stays in the models' training-magnitude range -- so both models
-    # forecast sensibly and the cutoffs 60/75 straddle the turnover.
     p.add_argument("--sim-seed", type=int, default=26)
     # real data
     p.add_argument("--ch-csv",
@@ -276,69 +314,70 @@ def main() -> None:
     print(f"Run dir: {out_dir}\nDevice: {device}")
     print(f"Models: {args.model_names} | datasets: {args.dataset_names} | cutoffs: {args.cutoffs}")
 
-    # datasets (shared across models)
-    datasets: dict[str, dict] = {}
-    if "sim" in args.dataset_names:
-        true_I, sim_D = make_sim_epidemic(args)
-        datasets["sim"] = {"D": sim_D, "truth_I": true_I, "obs_D": None,
-                           "title": "simulated epidemic"}
-    if "real" in args.dataset_names:
-        real_D = load_real_epidemic(args)
-        datasets["real"] = {"D": real_D, "truth_I": None, "obs_D": real_D,
-                            "title": "real CH data"}
+    real_D = load_real_epidemic(args) if "real" in args.dataset_names else None
 
-    # load models + resolve their forward-sim OU params
+    # load models + resolve their forward-sim / training OU params
     loaded_models: dict[str, dict] = {}
     for name in args.model_names:
         ckpt = args.ckpt_of[name]
         ou = resolve_ou(ckpt, args)
         print(f"loading {name} <- {ckpt}  (OU phi={ou['phi']} sigma={ou['sigma']} "
-              f"mean={ou['mean_kind']})")
+              f"mean={ou['mean_kind']} obs={ou['observation']})")
         loaded_models[name] = {"loaded": load_model(name, ckpt, device, n_steps=args.n_ode_steps),
                                "ou": ou}
         if name == "discrete_nf":
-            print("  NOTE: discrete_nf is fixed-length; the cutoff is applied by zeroing the "
-                  "tail (OOD), so its estimation near the cutoff may be biased low.")
+            print(f"  discrete_nf is fixed-length; conditioning fills post-cutoff days by "
+                  f"--nf-tail={args.nf_tail} (hold keeps the estimation accurate; zero collapses it).")
 
-    # compute all (model, dataset) cells
-    cells: dict[tuple[str, str], dict[int, np.ndarray]] = {}
+    # compute cells. sim epidemic is drawn per-model from THAT model's training prior, so the
+    # recovery test is in-distribution; real detections are shared across models.
+    cells: dict[tuple[str, str], dict] = {}
     for mname in args.model_names:
+        ou = loaded_models[mname]["ou"]
         for dname in args.dataset_names:
+            if dname == "sim":
+                sim_ou = dict(ou)
+                if args.sim_observation is not None:
+                    sim_ou["observation"] = args.sim_observation
+                    sim_ou["gamma"] = args.sim_gamma
+                true_I, D_obs = make_sim_epidemic(sim_ou, args.sim_seed)
+                truth_I, obs_D, title = true_I, None, "simulated epidemic"
+            else:
+                D_obs, truth_I, obs_D, title = real_D, None, real_D, "real CH data"
             print(f"forecasting: model={mname} dataset={dname}")
-            cells[(mname, dname)] = run_cell(
-                loaded_models[mname]["loaded"], loaded_models[mname]["ou"],
-                datasets[dname]["D"], args.cutoffs,
-                n_post=args.n_post, n_steps=args.n_ode_steps,
-                poisson_noise=args.poisson_noise, rng=rng)
+            by_cut = run_cell(loaded_models[mname]["loaded"], ou, D_obs, args.cutoffs,
+                              n_post=args.n_post, n_steps=args.n_ode_steps,
+                              poisson_noise=args.poisson_noise, nf_tail=args.nf_tail, rng=rng)
+            cells[(mname, dname)] = {"by_cut": by_cut, "truth_I": truth_I, "obs_D": obs_D,
+                                     "title": title}
+
+    def draw(ax, mname, dname):
+        cell = cells[(mname, dname)]
+        plot_forecast_panel(ax, cell["by_cut"], args.cutoffs, truth_I=cell["truth_I"],
+                            obs_D=cell["obs_D"], plot_start=args.plot_start,
+                            show_implied_D=args.implied_detections,
+                            title=f"{mname} | {cell['title']}")
 
     # grid figure: rows = datasets, cols = models
     nrows, ncols = len(args.dataset_names), len(args.model_names)
     fig, axes = plt.subplots(nrows, ncols, figsize=(7.5 * ncols, 4.2 * nrows), squeeze=False)
     for r, dname in enumerate(args.dataset_names):
         for c, mname in enumerate(args.model_names):
-            plot_forecast_panel(
-                axes[r][c], cells[(mname, dname)], args.cutoffs,
-                truth_I=datasets[dname]["truth_I"], obs_D=datasets[dname]["obs_D"],
-                plot_start=args.plot_start, title=f"{mname} | {datasets[dname]['title']}")
+            draw(axes[r][c], mname, dname)
     fig.tight_layout()
     savefig(fig, out_dir / "plots" / "forecast_estimation_prediction_grid.png")
     plt.close(fig)
 
     # standalone panels
-    for (mname, dname), by_cut in cells.items():
+    for (mname, dname) in cells:
         fig, ax = plt.subplots(1, 1, figsize=(8, 4.5))
-        plot_forecast_panel(ax, by_cut, args.cutoffs,
-                            truth_I=datasets[dname]["truth_I"], obs_D=datasets[dname]["obs_D"],
-                            plot_start=args.plot_start,
-                            title=f"{mname} | {datasets[dname]['title']}")
+        draw(ax, mname, dname)
         fig.tight_layout()
         savefig(fig, out_dir / "plots" / f"forecast_{mname}_{dname}.png")
         plt.close(fig)
 
-    dump_config(out_dir, {k: v for k, v in vars(args).items()
-                          if k not in ("ckpt_of",)},
-                extras={"ou_by_model": {m: loaded_models[m]["ou"] for m in args.model_names},
-                        "written_at": datetime.now().isoformat()})
+    dump_config(out_dir, {k: v for k, v in vars(args).items() if k != "ckpt_of"},
+                extras={"ou_by_model": {m: loaded_models[m]["ou"] for m in args.model_names}})
     print(f"Done. Figures in {out_dir / 'plots'}")
 
 
