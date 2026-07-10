@@ -38,12 +38,21 @@ class LIFlowMatchingPosterior(nn.Module):
     def __init__(self, d_model: int = 128, n_heads: int = 4,
                  n_encoder_layers: int = 2, n_vector_layers: int = 3,
                  dim_feedforward: int = 256, dropout: float = 0.1,
-                 k_m: int = K_m):
+                 k_m: int = K_m, infer_sigma: bool = False,
+                 sigma_lo: float = 0.03, sigma_hi: float = 0.25,
+                 sigma_head_hidden: int | None = None,
+                 sigma_loss_weight: float = 1.0):
         super().__init__()
         if d_model % n_heads != 0:
             raise ValueError(f"d_model={d_model} must be divisible by n_heads={n_heads}")
         self.d_model = d_model
         self.k_m = k_m
+        # sigma inference is opt-in so old checkpoints (whose ctor dict omits these keys)
+        # rebuild the exact fixed-sigma architecture and load_state_dict stays strict.
+        self.infer_sigma = infer_sigma
+        self.sigma_lo = sigma_lo
+        self.sigma_hi = sigma_hi
+        self.sigma_loss_weight = sigma_loss_weight
 
         self.d_value_proj = nn.Linear(3, d_model)
         d_layer = nn.TransformerEncoderLayer(
@@ -83,13 +92,32 @@ class LIFlowMatchingPosterior(nn.Module):
         self.register_buffer("theta_mean", torch.zeros(2), persistent=True)
         self.register_buffer("theta_std", torch.ones(2), persistent=True)
 
+        if infer_sigma:
+            # Global scalar head: a heteroscedastic Gaussian over standardized log-sigma,
+            # conditioned on a masked mean-pool of encode_d(D) plus a log-length scalar
+            # (sigma identifiability depends on the observed window length).
+            hidden = sigma_head_hidden or d_model
+            self.sigma_head = nn.Sequential(
+                nn.Linear(d_model + 1, hidden),
+                nn.GELU(),
+                nn.Linear(hidden, 2),
+            )
+            self.register_buffer("logsig_mean", torch.zeros(1), persistent=True)
+            self.register_buffer("logsig_std", torch.ones(1), persistent=True)
+
     @staticmethod
     def _as_batch(x: torch.Tensor) -> torch.Tensor:
         return x.unsqueeze(0) if x.dim() == 1 else x
 
     def fit_standardizer(self, L: torch.Tensor, I: torch.Tensor,
-                         theta_mask: torch.Tensor) -> None:
-        """Estimate channel-wise standardization from valid ``(L, log1p(I))`` tokens."""
+                         theta_mask: torch.Tensor,
+                         sigma: torch.Tensor | None = None) -> None:
+        """Estimate channel-wise standardization from valid ``(L, log1p(I))`` tokens.
+
+        When ``infer_sigma`` is set, also fit the standardization of ``log sigma`` over the
+        ``(B,)`` batch of per-trajectory sigmas (a per-sequence scalar, so it is standardized
+        over trajectories, never over masked tokens).
+        """
         theta = torch.stack([L, torch.log1p(I.clamp(min=0.0))], dim=-1)
         valid = theta_mask.to(device=theta.device, dtype=torch.bool)
         flat = theta[valid]
@@ -99,6 +127,55 @@ class LIFlowMatchingPosterior(nn.Module):
         std = flat.std(dim=0, unbiased=False).clamp_min(1e-4)
         self.theta_mean.copy_(mean.detach().to(self.theta_mean.device))
         self.theta_std.copy_(std.detach().to(self.theta_std.device))
+        if self.infer_sigma:
+            if sigma is None:
+                raise ValueError("infer_sigma=True requires `sigma` to fit its standardizer")
+            log_sigma = torch.log(sigma.to(theta.device).clamp(min=1e-30)).reshape(-1)
+            m = log_sigma.mean().reshape(1)
+            sd = log_sigma.std(unbiased=False).clamp_min(1e-4).reshape(1)
+            self.logsig_mean.copy_(m.detach().to(self.logsig_mean.device))
+            self.logsig_std.copy_(sd.detach().to(self.logsig_std.device))
+
+    def _pool_d(self, D: torch.Tensor, d_mask: torch.Tensor) -> torch.Tensor:
+        """Masked mean-pool of ``encode_d(D)`` plus a ``log(length)`` scalar -> ``(B, d_model+1)``.
+
+        The conditioning summary for the sigma head: it shares the detection encoder with the
+        vector field, and appends the observed length because sigma identifiability grows with T.
+        """
+        d_enc = self.encode_d(D, d_mask)  # (B, t_max, d_model)
+        d_mask_b = self._as_batch(d_mask).to(device=d_enc.device, dtype=torch.bool)
+        lengths = self._lengths(d_mask_b).to(d_enc.dtype)  # (B,)
+        pooled = (d_enc * d_mask_b[..., None]).sum(dim=1) / lengths[:, None]  # (B, d_model)
+        return torch.cat([pooled, torch.log(lengths[:, None])], dim=-1)  # (B, d_model+1)
+
+    def predict_sigma(self, D: torch.Tensor, d_mask: torch.Tensor
+                      ) -> tuple[torch.Tensor, torch.Tensor]:
+        """Params ``(m, sd)`` of ``q(standardized log-sigma | D)`` (each shape ``(B,)``)."""
+        if not self.infer_sigma:
+            raise RuntimeError("model was built with infer_sigma=False")
+        out = self.sigma_head(self._pool_d(D, d_mask))  # (B, 2)
+        m = out[:, 0]
+        sd = torch.nn.functional.softplus(out[:, 1]) + 1e-3
+        return m, sd
+
+    @torch.no_grad()
+    def sample_sigma(self, D: torch.Tensor, n_samples: int) -> torch.Tensor:
+        """Draw ``n_samples`` posterior sigma values for one observation ``D`` -> ``(n,)``.
+
+        Samples the Gaussian head in standardized log-sigma space, un-standardizes, and maps
+        back with ``exp``. Not clamped to the prior box: honest samples let sigma-SBC reveal any
+        boundary miscalibration (the plan's diagnostic), rather than hiding it behind a clamp.
+        """
+        if not self.infer_sigma:
+            raise RuntimeError("model was built with infer_sigma=False")
+        D = self._as_batch(D).float()
+        if D.shape[0] != 1:
+            raise ValueError("sample_sigma() expects a single observation D")
+        d_mask = torch.ones(1, D.shape[1], dtype=torch.bool, device=D.device)
+        m, sd = self.predict_sigma(D, d_mask)  # (1,), (1,)
+        z = m + sd * torch.randn(n_samples, device=D.device, dtype=D.dtype)
+        log_sigma = z * self.logsig_std.to(z.device, z.dtype) + self.logsig_mean.to(z.device, z.dtype)
+        return torch.exp(log_sigma)
 
     def _standardize(self, theta: torch.Tensor) -> torch.Tensor:
         return (theta - self.theta_mean.to(theta.device, theta.dtype)) / self.theta_std.to(
@@ -164,7 +241,15 @@ class LIFlowMatchingPosterior(nn.Module):
         return velocity.masked_fill(~theta_mask[..., None], 0.0)
 
     def loss(self, L: torch.Tensor, I: torch.Tensor, D: torch.Tensor,
-             theta_mask: torch.Tensor, d_mask: torch.Tensor) -> torch.Tensor:
+             theta_mask: torch.Tensor, d_mask: torch.Tensor,
+             sigma: torch.Tensor | None = None, return_terms: bool = False):
+        """Flow-matching loss (scalar by default).
+
+        With ``infer_sigma`` the total is ``fm + sigma_loss_weight * sigma_nll`` where the
+        sigma term is the Gaussian NLL of the true (standardized) log-sigma under the head.
+        ``return_terms=True`` returns ``{"total", "fm"[, "sigma"]}`` for logging; the default
+        scalar return keeps every existing caller (and the fixed-sigma path) unchanged.
+        """
         theta = torch.stack([L, torch.log1p(I.clamp(min=0.0))], dim=-1)
         theta_std = self._standardize(theta)
         mask = theta_mask.to(device=theta.device, dtype=torch.bool)
@@ -175,7 +260,23 @@ class LIFlowMatchingPosterior(nn.Module):
         target = theta_std - z0
         pred = self.vector_field(s, z_s, D, mask, d_mask)
         sq = (pred - target).pow(2).sum(dim=-1)
-        return sq[mask].mean()
+        fm = sq[mask].mean()
+        total = fm
+        sigma_nll = None
+        if self.infer_sigma:
+            if sigma is None:
+                raise ValueError("infer_sigma=True requires the `sigma` tensor in loss()")
+            m, sd = self.predict_sigma(D, d_mask)
+            log_sigma = torch.log(sigma.to(device=fm.device, dtype=fm.dtype).clamp(min=1e-30))
+            logsig_std = (log_sigma - self.logsig_mean) / self.logsig_std
+            sigma_nll = (0.5 * ((logsig_std - m) / sd) ** 2 + torch.log(sd)).mean()
+            total = fm + self.sigma_loss_weight * sigma_nll
+        if return_terms:
+            terms = {"total": total, "fm": fm}
+            if sigma_nll is not None:
+                terms["sigma"] = sigma_nll
+            return terms
+        return total
 
     @torch.no_grad()
     def sample(self, D: torch.Tensor, n_samples: int, n_steps: int = 50,

@@ -25,10 +25,21 @@ from scripts.train_sbi_ou import (
     real_ch_observation,
 )
 from scripts.train_sbi_ou_li import load_I_true_reference
+from sbi_bayesianreproductionnumber.evaluation.sigma_recovery import (
+    plot_sigma_recovery,
+    sigma_recovery_by_length,
+    sigma_recovery_metrics,
+)
 from sbi_bayesianreproductionnumber.models.sbi import LIFlowMatchingPosterior
 from sbi_bayesianreproductionnumber.simulator.constants import K_m, K_w
 from sbi_bayesianreproductionnumber.simulator.epidemic import simulate_epidemic
 from sbi_bayesianreproductionnumber.simulator.latent_process import prior_mean_curve
+from sbi_bayesianreproductionnumber.training.priors import (
+    SIGMA_PRIOR_HI,
+    SIGMA_PRIOR_LO,
+    draw_sigma,
+)
+from sbi_bayesianreproductionnumber.training.simulate_dataset import is_degenerate
 
 LEVELS = (0.5, 0.8, 0.9, 0.95)
 
@@ -38,6 +49,7 @@ class Trajectory:
     L: torch.Tensor
     I: torch.Tensor
     D: torch.Tensor
+    sigma: float = float("nan")
 
 
 class TrajectoryDataset(Dataset):
@@ -54,26 +66,40 @@ class TrajectoryDataset(Dataset):
 def simulate_variable_li_set(n: int, *, min_T: int, max_T: int, lam0: float,
                              phi: float, sigma: float, mean_kind: str,
                              observation: str, gamma: float | None,
-                             seed: int) -> list[Trajectory]:
+                             seed: int, infer_sigma: bool = False,
+                             sigma_lo: float = SIGMA_PRIOR_LO,
+                             sigma_hi: float = SIGMA_PRIOR_HI,
+                             max_resample: int = 20) -> list[Trajectory]:
+    """Simulate ``n`` variable-length (L, I, D) trajectories.
+
+    With ``infer_sigma=False`` the AR(1) innovation SD is the fixed ``sigma`` (bit-for-bit the
+    original behaviour). With ``infer_sigma=True`` a fresh ``sigma`` is drawn per trajectory from
+    log-Uniform(``sigma_lo``, ``sigma_hi``) and explosive/extinct paths are rejected and redrawn
+    at the same sigma (up to ``max_resample``) so pathological training data is excluded.
+    """
     rng = np.random.default_rng(seed)
     out = []
     for _ in range(n):
         T_i = int(rng.integers(min_T, max_T + 1))
         n_dyn = T_i + K_m - 1
         mu = prior_mean_curve(mean_kind, n_dyn)
+        sigma_i = float(draw_sigma(1, rng, lo=sigma_lo, hi=sigma_hi)[0]) if infer_sigma else sigma
+        latent_params = {"phi": phi, "sigma": sigma_i, "mu": mu}
         R_e, I_full, D = simulate_epidemic(
-            torch.zeros(2),
-            lam0,
-            T=T_i,
-            observation=observation,
-            gamma=gamma,
-            rng=rng,
-            latent="ou",
-            latent_params={"phi": phi, "sigma": sigma, "mu": mu},
+            torch.zeros(2), lam0, T=T_i, observation=observation, gamma=gamma,
+            rng=rng, latent="ou", latent_params=latent_params,
         )
+        if infer_sigma:
+            attempts = 0
+            while is_degenerate(I_full, D) and attempts < max_resample:
+                R_e, I_full, D = simulate_epidemic(
+                    torch.zeros(2), lam0, T=T_i, observation=observation, gamma=gamma,
+                    rng=rng, latent="ou", latent_params=latent_params,
+                )
+                attempts += 1
         L = torch.log(R_e.clamp(min=1e-30)).float()
         I = I_full[K_w:].float()
-        out.append(Trajectory(L=L, I=I, D=D.float()))
+        out.append(Trajectory(L=L, I=I, D=D.float(), sigma=sigma_i))
     return out
 
 
@@ -94,12 +120,16 @@ def collate_trajectories(batch: list[Trajectory]):
         I[i, :n] = item.I
         d_mask[i, :t] = True
         theta_mask[i, :n] = True
-    return L, I, D, theta_mask, d_mask
+    sigma = torch.tensor([float(x.sigma) for x in batch], dtype=torch.float32)
+    return L, I, D, theta_mask, d_mask, sigma
 
 
 def train_model(model, train_data, *, n_epochs, lr, batch_size, device):
-    all_L, all_I, _, all_theta_mask, _ = collate_trajectories(train_data)
-    model.fit_standardizer(all_L.to(device), all_I.to(device), all_theta_mask.to(device))
+    all_L, all_I, _, all_theta_mask, _, all_sigma = collate_trajectories(train_data)
+    model.fit_standardizer(
+        all_L.to(device), all_I.to(device), all_theta_mask.to(device),
+        sigma=all_sigma.to(device) if model.infer_sigma else None,
+    )
 
     loader = DataLoader(
         TrajectoryDataset(train_data),
@@ -110,21 +140,33 @@ def train_model(model, train_data, *, n_epochs, lr, batch_size, device):
     opt = torch.optim.Adam(model.parameters(), lr=lr)
     for ep in range(n_epochs):
         model.train()
-        total, seen = 0.0, 0
-        for L, I, D, theta_mask, d_mask in loader:
+        total, fm_sum, sig_sum, seen = 0.0, 0.0, 0.0, 0
+        for L, I, D, theta_mask, d_mask, sigma in loader:
             L = L.to(device)
             I = I.to(device)
             D = D.to(device)
             theta_mask = theta_mask.to(device)
             d_mask = d_mask.to(device)
-            loss = model.loss(L, I, D, theta_mask, d_mask)
+            sigma = sigma.to(device)
+            terms = model.loss(L, I, D, theta_mask, d_mask,
+                               sigma=sigma if model.infer_sigma else None,
+                               return_terms=True)
+            loss = terms["total"]
             opt.zero_grad()
             loss.backward()
             opt.step()
             bs = L.shape[0]
             total += loss.item() * bs
+            fm_sum += terms["fm"].item() * bs
+            if "sigma" in terms:
+                sig_sum += terms["sigma"].item() * bs
             seen += bs
-        print(f"  epoch {ep + 1}/{n_epochs}  train FM loss={total / max(seen, 1):.4f}")
+        denom = max(seen, 1)
+        msg = (f"  epoch {ep + 1}/{n_epochs}  train total={total / denom:.4f}  "
+               f"fm={fm_sum / denom:.4f}")
+        if model.infer_sigma:
+            msg += f"  sigma_nll={sig_sum / denom:.4f}"
+        print(msg)
     return model
 
 
@@ -339,7 +381,8 @@ def run(args):
         if cfg_path.exists():
             saved = json.loads(cfg_path.read_text())
             for k in ("phi", "sigma", "mean_kind", "lam0", "min_T", "max_T",
-                      "observation", "gamma", "seed"):
+                      "observation", "gamma", "seed",
+                      "infer_sigma", "sigma_lo", "sigma_hi"):
                 if k in saved:
                     setattr(args, k, saved[k])
             print(f"loaded data-gen config from {cfg_path} "
@@ -353,6 +396,7 @@ def run(args):
             args.n_sims, min_T=args.min_T, max_T=args.max_T, lam0=args.lam0,
             phi=args.phi, sigma=args.sigma, mean_kind=args.mean_kind,
             observation=args.observation, gamma=args.gamma, seed=args.seed,
+            infer_sigma=args.infer_sigma, sigma_lo=args.sigma_lo, sigma_hi=args.sigma_hi,
         )
 
         model = LIFlowMatchingPosterior(
@@ -362,6 +406,11 @@ def run(args):
             n_vector_layers=args.n_vector_layers,
             dim_feedforward=args.dim_feedforward,
             dropout=args.dropout,
+            infer_sigma=args.infer_sigma,
+            sigma_lo=args.sigma_lo,
+            sigma_hi=args.sigma_hi,
+            sigma_head_hidden=args.sigma_head_hidden,
+            sigma_loss_weight=args.sigma_loss_weight,
         ).to(device)
         model = train_model(
             model, train_data, n_epochs=args.n_epochs, lr=args.lr,
@@ -379,6 +428,11 @@ def run(args):
                 "n_vector_layers": args.n_vector_layers,
                 "dim_feedforward": args.dim_feedforward,
                 "dropout": args.dropout,
+                "infer_sigma": args.infer_sigma,
+                "sigma_lo": args.sigma_lo,
+                "sigma_hi": args.sigma_hi,
+                "sigma_head_hidden": args.sigma_head_hidden,
+                "sigma_loss_weight": args.sigma_loss_weight,
             },
         }, ckpt)
         print(f"saved checkpoint -> {ckpt}")
@@ -388,6 +442,7 @@ def run(args):
         args.n_test, min_T=args.min_T, max_T=args.max_T, lam0=args.lam0,
         phi=args.phi, sigma=args.sigma, mean_kind=args.mean_kind,
         observation=args.observation, gamma=args.gamma, seed=args.seed + 1,
+        infer_sigma=args.infer_sigma, sigma_lo=args.sigma_lo, sigma_hi=args.sigma_hi,
     )
     print("sampling held-out posteriors ...")
     eval_out = evaluate(
@@ -395,6 +450,28 @@ def run(args):
         n_steps=args.n_ode_steps, device=device, sample_batch=args.sample_batch,
     )
     metrics = summarize_metrics(eval_out, args.n_post_samples)
+
+    if model.infer_sigma:
+        print("computing sigma recovery on held-out set ...")
+        true_sigma = np.array([float(t.sigma) for t in test_data], dtype=float)
+        lengths = np.array([int(t.D.numel()) for t in test_data], dtype=int)
+        sig_samps = np.stack([
+            model.sample_sigma(t.D.to(device), args.n_post_samples).cpu().numpy()
+            for t in test_data
+        ])
+        metrics["sigma_recovery"] = {
+            "overall": sigma_recovery_metrics(true_sigma, sig_samps),
+            "by_length": sigma_recovery_by_length(true_sigma, sig_samps, lengths),
+        }
+        ov = metrics["sigma_recovery"]["overall"]
+        print(f"  sigma SBC KS p={ov['ks_pvalue_ranks_vs_uniform']:.3g}  "
+              f"rmse={ov['rmse']:.4f}  cov95={ov['cov95']:.3f}  post_sd={ov['post_sd_mean']:.4f}")
+        try:
+            plot_sigma_recovery(true_sigma, sig_samps, lengths,
+                                out_dir / "plots" / "flow_matching_sigma_recovery.png")
+        except Exception as e:
+            print(f"WARNING: sigma-recovery plot failed ({e!r}); metrics already computed.")
+
     real_metrics = None
     if args.real_data:
         print("sampling posterior at real CH detections ...")
@@ -415,6 +492,16 @@ def run(args):
             I_true,
         )
         real_metrics["real_lam0"] = holder.get("real_lam0")
+        if model.infer_sigma:
+            sig_real = model.sample_sigma(D_real.to(device), args.n_post_samples).cpu().numpy()
+            real_metrics["sigma_posterior"] = {
+                "median": float(np.median(sig_real)),
+                "mean": float(sig_real.mean()),
+                "q05": float(np.percentile(sig_real, 5)),
+                "q95": float(np.percentile(sig_real, 95)),
+            }
+            print(f"  real-D sigma posterior: median={np.median(sig_real):.4f} "
+                  f"[{np.percentile(sig_real, 5):.4f}, {np.percentile(sig_real, 95):.4f}]")
 
     metrics.update({
         "n_sims": args.n_sims,
@@ -424,6 +511,9 @@ def run(args):
         "max_T": args.max_T,
         "phi": args.phi,
         "sigma": args.sigma,
+        "infer_sigma": args.infer_sigma,
+        "sigma_lo": args.sigma_lo,
+        "sigma_hi": args.sigma_hi,
         "mean_kind": args.mean_kind,
         "n_ode_steps": args.n_ode_steps,
     })
@@ -447,6 +537,17 @@ def main():
     p.add_argument("--max-T", type=int, default=140)
     p.add_argument("--phi", type=float, default=0.95)
     p.add_argument("--sigma", type=float, default=0.08)
+    p.add_argument("--infer-sigma", action=argparse.BooleanOptionalAction, default=False,
+                   help="infer the AR(1) innovation SD sigma per sequence: draw it per-sim from "
+                        "log-Uniform(--sigma-lo, --sigma-hi) with reject-resample and add a "
+                        "sigma-head to the model. With --no-infer-sigma (default) sigma is the "
+                        "fixed --sigma, bit-for-bit as before.")
+    p.add_argument("--sigma-lo", type=float, default=SIGMA_PRIOR_LO)
+    p.add_argument("--sigma-hi", type=float, default=SIGMA_PRIOR_HI)
+    p.add_argument("--sigma-head-hidden", type=int, default=None,
+                   help="hidden width of the sigma head (default: d_model)")
+    p.add_argument("--sigma-loss-weight", type=float, default=1.0,
+                   help="weight lambda on the sigma NLL term in the total loss")
     p.add_argument("--mean-kind", choices=["flat", "smooth"], default="flat")
     p.add_argument("--lam0", type=float, default=LAM0_SEED_DEFAULT)
     p.add_argument("--observation", choices=["poisson", "negbin"], default="poisson")
