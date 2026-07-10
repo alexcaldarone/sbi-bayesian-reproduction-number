@@ -9,7 +9,7 @@ from sbi_bayesianreproductionnumber.models.sbi import (
     TransformerEpidemicEmbeddingPerStep
 )
 from sbi_bayesianreproductionnumber.models.sbi.transformer_embedding import TransformerEpidemicEmbedding
-from sbi_bayesianreproductionnumber.simulator.constants import N_DYN
+from sbi_bayesianreproductionnumber.simulator.constants import N_DYN, T as T_FULL
 
 T = 30
 
