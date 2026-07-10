@@ -91,7 +91,7 @@ def condition_estimation(loaded, D_obs: np.ndarray, t_cut: int, *,
     """
     c = t_cut + OBS_OFFSET
     if loaded.kind == "flow_matching":  # variable-length: feed the short window (in-distribution)
-        D_in = torch.as_tensor(D_obs[: t_cut + 1], dtype=torch.float32)
+        D_in = torch.as_tensor(D_obs[: t_cut + 1], dtype=torch.float32).to(loaded.device)
         L, I = loaded.obj.sample(D_in, n_post, n_steps=n_steps)
         return L.cpu().numpy(), I.cpu().numpy()
     # fixed length T: zero the tail after the cutoff, then keep the estimation region (OOD).
