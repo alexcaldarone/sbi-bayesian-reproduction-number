@@ -6,12 +6,19 @@ import csv
 import json
 from pathlib import Path
 
-import matplotlib.pyplot as plt
 import numpy as np
 import torch
+from plotly.subplots import make_subplots
 
 from _common import make_results_dir, resolve_device, seed_all
 
+from sbi_bayesianreproductionnumber.evaluation.figure_io import (
+    PALETTE,
+    add_credible_band,
+    add_line,
+    apply_style,
+    color_for,
+)
 from sbi_bayesianreproductionnumber.evaluation.plots import savefig
 from sbi_bayesianreproductionnumber.models.sbi import LIFlow
 from sbi_bayesianreproductionnumber.simulator.constants import K_m, N_DYN, T
@@ -197,58 +204,59 @@ def plot_examples(out_dir: Path, L_test: torch.Tensor, I_test: torch.Tensor,
     x_latent = np.arange(N_DYN)
     x_obs = np.arange(K_m - 1, K_m - 1 + T)
 
-    fig, axes = plt.subplots(n, 1, figsize=(10, 3.2 * n), sharex=True)
-    axes = np.atleast_1d(axes)
-    for i, ax in enumerate(axes):
+    fig = make_subplots(rows=n, cols=1, shared_xaxes=True,
+                        subplot_titles=[f"{title_prefix} R example {i}" for i in range(n)])
+    for i in range(n):
+        r = i + 1
         R_s = np.exp(L_samples[i])
         med = np.median(R_s, axis=0)
         lo = np.quantile(R_s, 0.025, axis=0)
         hi = np.quantile(R_s, 0.975, axis=0)
-        ax.fill_between(x_latent, lo, hi, color="steelblue", alpha=0.25)
-        ax.plot(x_latent, med, color="steelblue", lw=2, label="posterior median")
-        ax.plot(x_latent, np.exp(L_true[i]), color="black", lw=1.5, label="true R")
-        ax.axhline(1.0, color="gray", ls="--", lw=1)
-        ax.set_ylabel("R")
-        ax.set_title(f"{title_prefix} R example {i}")
-        ax.legend(fontsize=8)
-    axes[-1].set_xlabel("latent day index")
-    fig.tight_layout()
+        add_credible_band(fig, x_latent, lo, hi, color=PALETTE["blue"], row=r, col=1)
+        add_line(fig, x_latent, med, color=PALETTE["blue"],
+                 name="posterior median" if i == 0 else None, row=r, col=1)
+        add_line(fig, x_latent, np.exp(L_true[i]), color=PALETTE["truth"], width=1.5,
+                 name="true R" if i == 0 else None, row=r, col=1)
+        fig.add_hline(y=1.0, line_dash="dash", line_color=PALETTE["gray"], row=r, col=1)
+        fig.update_yaxes(title_text="R", row=r, col=1)
+    fig.update_xaxes(title_text="latent day index", row=n, col=1)
+    apply_style(fig, subplots=True, width=900, height=int(320 * n))
     savefig(fig, out_dir / "plots" / "r_band_examples.png")
-    plt.close(fig)
 
-    fig, axes = plt.subplots(n, 1, figsize=(10, 3.2 * n), sharex=True)
-    axes = np.atleast_1d(axes)
-    for i, ax in enumerate(axes):
+    fig = make_subplots(rows=n, cols=1, shared_xaxes=True,
+                        subplot_titles=[f"{title_prefix} I example {i}" for i in range(n)])
+    for i in range(n):
+        r = i + 1
         med = np.median(I_samples[i], axis=0)
         lo = np.quantile(I_samples[i], 0.025, axis=0)
         hi = np.quantile(I_samples[i], 0.975, axis=0)
-        ax.fill_between(x_latent, lo, hi, color="darkorange", alpha=0.25)
-        ax.plot(x_latent, med, color="darkorange", lw=2, label="posterior median")
-        ax.plot(x_latent, I_true[i], color="black", lw=1.5, label="true I")
-        ax.bar(x_obs, D_np[i], color="gray", alpha=0.25, label="D")
-        ax.set_ylabel("count")
-        ax.set_title(f"{title_prefix} I example {i}")
-        ax.legend(fontsize=8)
-    axes[-1].set_xlabel("latent day index")
-    fig.tight_layout()
+        add_credible_band(fig, x_latent, lo, hi, color=PALETTE["orange"], row=r, col=1)
+        add_line(fig, x_latent, med, color=PALETTE["orange"],
+                 name="posterior median" if i == 0 else None, row=r, col=1)
+        add_line(fig, x_latent, I_true[i], color=PALETTE["truth"], width=1.5,
+                 name="true I" if i == 0 else None, row=r, col=1)
+        fig.add_bar(x=x_obs, y=D_np[i], marker_color=PALETTE["gray"], opacity=0.35,
+                    name="D" if i == 0 else None, showlegend=i == 0, row=r, col=1)
+        fig.update_yaxes(title_text="count", row=r, col=1)
+    fig.update_xaxes(title_text="latent day index", row=n, col=1)
+    apply_style(fig, subplots=True, width=900, height=int(320 * n))
     savefig(fig, out_dir / "plots" / "i_band_examples.png")
-    plt.close(fig)
 
 
 def plot_coverage(out_dir: Path, coverage: dict[str, np.ndarray], *, title: str) -> None:
-    fig, ax = plt.subplots(1, 1, figsize=(10, 4))
+    del title  # print figures carry no title (see figure_io.apply_style)
+    fig = make_subplots(rows=1, cols=1)
+    i = 0
     for key, values in coverage.items():
         if key.startswith("L_coverage"):
             level = key.rsplit("_", 1)[-1]
-            ax.plot(values, lw=2, label=f"L {level}%")
-    ax.set_ylim(0, 1.05)
-    ax.set_xlabel("latent day index")
-    ax.set_ylabel("empirical coverage")
-    ax.set_title(title)
-    ax.legend(fontsize=8)
-    fig.tight_layout()
+            add_line(fig, list(range(len(values))), values, color=color_for(i),
+                     name=f"L {level}%")
+            i += 1
+    fig.update_xaxes(title_text="latent day index")
+    fig.update_yaxes(title_text="empirical coverage", range=[0, 1.05])
+    apply_style(fig, width=900, height=430)
     savefig(fig, out_dir / "plots" / "coverage_per_time.png")
-    plt.close(fig)
 
 
 def prepare_run(seed: int, device_cfg: str) -> str:

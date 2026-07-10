@@ -19,12 +19,16 @@ from __future__ import annotations
 import argparse
 import json
 
-import matplotlib
+import numpy as np
+import torch
+from plotly.subplots import make_subplots
 
-matplotlib.use("Agg")  # before _scripted_experiment_common imports pyplot
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-import torch  # noqa: E402
+from sbi_bayesianreproductionnumber.evaluation.figure_io import (
+    PALETTE,
+    add_line,
+    apply_style,
+    save_vector,
+)
 
 from _common import dump_config, make_results_dir, resolve_device, seed_all  # noqa: E402
 from _posterior_models import MODEL_KINDS, load_model, sample_LI  # noqa: E402
@@ -105,24 +109,20 @@ SCENARIOS: dict[str, dict] = {
 
 def plot_break_profiles(out_dir, bw: dict, scenario_id: str) -> None:
     offsets = np.asarray(bw["offsets"])
-    fig, axes = plt.subplots(1, 2, figsize=(11, 4))
-    axes[0].axvline(0, color="gray", ls="--", lw=1)
-    axes[0].axhline(0, color="gray", lw=0.8)
-    axes[0].plot(offsets, bw["signed_bias_profile"], color="C3", lw=2)
-    axes[0].set_title("signed bias (median R - true R)")
-    axes[0].set_xlabel("day - change")
-    axes[1].axvline(0, color="gray", ls="--", lw=1)
-    axes[1].plot(offsets, bw["width_profile"], color="C0", lw=2)
+    fig = make_subplots(rows=1, cols=2, subplot_titles=(
+        f"{scenario_id}: signed bias (median R - true R)",
+        f"{scenario_id}: 95% band width"))
+    fig.add_vline(x=0, line_dash="dash", line_color=PALETTE["gray"], row=1, col=1)
+    fig.add_hline(y=0, line_color=PALETTE["gray"], line_width=0.8, row=1, col=1)
+    add_line(fig, offsets, bw["signed_bias_profile"], color=PALETTE["red"], row=1, col=1)
+    fig.add_vline(x=0, line_dash="dash", line_color=PALETTE["gray"], row=1, col=2)
+    add_line(fig, offsets, bw["width_profile"], color=PALETTE["blue"], row=1, col=2)
     if bw["width_baseline"] is not None and np.isfinite(bw["width_baseline"]):
-        axes[1].axhline(bw["width_baseline"], color="gray", ls=":", lw=1, label="far baseline")
-        axes[1].legend(fontsize=8)
-    axes[1].set_title("95% band width")
-    axes[1].set_xlabel("day - change")
-    fig.suptitle(f"{scenario_id}: break-aligned profiles (R)")
-    fig.tight_layout()
-    (out_dir / "plots").mkdir(parents=True, exist_ok=True)
-    fig.savefig(out_dir / "plots" / "break_aligned_profiles.png", dpi=120)
-    plt.close(fig)
+        fig.add_hline(y=bw["width_baseline"], line_dash="dot", line_color=PALETTE["gray"],
+                      annotation_text="far baseline", row=1, col=2)
+    fig.update_xaxes(title_text="day - change")
+    apply_style(fig, subplots=True, width=1000, height=430)
+    save_vector(fig, out_dir / "plots" / "break_aligned_profiles")
 
 
 def generate_scenario_data(spec, args):

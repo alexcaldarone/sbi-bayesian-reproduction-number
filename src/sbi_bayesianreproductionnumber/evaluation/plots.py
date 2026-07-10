@@ -7,7 +7,10 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 from matplotlib.figure import Figure
 import numpy as np
+import plotly.graph_objects as go
 import torch
+
+from .figure_io import save_vector
 
 
 def plot_rank_histogram(ax, ranks: np.ndarray, n_samples: int, *,
@@ -64,6 +67,15 @@ def plot_L_band(ax, samples: np.ndarray, *, n_dyn: int | None = None,
     ax.set_ylabel(r"$L_t = \log R_e(t)$")
 
 
-def savefig(fig: Figure, path: str | Path) -> None:
+def savefig(fig: Figure | go.Figure, path: str | Path) -> None:
+    """Save a figure to ``path``.
+
+    Plotly figures are routed through :func:`figure_io.save_vector` (PDF + SVG + PNG,
+    thesis style). Matplotlib figures fall back to the legacy PNG export so scripts
+    not yet migrated keep working.
+    """
     Path(path).parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(path, dpi=100, bbox_inches="tight")
+    if isinstance(fig, go.Figure):
+        save_vector(fig, path)
+    else:
+        fig.savefig(path, dpi=100, bbox_inches="tight")

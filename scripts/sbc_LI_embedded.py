@@ -20,10 +20,18 @@ import json
 import numpy as np
 import pandas as pd
 import torch
+from plotly.subplots import make_subplots
 from scipy.stats import kstest
 
 from scripts._common import REPO_ROOT, make_results_dir, resolve_device, seed_all
 
+from sbi_bayesianreproductionnumber.evaluation.figure_io import (
+    PALETTE,
+    add_credible_band,
+    add_line,
+    apply_style,
+    save_vector,
+)
 from sbi_bayesianreproductionnumber.evaluation.metrics import (
     per_time_coverage,
     trajectory_summary,
@@ -103,10 +111,6 @@ def build_model(args, device):
             "dropout": args.dropout,
             "use_delay_bias": not args.no_delay_bias,
             "gru_hidden": args.gru_hidden,
-<<<<<<< HEAD
-            "use_latent_self_attention": args.use_latent_self_attention,
-=======
->>>>>>> d4047ac9933fe5c287df3e8dd9117b6b757146d9
         }
     else:
         raise ValueError(args.model)
@@ -152,59 +156,68 @@ def sbc_ranks(samples_3d, truth):
 # --------------------------------------------------------------------------- plots
 
 
-def _rank_hist(ax, ranks, n_post, label):
-    agg = ranks.reshape(-1)
-    n_bins = 40
-    ax.hist(agg, bins=n_bins, color="C0", alpha=0.8, edgecolor="white")
-    expected = len(agg) / n_bins
-    ax.axhline(expected, color="C1", linestyle="--", label=f"uniform = {expected:.0f}")
-    ks_stat, ks_p = kstest(agg / n_post, "uniform")
-    ax.set_xlabel(f"rank of true {label}[t] among {n_post} samples (aggregated)")
-    ax.set_ylabel("count")
-    ax.set_title(f"SBC rank histogram — {label}\nKS p vs uniform = {ks_p:.3g}")
-    ax.legend(fontsize=8)
+def _ks_uniform(ranks, n_post):
+    ks_stat, ks_p = kstest(ranks.reshape(-1) / n_post, "uniform")
     return float(ks_stat), float(ks_p)
 
 
-def _coverage_panel(ax, cov, label):
+def _rank_hist(fig, row, col, ranks, n_post, label):
+    agg = ranks.reshape(-1)
+    n_bins = 40
+    expected = len(agg) / n_bins
+    fig.add_histogram(x=agg, nbinsx=n_bins, showlegend=False,
+                      marker=dict(color=PALETTE["blue"], line=dict(color="white", width=0.5)),
+                      opacity=0.8, row=row, col=col)
+    fig.add_hline(y=expected, line_dash="dash", line_color=PALETTE["orange"],
+                  annotation_text=f"uniform = {expected:.0f}", row=row, col=col)
+    fig.update_xaxes(title_text=f"rank of true {label}[t] among {n_post} samples (aggregated)",
+                     row=row, col=col)
+    fig.update_yaxes(title_text="count", row=row, col=col)
+
+
+def _coverage_panel(fig, row, col, cov, label, *, show_legend=False):
     days = np.arange(N_DYN)
-    for lev, c in zip(LEVELS, ("C0", "C2", "C1", "C3")):
-        ax.plot(days, cov[lev], color=c, label=f"nominal {lev:.2f}")
-        ax.axhline(lev, color=c, linestyle=":", linewidth=0.7)
-    ax.set_ylim(0, 1)
-    ax.set_xlabel("day")
-    ax.set_ylabel("empirical coverage")
-    ax.set_title(f"Per-time coverage — {label}")
-    ax.legend(fontsize=8, loc="lower right")
+    for lev, c in zip(LEVELS, (PALETTE["blue"], PALETTE["green"], PALETTE["orange"],
+                               PALETTE["red"])):
+        add_line(fig, days, cov[lev], color=c,
+                 name=f"nominal {lev:.2f}" if show_legend else None, row=row, col=col)
+        fig.add_hline(y=lev, line_dash="dot", line_width=0.7, line_color=c, row=row, col=col)
+    fig.update_yaxes(range=[0, 1], title_text="empirical coverage", row=row, col=col)
+    fig.update_xaxes(title_text="day", row=row, col=col)
 
 
-def _recovery_panel(ax, samples, truth, label, ylabel):
+def _recovery_panel(fig, row, col, samples, truth, label, ylabel, *, common_legend=False):
     days = np.arange(N_DYN)
     q10, q50, q90 = np.percentile(samples, [10, 50, 90], axis=0)
-    ax.fill_between(days, q10, q90, color="C0", alpha=0.3, label="post 10-90%")
-    ax.plot(days, q50, color="C0", label="post median")
-    ax.plot(days, truth, color="C1", linewidth=2, label=f"true {label}")
-    ax.set_xlabel("day")
-    ax.set_ylabel(ylabel)
-    ax.set_title(f"Held-out {label} recovery")
-    ax.legend(fontsize=8)
+    add_credible_band(fig, days, q10, q90, color=PALETTE["blue"],
+                      name="post 10-90%" if common_legend else None, row=row, col=col)
+    add_line(fig, days, q50, color=PALETTE["blue"],
+             name="post median" if common_legend else None, row=row, col=col)
+    add_line(fig, days, truth, color=PALETTE["orange"], width=2,
+             name=f"true {label}", row=row, col=col)
+    fig.update_xaxes(title_text="day", row=row, col=col)
+    fig.update_yaxes(title_text=ylabel, row=row, col=col)
 
 
 def plot_main(results_dir, ranks_L, ranks_I, cov_L, cov_I, sL, sI, L_test, I_test, n_post):
-    import matplotlib.pyplot as plt
-    fig, axes = plt.subplots(3, 2, figsize=(14, 14))
-    ks = {}
-    ks["L"] = _rank_hist(axes[0, 0], ranks_L, n_post, "L")
-    ks["I"] = _rank_hist(axes[0, 1], ranks_I, n_post, "I")
-    _coverage_panel(axes[1, 0], cov_L, "L = log R")
-    _coverage_panel(axes[1, 1], cov_I, "I")
+    ks = {"L": _ks_uniform(ranks_L, n_post), "I": _ks_uniform(ranks_I, n_post)}
+    titles = (
+        f"SBC rank histogram — L<br>KS p vs uniform = {ks['L'][1]:.3g}",
+        f"SBC rank histogram — I<br>KS p vs uniform = {ks['I'][1]:.3g}",
+        "Per-time coverage — L = log R", "Per-time coverage — I",
+        "Held-out L recovery", "Held-out I recovery",
+    )
+    fig = make_subplots(rows=3, cols=2, subplot_titles=titles)
+    _rank_hist(fig, 1, 1, ranks_L, n_post, "L")
+    _rank_hist(fig, 1, 2, ranks_I, n_post, "I")
+    _coverage_panel(fig, 2, 1, cov_L, "L = log R", show_legend=True)
+    _coverage_panel(fig, 2, 2, cov_I, "I")
     idx = sL.shape[0] // 2
-    _recovery_panel(axes[2, 0], sL[idx], L_test[idx], "L", "L = log R")
-    _recovery_panel(axes[2, 1], sI[idx], I_test[idx], "I", "infections I")
-    fig.tight_layout()
-    path = results_dir / "sbc_LI_embedded.png"
-    fig.savefig(path, dpi=120)
-    plt.close(fig)
+    _recovery_panel(fig, 3, 1, sL[idx], L_test[idx], "L", "L = log R", common_legend=True)
+    _recovery_panel(fig, 3, 2, sI[idx], I_test[idx], "I", "infections I")
+    apply_style(fig, subplots=True, legend_inside=False, width=1200, height=1300)
+    path = results_dir / "sbc_LI_embedded"
+    save_vector(fig, path)
     print(f"figure saved to {path}")
     return ks
 
@@ -212,12 +225,11 @@ def plot_main(results_dir, ranks_L, ranks_I, cov_L, cov_I, sL, sI, L_test, I_tes
 def plot_I_posterior_over_seeds(model, seeds, n_post, device, results_dir, *,
                                 lam0, phi, sigma, mean_kind):
     """The headline plot: I posterior vs true I for several independent epidemics."""
-    import matplotlib.pyplot as plt
     n = len(seeds)
     side = int(np.ceil(np.sqrt(n)))
-    fig, axes = plt.subplots(side, side, figsize=(4.5 * side, 3.2 * side), squeeze=False)
     days = np.arange(N_DYN)
-    for k, sd in enumerate(seeds):
+    cells, results = [], []
+    for sd in seeds:
         _, I1, D1 = sample_LID_batch(1, sd, lam0=lam0, phi=phi, sigma=sigma,
                                      mean_kind=mean_kind)
         _, sI = sample_posteriors(model, D1, n_post, device)   # (1, S, N_DYN)
@@ -225,27 +237,33 @@ def plot_I_posterior_over_seeds(model, seeds, n_post, device, results_dir, *,
         q05 = np.quantile(sI[0], 0.05, axis=0)
         q95 = np.quantile(sI[0], 0.95, axis=0)
         cov90 = float(((q05 <= I1[0]) & (I1[0] <= q95)).mean())
-        ax = axes[k // side, k % side]
-        ax.fill_between(days, i10, i90, color="C0", alpha=0.3, label="post 10-90%")
-        ax.plot(days, i50, color="C0", label="post median")
-        ax.plot(days, I1[0], color="C1", linewidth=1.8, label="true I")
-        ax.set_title(f"seed={sd}  cov@90%={cov90:.2f}", fontsize=10)
-        ax.set_xlabel("day")
-        ax.set_ylabel("infections I")
-        if k == 0:
-            ax.legend(fontsize=8)
+        results.append((i10, i50, i90, I1[0]))
+        cells.append(f"seed={sd}  cov@90%={cov90:.2f}")
+    titles = cells + [""] * (side * side - n)
+    fig = make_subplots(rows=side, cols=side, subplot_titles=titles)
+    for k, (i10, i50, i90, i_true) in enumerate(results):
+        r, c = k // side + 1, k % side + 1
+        add_credible_band(fig, days, i10, i90, color=PALETTE["blue"],
+                          name="post 10-90%" if k == 0 else None, row=r, col=c)
+        add_line(fig, days, i50, color=PALETTE["blue"],
+                 name="post median" if k == 0 else None, row=r, col=c)
+        add_line(fig, days, i_true, color=PALETTE["orange"], width=1.8,
+                 name="true I" if k == 0 else None, row=r, col=c)
+        fig.update_xaxes(title_text="day", row=r, col=c)
+        fig.update_yaxes(title_text="infections I", row=r, col=c)
+    apply_style(fig, subplots=True, legend_inside=False,
+                width=int(430 * side), height=int(330 * side))
     for k in range(n, side * side):
-        axes[k // side, k % side].axis("off")
-    fig.tight_layout()
-    path = results_dir / "sbc_LI_I_posterior_over_seeds.png"
-    fig.savefig(path, dpi=120)
-    plt.close(fig)
+        r, c = k // side + 1, k % side + 1
+        fig.update_xaxes(visible=False, row=r, col=c)
+        fig.update_yaxes(visible=False, row=r, col=c)
+    path = results_dir / "sbc_LI_I_posterior_over_seeds"
+    save_vector(fig, path)
     print(f"figure saved to {path}")
 
 
 def plot_test_grid(results_dir, sI, I_test, n_show):
     """I recovery over several held-out test cases (mirror of the existing L grid)."""
-    import matplotlib.pyplot as plt
     n_show = min(n_show, sI.shape[0])
     side = int(np.ceil(np.sqrt(n_show)))
     indices = np.linspace(0, sI.shape[0] - 1, n_show, dtype=int)
@@ -253,24 +271,28 @@ def plot_test_grid(results_dir, sI, I_test, n_show):
     q05 = np.quantile(sI, 0.05, axis=1)
     q95 = np.quantile(sI, 0.95, axis=1)
     per_cov_90 = ((q05 <= I_test) & (I_test <= q95)).mean(axis=1)
-    fig, axes = plt.subplots(side, side, figsize=(4.5 * side, 3.2 * side), squeeze=False)
+    titles = [f"test_idx={int(idx)}  cov@90%={per_cov_90[idx]:.2f}" for idx in indices]
+    titles += [""] * (side * side - n_show)
+    fig = make_subplots(rows=side, cols=side, subplot_titles=titles)
     for k, idx in enumerate(indices):
-        ax = axes[k // side, k % side]
+        r, c = k // side + 1, k % side + 1
         i10, i50, i90 = np.percentile(sI[idx], [10, 50, 90], axis=0)
-        ax.fill_between(days, i10, i90, color="C0", alpha=0.3, label="post 10-90%")
-        ax.plot(days, i50, color="C0", label="post median")
-        ax.plot(days, I_test[idx], color="C1", linewidth=1.8, label="true I")
-        ax.set_xlabel("day")
-        ax.set_ylabel("infections I")
-        ax.set_title(f"test_idx={int(idx)}  cov@90%={per_cov_90[idx]:.2f}", fontsize=10)
-        if k == 0:
-            ax.legend(fontsize=8)
+        add_credible_band(fig, days, i10, i90, color=PALETTE["blue"],
+                          name="post 10-90%" if k == 0 else None, row=r, col=c)
+        add_line(fig, days, i50, color=PALETTE["blue"],
+                 name="post median" if k == 0 else None, row=r, col=c)
+        add_line(fig, days, I_test[idx], color=PALETTE["orange"], width=1.8,
+                 name="true I" if k == 0 else None, row=r, col=c)
+        fig.update_xaxes(title_text="day", row=r, col=c)
+        fig.update_yaxes(title_text="infections I", row=r, col=c)
+    apply_style(fig, subplots=True, legend_inside=False,
+                width=int(430 * side), height=int(330 * side))
     for k in range(n_show, side * side):
-        axes[k // side, k % side].axis("off")
-    fig.tight_layout()
-    path = results_dir / "sbc_LI_test_grid.png"
-    fig.savefig(path, dpi=120)
-    plt.close(fig)
+        r, c = k // side + 1, k % side + 1
+        fig.update_xaxes(visible=False, row=r, col=c)
+        fig.update_yaxes(visible=False, row=r, col=c)
+    path = results_dir / "sbc_LI_test_grid"
+    save_vector(fig, path)
     print(f"figure saved to {path}")
 
 
@@ -328,7 +350,6 @@ def real_ch_summary_frame(R_samples, I_samples, R_true, I_true):
 
 def plot_real_data(model, n_post, device, results_dir):
     """Posterior over R and I at the smoothed real CH-window D, cropped to CH truth."""
-    import matplotlib.pyplot as plt
     from sbi_bayesianreproductionnumber.simulator.data import load_ch_window, stl_smooth
 
     ch_raw = load_ch_window(
@@ -359,23 +380,6 @@ def plot_real_data(model, n_post, device, results_dir):
         "R_q50": R_q50[:n_ref],
         "R_q95": R_q95[:n_ref],
     }).to_csv(results_dir / "real_CH_R_vs_R_true.csv", index=False)
-    days = np.arange(N_DYN)
-    fig, axes = plt.subplots(1, 2, figsize=(14, 5))
-    axes[0].fill_between(days, R_q05, R_q95, color="C0", alpha=0.3,
-                         label="post 5-95%")
-    axes[0].plot(days, R_q50, color="C0", label="post median")
-    axes[0].plot(np.arange(n_ref), R_true[:n_ref], color="C1", linewidth=2,
-                 label="R_true reference")
-    axes[0].axhline(1.0, color="black", lw=0.8, ls="--")
-    axes[0].set_xlabel("day")
-    axes[0].set_ylabel("R")
-    axes[0].set_title(f"Posterior over R at real D (CH {method_label})")
-    axes[0].legend(fontsize=8)
-
-    i_q10, i_q50, i_q90 = np.percentile(sI[0], [10, 50, 90], axis=0)
-    axes[1].fill_between(days, i_q10, i_q90, color="C0", alpha=0.3,
-                         label="post 10-90%")
-    axes[1].plot(days, i_q50, color="C0", label="post median")
     R_true, I_true = load_ch_truth()
     summary = real_ch_summary_frame(np.exp(sL[0]), sI[0], R_true, I_true)
     summary_path = results_dir / "real_ch_posterior_summary.csv"
@@ -383,30 +387,30 @@ def plot_real_data(model, n_post, device, results_dir):
     print(f"real-CH posterior summary saved to {summary_path}")
 
     days = summary["day"].to_numpy()
-    fig, axes = plt.subplots(1, 2, figsize=(14, 5))
+    fig = make_subplots(rows=1, cols=2, subplot_titles=(
+        f"Posterior over R at real D (CH {method_label})",
+        f"Posterior over I at real D (CH {method_label})"))
+    add_credible_band(fig, days, summary["R_q10"], summary["R_q90"],
+                      color=PALETTE["blue"], name="post 10-90%", row=1, col=1)
+    add_line(fig, days, summary["R_q50"], color=PALETTE["blue"], name="post median",
+             row=1, col=1)
+    add_line(fig, days, summary["R_true"], color=PALETTE["orange"], width=2,
+             name="true R", row=1, col=1)
+    fig.add_hline(y=1.0, line_dash="dash", line_width=0.8, line_color=PALETTE["truth"],
+                  row=1, col=1)
+    fig.update_xaxes(title_text="day", row=1, col=1)
+    fig.update_yaxes(title_text="R<sub>e</sub>(t)", row=1, col=1)
 
-    axes[0].fill_between(days, summary["R_q10"], summary["R_q90"],
-                         color="C0", alpha=0.3, label="post 10-90%")
-    axes[0].plot(days, summary["R_q50"], color="C0", label="post median")
-    axes[0].plot(days, summary["R_true"], color="C1", linewidth=2, label="true R")
-    axes[0].axhline(1.0, color="black", lw=0.8, ls="--")
-    axes[0].set_xlabel("day")
-    axes[0].set_ylabel(r"$R_e(t)$")
-    axes[0].set_title(f"Posterior over R at real D (CH {method_label})")
-    axes[0].legend(fontsize=8)
-
-    axes[1].fill_between(days, summary["I_q10"], summary["I_q90"],
-                         color="C0", alpha=0.3, label="post 10-90%")
-    axes[1].plot(days, summary["I_q50"], color="C0", label="post median")
-    axes[1].plot(days, summary["I_true"], color="C1", linewidth=2, label="true I")
-    axes[1].set_xlabel("day")
-    axes[1].set_ylabel("infections I")
-    axes[1].set_title(f"Posterior over I at real D (CH {method_label})")
-    axes[1].legend(fontsize=8)
-    fig.tight_layout()
-    path = results_dir / "sbc_LI_real_d.png"
-    fig.savefig(path, dpi=120)
-    plt.close(fig)
+    add_credible_band(fig, days, summary["I_q10"], summary["I_q90"],
+                      color=PALETTE["blue"], row=1, col=2)
+    add_line(fig, days, summary["I_q50"], color=PALETTE["blue"], row=1, col=2)
+    add_line(fig, days, summary["I_true"], color=PALETTE["orange"], width=2,
+             name="true I", row=1, col=2)
+    fig.update_xaxes(title_text="day", row=1, col=2)
+    fig.update_yaxes(title_text="infections I", row=1, col=2)
+    apply_style(fig, subplots=True, width=1200, height=500)
+    path = results_dir / "sbc_LI_real_d"
+    save_vector(fig, path)
     print(f"figure saved to {path}")
     with (results_dir / "real_CH_R_true_metrics.json").open("w") as f:
         json.dump(compare, f, indent=2)
@@ -456,10 +460,6 @@ def save_outputs(results_dir, ks, cov_L, cov_I, sL, sI, L_test, I_test, args, de
             "dim_feedforward": getattr(args, "dim_feedforward", None),
             "dropout": getattr(args, "dropout", None),
             "use_delay_bias": not getattr(args, "no_delay_bias", False),
-<<<<<<< HEAD
-            "use_latent_self_attention": getattr(args, "use_latent_self_attention", False),
-=======
->>>>>>> d4047ac9933fe5c287df3e8dd9117b6b757146d9
             "n_epochs": args.n_epochs, "lr": args.lr, "batch": args.batch,
             "device": device, "n_dyn": N_DYN, "T": T,
         },

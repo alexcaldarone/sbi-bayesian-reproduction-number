@@ -212,30 +212,32 @@ def summarize_metrics(eval_out, n_post: int):
 
 
 def plot_examples(eval_out, out_path: Path):
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
+    from plotly.subplots import make_subplots
+
+    from sbi_bayesianreproductionnumber.evaluation.figure_io import (
+        PALETTE, add_credible_band, add_line, apply_style, save_vector)
 
     examples = eval_out["examples"]
     if not examples:
         return
-    fig, axes = plt.subplots(len(examples), 2, figsize=(12, 3.2 * len(examples)),
-                             squeeze=False)
-    for row, (item, L_s, I_s) in enumerate(examples):
+    n = len(examples)
+    fig = make_subplots(rows=n, cols=2, subplot_titles=[
+        f"{lab} recovery, T={item.D.numel()}"
+        for item, _, _ in examples for lab in ("L", "I")])
+    for row, (item, L_s, I_s) in enumerate(examples, start=1):
         days = np.arange(item.L.numel())
-        for col, (samples, truth, label) in enumerate(((L_s, item.L.numpy(), "L"),
-                                                       (I_s, item.I.numpy(), "I"))):
-            ax = axes[row, col]
+        for col, (samples, truth, label) in enumerate(
+                ((L_s, item.L.numpy(), "L"), (I_s, item.I.numpy(), "I")), start=1):
+            first = row == 1 and col == 1
             q05, q50, q95 = np.quantile(samples, [0.05, 0.5, 0.95], axis=0)
-            ax.fill_between(days, q05, q95, alpha=0.3)
-            ax.plot(days, q50, label="posterior median")
-            ax.plot(days, truth, color="C1", linewidth=1.5, label=f"true {label}")
-            ax.set_title(f"{label} recovery, T={item.D.numel()}")
-            ax.set_xlabel("latent day")
-            ax.legend(fontsize=8)
-    fig.tight_layout()
-    fig.savefig(out_path, dpi=120)
-    plt.close(fig)
+            add_credible_band(fig, days, q05, q95, color=PALETTE["blue"], row=row, col=col)
+            add_line(fig, days, q50, color=PALETTE["blue"],
+                     name="posterior median" if first else None, row=row, col=col)
+            add_line(fig, days, truth, color=PALETTE["orange"], width=1.5,
+                     name="true" if first else None, row=row, col=col)
+            fig.update_xaxes(title_text="latent day", row=row, col=col)
+    apply_style(fig, subplots=True, width=1000, height=int(320 * n))
+    save_vector(fig, out_path)
     print(f"figure saved to {out_path}")
 
 
@@ -282,9 +284,10 @@ def save_real_dataset_outputs(out_dir: Path, D_real: torch.Tensor, method_label:
         "I_vs_I_true": _reference_fit(I_real, I_true[:n_dyn]),
     }
 
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
+    from plotly.subplots import make_subplots
+
+    from sbi_bayesianreproductionnumber.evaluation.figure_io import (
+        PALETTE, add_credible_band, add_line, apply_style, save_vector)
 
     n_ref = max(
         int(np.sum(~np.isnan(log_R_true[:n_dyn]))),
@@ -293,25 +296,29 @@ def save_real_dataset_outputs(out_dir: Path, D_real: torch.Tensor, method_label:
     )
     n_plot = min(n_dyn, n_ref)
     days = np.arange(n_plot)
-    fig, axes = plt.subplots(3, 1, figsize=(12, 10), sharex=True)
-
-    for ax, samples, truth, ylabel, title in (
-        (axes[0], L_real, log_R_true, "log R", "Posterior L at real CH detections"),
-        (axes[1], np.exp(L_real), R_true, "R", "Posterior R at real CH detections"),
-        (axes[2], I_real, I_true, "I", "Posterior infections at real CH detections"),
-    ):
+    fig = make_subplots(rows=3, cols=1, shared_xaxes=True, subplot_titles=(
+        f"Posterior L at real CH detections ({method_label})",
+        f"Posterior R at real CH detections ({method_label})",
+        f"Posterior infections at real CH detections ({method_label})"))
+    panels = (
+        (L_real, log_R_true, "log R"),
+        (np.exp(L_real), R_true, "R"),
+        (I_real, I_true, "I"),
+    )
+    for i, (samples, truth, ylabel) in enumerate(panels, start=1):
+        first = i == 1
         q05, q50, q95 = np.percentile(samples[:, :n_plot], [5, 50, 95], axis=0)
-        ax.fill_between(days, q05, q95, alpha=0.3, label="post 5-95%")
-        ax.plot(days, q50, label="post median")
-        ax.plot(days, truth[:n_plot], color="C1", linewidth=1.8, label="reference")
-        ax.set_ylabel(ylabel)
-        ax.set_title(f"{title} ({method_label})")
-        ax.legend(fontsize=8)
-    axes[-1].set_xlabel("latent day")
-    fig.tight_layout()
+        add_credible_band(fig, days, q05, q95, color=PALETTE["blue"],
+                          name="post 5-95%" if first else None, row=i, col=1)
+        add_line(fig, days, q50, color=PALETTE["blue"],
+                 name="post median" if first else None, row=i, col=1)
+        add_line(fig, days, truth[:n_plot], color=PALETTE["orange"], width=1.8,
+                 name="reference" if first else None, row=i, col=1)
+        fig.update_yaxes(title_text=ylabel, row=i, col=1)
+    fig.update_xaxes(title_text="latent day", row=3, col=1)
+    apply_style(fig, subplots=True, width=1000, height=820)
     out_path = out_dir / "plots" / "flow_matching_real_dataset.png"
-    fig.savefig(out_path, dpi=120)
-    plt.close(fig)
+    save_vector(fig, out_path)
     print(f"figure saved to {out_path}")
     return real_metrics
 

@@ -19,23 +19,27 @@ import argparse
 import json
 from pathlib import Path
 
-import matplotlib
+import numpy as np
+import torch
+from plotly.subplots import make_subplots
 
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-import torch  # noqa: E402
+from _common import dump_config, make_results_dir, resolve_device, seed_all
 
-from _common import dump_config, make_results_dir, resolve_device, seed_all  # noqa: E402
-
-from sbi_bayesianreproductionnumber.evaluation.length_stratified import (  # noqa: E402
+from sbi_bayesianreproductionnumber.evaluation.figure_io import (
+    PALETTE,
+    add_line,
+    apply_style,
+    color_for,
+    save_vector,
+)
+from sbi_bayesianreproductionnumber.evaluation.length_stratified import (
     per_horizon_metrics,
     right_edge_summary,
 )
-from sbi_bayesianreproductionnumber.models.sbi import LIFlowMatchingPosterior  # noqa: E402
-from sbi_bayesianreproductionnumber.simulator.constants import K_m, K_w  # noqa: E402
-from sbi_bayesianreproductionnumber.simulator.epidemic import simulate_epidemic  # noqa: E402
-from sbi_bayesianreproductionnumber.simulator.latent_process import prior_mean_curve  # noqa: E402
+from sbi_bayesianreproductionnumber.models.sbi import LIFlowMatchingPosterior
+from sbi_bayesianreproductionnumber.simulator.constants import K_m, K_w
+from sbi_bayesianreproductionnumber.simulator.epidemic import simulate_epidemic
+from sbi_bayesianreproductionnumber.simulator.latent_process import prior_mean_curve
 
 
 def load_flow_matching(ckpt_path: str, device: str) -> LIFlowMatchingPosterior:
@@ -103,27 +107,25 @@ def _compact(ph: dict) -> dict:
 
 
 def plot_collapse(results, out_dir, hmax=70):
-    fig, axes = plt.subplots(1, 2, figsize=(13, 4.5))
-    for res in results:
+    fig = make_subplots(rows=1, cols=2, subplot_titles=(
+        "L 90% coverage error vs horizon-from-end", "L CRPS vs horizon-from-end"))
+    for i, res in enumerate(results):
         h = np.arange(res["n_dyn"])
         cov_err = res["L"]["coverage_error_day"][0.9][::-1]  # h=0..
         crps = res["L"]["crps_day"][::-1]
         top = min(hmax, res["n_dyn"])
-        axes[0].plot(h[:top], cov_err[:top], lw=1.8, label=f"T={res['T']}")
-        axes[1].plot(h[:top], crps[:top], lw=1.8, label=f"T={res['T']}")
-    axes[0].axvline(K_m, color="gray", ls=":", lw=1)
-    axes[0].set_title("L 90% coverage error vs horizon-from-end")
-    axes[0].set_xlabel("horizon h (0 = most recent day)")
-    axes[0].set_ylabel("|empirical - 0.90|")
-    axes[0].legend(fontsize=8)
-    axes[1].axvline(K_m, color="gray", ls=":", lw=1, label=f"K_m={K_m}")
-    axes[1].set_title("L CRPS vs horizon-from-end")
-    axes[1].set_xlabel("horizon h (0 = most recent day)")
-    axes[1].legend(fontsize=8)
-    fig.suptitle("Length sweep: per-T curves collapsing => length-invariant (H1)")
-    fig.tight_layout()
-    fig.savefig(out_dir / "plots" / "length_horizon_collapse.png", dpi=120)
-    plt.close(fig)
+        c = color_for(i)
+        add_line(fig, h[:top], cov_err[:top], color=c, name=f"T={res['T']}",
+                 width=1.8, row=1, col=1)
+        add_line(fig, h[:top], crps[:top], color=c, width=1.8, row=1, col=2)
+    fig.add_vline(x=K_m, line_dash="dot", line_color=PALETTE["gray"],
+                  annotation_text=f"K_m={K_m}", row=1, col=1)
+    fig.add_vline(x=K_m, line_dash="dot", line_color=PALETTE["gray"], row=1, col=2)
+    fig.update_xaxes(title_text="horizon h (0 = most recent day)")
+    fig.update_yaxes(title_text="|empirical - 0.90|", row=1, col=1)
+    fig.update_yaxes(title_text="L CRPS", row=1, col=2)
+    apply_style(fig, subplots=True, legend_inside=False, width=1050, height=460)
+    save_vector(fig, out_dir / "plots" / "length_horizon_collapse")
 
 
 def training_range(checkpoint_path, override):
@@ -146,56 +148,60 @@ def plot_summary_vs_T(summary, out_dir, channel, train_range=None):
     """Scalar metrics (whole-path + right-edge nowcast) vs series length T."""
     Ts = sorted(int(t) for t in summary)
     blk = {T: summary[str(T)][channel] for T in Ts}
+    fig = make_subplots(rows=2, cols=2, subplot_titles=(
+        "CRPS (lower = better)", "median RMSE (lower = better)",
+        "mean 95% band width",
+        "90% coverage error  |empirical - 0.90|  (0 = calibrated)"))
 
-    def shade(ax):
+    def shade(row, col, annotate=False):
         if train_range:
-            ax.axvspan(train_range[0], train_range[1], color="tab:green", alpha=0.10,
-                       lw=0, label="training range")
+            fig.add_vrect(x0=train_range[0], x1=train_range[1],
+                          fillcolor=PALETTE["green"], opacity=0.10, line_width=0,
+                          annotation_text="training range" if annotate else None,
+                          row=row, col=col)
 
-    fig, axes = plt.subplots(2, 2, figsize=(11.5, 8))
     panels = [
-        ("CRPS (lower = better)", "crps_overall", "right_edge_crps"),
-        ("median RMSE (lower = better)", "rmse_overall", "right_edge_rmse"),
-        ("mean 95% band width", "width95_overall", "right_edge_width95"),
+        ("crps_overall", "right_edge_crps", 1, 1),
+        ("rmse_overall", "right_edge_rmse", 1, 2),
+        ("width95_overall", "right_edge_width95", 2, 1),
     ]
-    for ax, (title, ov, re) in zip(axes.flat[:3], panels):
-        shade(ax)
-        ax.plot(Ts, [blk[T][ov] for T in Ts], "o-", color="tab:blue", label="whole path")
-        ax.plot(Ts, [blk[T][re] for T in Ts], "s--", color="tab:orange",
-                label="right edge (nowcast)")
-        ax.set_title(title); ax.set_xlabel("series length T"); ax.legend(fontsize=8)
-    ax = axes.flat[3]; shade(ax)
-    ax.axhline(0, color="gray", lw=0.8)
-    ax.plot(Ts, [abs(blk[T]["coverage_overall"]["0.90"] - 0.9) for T in Ts], "o-",
-            color="tab:blue", label="whole path")
-    ax.plot(Ts, [blk[T]["right_edge_coverage_error"] for T in Ts], "s--",
-            color="tab:orange", label="right edge (nowcast)")
-    ax.set_title("90% coverage error  |empirical - 0.90|  (0 = calibrated)")
-    ax.set_xlabel("series length T"); ax.legend(fontsize=8)
-    fig.suptitle(f"Length sweep summary ({channel}) — metric vs series length")
-    fig.tight_layout()
-    fig.savefig(out_dir / "plots" / f"length_summary_vs_T_{channel}.png", dpi=130)
-    plt.close(fig)
+    first = True
+    for ov, re, r, c in panels:
+        shade(r, c, annotate=first)
+        add_line(fig, Ts, [blk[T][ov] for T in Ts], color=PALETTE["blue"], markers=True,
+                 name="whole path" if first else None, row=r, col=c)
+        add_line(fig, Ts, [blk[T][re] for T in Ts], color=PALETTE["orange"], dash="dash",
+                 markers=True, name="right edge (nowcast)" if first else None, row=r, col=c)
+        first = False
+    shade(2, 2)
+    fig.add_hline(y=0, line_color=PALETTE["gray"], line_width=0.8, row=2, col=2)
+    add_line(fig, Ts, [abs(blk[T]["coverage_overall"]["0.90"] - 0.9) for T in Ts],
+             color=PALETTE["blue"], markers=True, row=2, col=2)
+    add_line(fig, Ts, [blk[T]["right_edge_coverage_error"] for T in Ts],
+             color=PALETTE["orange"], dash="dash", markers=True, row=2, col=2)
+    fig.update_xaxes(title_text="series length T")
+    apply_style(fig, subplots=True, width=1000, height=780)
+    save_vector(fig, out_dir / "plots" / f"length_summary_vs_T_{channel}")
 
 
 def plot_reliability(summary, out_dir, channels=("L", "logI")):
     """Empirical vs nominal coverage per length; below the diagonal = overconfident."""
     Ts = sorted(int(t) for t in summary)
     levels = [0.5, 0.8, 0.9, 0.95]
-    fig, axes = plt.subplots(1, len(channels), figsize=(6 * len(channels), 5.5),
-                             squeeze=False)
-    for ax, ch in zip(axes[0], channels):
-        ax.plot([0, 1], [0, 1], "k--", lw=1, label="perfect")
-        for T in Ts:
+    fig = make_subplots(rows=1, cols=len(channels), subplot_titles=[
+        f"{ch}: below diagonal = overconfident" for ch in channels])
+    for ci, ch in enumerate(channels, start=1):
+        add_line(fig, [0, 1], [0, 1], color=PALETTE["truth"], dash="dash", width=1,
+                 name="perfect" if ci == 1 else None, row=1, col=ci)
+        for i, T in enumerate(Ts):
             cov = summary[str(T)][ch]["coverage_overall"]
-            ax.plot(levels, [cov[f"{lv:.2f}"] for lv in levels], "o-", label=f"T={T}")
-        ax.set_xlim(0.4, 1); ax.set_ylim(0.2, 1)
-        ax.set_xlabel("nominal coverage"); ax.set_ylabel("empirical coverage")
-        ax.set_title(f"{ch}: below diagonal = overconfident"); ax.legend(fontsize=8)
-    fig.suptitle("Reliability by series length")
-    fig.tight_layout()
-    fig.savefig(out_dir / "plots" / "length_reliability.png", dpi=130)
-    plt.close(fig)
+            add_line(fig, levels, [cov[f"{lv:.2f}"] for lv in levels], color=color_for(i),
+                     markers=True, name=f"T={T}" if ci == 1 else None, row=1, col=ci)
+        fig.update_xaxes(title_text="nominal coverage", range=[0.4, 1], row=1, col=ci)
+        fig.update_yaxes(title_text="empirical coverage", range=[0.2, 1], row=1, col=ci)
+    apply_style(fig, subplots=True, legend_inside=False,
+                width=560 * len(channels), height=520)
+    save_vector(fig, out_dir / "plots" / "length_reliability")
 
 
 def main() -> None:
