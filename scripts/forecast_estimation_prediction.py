@@ -232,8 +232,6 @@ def plot_forecast_panel(ax, I_by_cutoff: dict[int, np.ndarray], cutoffs: list[in
             ax.fill_between(obs_days[pred], lo[pred], hi[pred], color=color, alpha=0.10)
             ax.plot(obs_days[pred], med[pred], color=color, lw=2, ls="--",
                     label=f"cutoff {t_cut}: prediction")
-        if plot_start <= t_cut <= hi_obs:
-            ax.axvline(t_cut, color=color, ls=":", lw=1.2)
         # implied detections: incidence pushed through the delay kernel, comparable to obs D.
         if show_implied_D and obs_D is not None:
             ED = expected_detections(med)
@@ -279,13 +277,10 @@ def plot_R_panel(ax, R_by_cutoff: dict[int, np.ndarray], cutoffs: list[int], *,
             ax.fill_between(obs_days[pred], lo[pred], hi[pred], color=color, alpha=0.10)
             ax.plot(obs_days[pred], med[pred], color=color, lw=2, ls="--",
                     label=f"cutoff {t_cut}: prediction")
-        if plot_start <= t_cut <= hi_obs:
-            ax.axvline(t_cut, color=color, ls=":", lw=1.2)
     if true_R is not None:
         tdays = np.arange(len(true_R)) - OBS_OFFSET
         m = (tdays >= plot_start) & (tdays <= hi_obs)
         ax.plot(tdays[m], true_R[m], color="black", lw=1.5, label=true_R_label)
-    ax.axhline(1.0, color="gray", ls="--", lw=1)
     ax.set_xlabel("day")
     ax.set_ylabel("R(t)")
     ax.set_title(title)
