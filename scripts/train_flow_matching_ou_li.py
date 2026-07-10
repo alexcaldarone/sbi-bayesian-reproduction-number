@@ -1,8 +1,10 @@
-"""Train a variable-length flow-matching posterior for joint (L, I) smoothing.
+"""Train a variable-length flow-matching estimator for epidemic trajectories.
 
 The target is ``q(L_0:N, log1p(I_0:N) | D_0:T)`` with ``N = T + K_m - 1``.
 Unlike the fixed-length SNPE scripts, this estimator is sequence-native: each
-training trajectory can use a different observation length ``T``.
+training trajectory can use a different observation length ``T``. The default
+``split`` architecture targets the posterior directly; ``simformer`` trains the
+relaxed joint ``(L, log1p(I), log1p(D))`` under changing condition masks.
 """
 
 from __future__ import annotations
@@ -98,8 +100,14 @@ def collate_trajectories(batch: list[Trajectory]):
 
 
 def train_model(model, train_data, *, n_epochs, lr, batch_size, device):
-    all_L, all_I, _, all_theta_mask, _ = collate_trajectories(train_data)
-    model.fit_standardizer(all_L.to(device), all_I.to(device), all_theta_mask.to(device))
+    all_L, all_I, all_D, all_theta_mask, all_d_mask = collate_trajectories(train_data)
+    model.fit_standardizer(
+        all_L.to(device),
+        all_I.to(device),
+        all_theta_mask.to(device),
+        D=all_D.to(device),
+        d_mask=all_d_mask.to(device),
+    )
 
     loader = DataLoader(
         TrajectoryDataset(train_data),
@@ -362,6 +370,7 @@ def run(args):
             n_vector_layers=args.n_vector_layers,
             dim_feedforward=args.dim_feedforward,
             dropout=args.dropout,
+            architecture=args.architecture,
         ).to(device)
         model = train_model(
             model, train_data, n_epochs=args.n_epochs, lr=args.lr,
@@ -379,6 +388,7 @@ def run(args):
                 "n_vector_layers": args.n_vector_layers,
                 "dim_feedforward": args.dim_feedforward,
                 "dropout": args.dropout,
+                "architecture": args.architecture,
             },
         }, ckpt)
         print(f"saved checkpoint -> {ckpt}")
@@ -457,6 +467,10 @@ def main():
     p.add_argument("--n-vector-layers", type=int, default=3)
     p.add_argument("--dim-feedforward", type=int, default=256)
     p.add_argument("--dropout", type=float, default=0.1)
+    p.add_argument(
+        "--architecture", choices=("split", "simformer"), default="split",
+        help="split conditional posterior or all-conditional daily-token flow",
+    )
     p.add_argument("--n-epochs", type=int, default=50)
     p.add_argument("--lr", type=float, default=1e-4)
     p.add_argument("--batch-size", type=int, default=128)
