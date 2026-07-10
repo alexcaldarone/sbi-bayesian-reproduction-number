@@ -14,6 +14,9 @@ Paper-faithful:
 
 from __future__ import annotations
 
+import math
+
+import numpy as np
 import torch
 from sbi.utils import MultipleIndependent
 from torch.distributions import (
@@ -21,10 +24,18 @@ from torch.distributions import (
     InverseGamma,
     MultivariateNormal,
     Normal,
+    Uniform,
 )
 
 from ..simulator.constants import N_DYN
 from ..simulator.latent_process import ou_stationary_cov, prior_mean_curve
+
+# Bounds of the log-Uniform prior on the AR(1) innovation SD sigma. Locked by the
+# Phase 0 prior-predictive gate: hi=0.25 keeps the known-good band (0.08-0.15) and the
+# real-data target (<=0.20) interior; explosive tail sims are removed by reject-and-
+# resample at simulation time (see training.simulate_dataset.is_degenerate).
+SIGMA_PRIOR_LO = 0.03
+SIGMA_PRIOR_HI = 0.25
 
 
 def build_tau2_prior(concentration: float = 3.0, rate: float = 3e-3,
@@ -44,6 +55,32 @@ def build_tau2_prior(concentration: float = 3.0, rate: float = 3e-3,
         ),
         1,
     )
+
+
+def build_sigma_prior(lo: float = SIGMA_PRIOR_LO, hi: float = SIGMA_PRIOR_HI,
+                      device: str = "cpu") -> Independent:
+    """log-Uniform prior on the AR(1) innovation SD ``sigma``.
+
+    Realized over the network coordinate ``t = log(sigma)``: ``t ~ Uniform(log lo, log hi)``,
+    i.e. ``sigma`` is log-Uniform on ``[lo, hi]`` — the scale-free prior for a positive scale
+    parameter. Wrapped in ``Independent(..., 1)`` so it carries a 1-D event shape and composes
+    inside ``MultipleIndependent`` (used as the last coordinate of the discrete-flow target).
+    """
+    return Independent(
+        Uniform(low=torch.tensor([math.log(lo)], device=device),
+                high=torch.tensor([math.log(hi)], device=device)),
+        1,
+    )
+
+
+def draw_sigma(n: int, rng: np.random.Generator,
+               lo: float = SIGMA_PRIOR_LO, hi: float = SIGMA_PRIOR_HI) -> np.ndarray:
+    """Draw ``n`` innovation SDs ``sigma ~ log-Uniform(lo, hi)`` (simulator space).
+
+    Matches :func:`build_sigma_prior`: uniform in ``log sigma``, exponentiated back to
+    ``sigma``. Pass a ``np.random.Generator`` so the draw is reproducible with the sim seed.
+    """
+    return np.exp(rng.uniform(math.log(lo), math.log(hi), size=n))
 
 
 def build_logR0_prior(mean: float = 0.0, sd: float = 1.5,
@@ -125,3 +162,27 @@ def build_L_y_prior_ou(phi: float = 0.9, sigma: float = 0.05,
         1,
     )
     return MultipleIndependent([prior_L, prior_y], device=device)
+
+
+def build_L_y_sigma_prior_ou(phi: float = 0.9, sigma: float = SIGMA_PRIOR_HI,
+                             mean_kind: str = "flat", mu=None, n_dyn: int = N_DYN,
+                             y_sd: float = 10.0, sigma_lo: float = SIGMA_PRIOR_LO,
+                             sigma_hi: float = SIGMA_PRIOR_HI, jitter: float = 1e-6,
+                             device: str = "cpu") -> MultipleIndependent:
+    """Joint prior over [L, y=log1p(I), log sigma] with the innovation SD inferred — event 2*N_DYN+1.
+
+    Extends ``build_L_y_prior_ou`` with a trailing log-Uniform(``sigma_lo``, ``sigma_hi``)
+    coordinate for the AR(1) innovation SD (network coordinate ``log sigma``; see
+    ``build_sigma_prior``). The L-block placeholder OU covariance is built at ``sigma=sigma_hi``
+    (the widest) so its stationary support contains the most volatile training L paths, i.e.
+    single-round-NPE leakage correction never clips a valid high-sigma path.
+    """
+    prior_L = build_L_prior_ou(phi=phi, sigma=sigma, mean_kind=mean_kind, mu=mu,
+                               n_dyn=n_dyn, jitter=jitter, device=device)
+    prior_y = Independent(
+        Normal(loc=torch.zeros(n_dyn, device=device),
+               scale=torch.full((n_dyn,), y_sd, device=device)),
+        1,
+    )
+    prior_sigma = build_sigma_prior(lo=sigma_lo, hi=sigma_hi, device=device)
+    return MultipleIndependent([prior_L, prior_y, prior_sigma], device=device)
