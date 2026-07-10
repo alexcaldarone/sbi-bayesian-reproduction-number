@@ -42,17 +42,37 @@ from scripts.train_sbi_ou import (
     LAM0_SEED_DEFAULT, load_R_true_reference, per_time_coverage, plot_extra,
     plot_main, plot_test_grid, real_ch_observation, save_csvs,
 )
+from sbi_bayesianreproductionnumber.evaluation.sigma_recovery import sigma_recovery_metrics
 from sbi_bayesianreproductionnumber.models.estimators import JointLISequenceEstimator
 from sbi_bayesianreproductionnumber.models.sbi import TransformerEpidemicEmbedding
 from sbi_bayesianreproductionnumber.simulator.constants import K_w, N_DYN, T
 from sbi_bayesianreproductionnumber.simulator.latent_process import prior_mean_curve
+from sbi_bayesianreproductionnumber.training.priors import (
+    SIGMA_PRIOR_HI,
+    SIGMA_PRIOR_LO,
+    draw_sigma,
+)
 from sbi_bayesianreproductionnumber.training.simulate_dataset import simulate_L_I_D_batch
 
 
-def simulate_li_training_set(n_sims, lam0_seed, phi, sigma, mu, observation, gamma, seed):
-    """Draw (L, I, D) triples from the OU prior. theta rows are dummy (OU is param-free)."""
+def simulate_li_training_set(n_sims, lam0_seed, phi, sigma, mu, observation, gamma, seed,
+                             infer_sigma=False, sigma_lo=SIGMA_PRIOR_LO, sigma_hi=SIGMA_PRIOR_HI):
+    """Draw (L, I, D) triples from the OU prior. theta rows are dummy (OU is param-free).
+
+    With ``infer_sigma=False`` returns (L, I, D) at the fixed ``sigma`` (unchanged behaviour).
+    With ``infer_sigma=True`` draws a fresh ``sigma`` per row from log-Uniform(``sigma_lo``,
+    ``sigma_hi``), reject-resamples explosive/extinct paths, and returns a 4th element
+    ``sigma_stack (n_sims,)``.
+    """
     dummy_theta = torch.zeros(n_sims, 2)
     latent_params = {"phi": phi, "sigma": sigma, "mu": mu}
+    if infer_sigma:
+        rng = np.random.default_rng(seed)
+        sigmas = draw_sigma(n_sims, rng, lo=sigma_lo, hi=sigma_hi)
+        return simulate_L_I_D_batch(  # (L, I, D, sigma_stack)
+            dummy_theta, lam0_seed, observation=observation, gamma=gamma, seed=seed,
+            latent="ou", latent_params=latent_params, sigmas=sigmas,
+        )
     L, I, D = simulate_L_I_D_batch(
         dummy_theta, lam0_seed, observation=observation, gamma=gamma, seed=seed,
         latent="ou", latent_params=latent_params,
@@ -60,25 +80,33 @@ def simulate_li_training_set(n_sims, lam0_seed, phi, sigma, mu, observation, gam
     return L, I, D  # (n_sims, N_DYN), (n_sims, N_DYN), (n_sims, T)
 
 
-def sbc_sample_blocks(posterior, D_test, L_test, I_test, n_post, device):
-    """Sample [L, log1p(I)] posteriors per test obs; split into L and I blocks.
+def sbc_sample_blocks(posterior, D_test, L_test, I_test, n_post, device,
+                      return_sigma=False):
+    """Sample [L, log1p(I)[, log sigma]] posteriors per test obs; split into blocks.
 
     Returns (L_samples, I_samples, L_ranks, I_ranks) where the *_samples are
     (N_TEST, n_post, N_DYN) and *_ranks are (N_TEST, N_DYN). I is mapped back from y=log1p(I).
+    With ``return_sigma`` (target includes the trailing log-sigma coord) also returns
+    ``sigma_s`` (N_TEST, n_post) with sigma = exp(last coord).
     """
     n_test = D_test.shape[0]
     L_s = np.empty((n_test, n_post, N_DYN), dtype=np.float32)
     I_s = np.empty((n_test, n_post, N_DYN), dtype=np.float32)
     L_ranks = np.empty((n_test, N_DYN), dtype=np.int64)
     I_ranks = np.empty((n_test, N_DYN), dtype=np.int64)
+    sigma_s = np.empty((n_test, n_post), dtype=np.float32) if return_sigma else None
     for i in tqdm(range(n_test), desc="SBC"):
         x_obs = D_test[i].unsqueeze(0).to(device)
         s = posterior.sample((n_post,), x=x_obs, show_progress_bars=False).cpu().numpy()
         ls = s[:, :N_DYN]
-        is_ = np.expm1(s[:, N_DYN:]).clip(min=0.0)
+        is_ = np.expm1(s[:, N_DYN:2 * N_DYN]).clip(min=0.0)
         L_s[i], I_s[i] = ls, is_
         L_ranks[i] = (ls < L_test[i][None, :]).sum(axis=0)
         I_ranks[i] = (is_ < I_test[i][None, :]).sum(axis=0)
+        if return_sigma:
+            sigma_s[i] = np.exp(s[:, -1])
+    if return_sigma:
+        return L_s, I_s, L_ranks, I_ranks, sigma_s
     return L_s, I_s, L_ranks, I_ranks
 
 
@@ -183,8 +211,15 @@ def run(args):
     # 1) training data (L, I, D) from the OU prior
     print(f"simulating {args.n_sims} (L, I, D) triples from OU prior "
           f"(phi={args.phi}, sigma={args.sigma}, mean={args.mean_kind}) ...")
-    L, I, D = simulate_li_training_set(args.n_sims, args.lam0, args.phi, args.sigma, mu,
-                                       args.observation, args.gamma, args.seed)
+    if args.infer_sigma:
+        L, I, D, sigma_train = simulate_li_training_set(
+            args.n_sims, args.lam0, args.phi, args.sigma, mu,
+            args.observation, args.gamma, args.seed,
+            infer_sigma=True, sigma_lo=args.sigma_lo, sigma_hi=args.sigma_hi)
+    else:
+        L, I, D = simulate_li_training_set(args.n_sims, args.lam0, args.phi, args.sigma, mu,
+                                           args.observation, args.gamma, args.seed)
+        sigma_train = None
 
     # 2) estimator: NSF/MAF flow over [L, log1p(I)] + summary embedding (CNN/BiLSTM or transformer)
     embedding = None
@@ -203,11 +238,13 @@ def run(args):
         lstm_hidden=args.lstm_hidden, lstm_layers=args.lstm_layers,
         bidirectional=args.bidirectional, hidden_features=args.hidden_features,
         num_transforms=args.num_transforms, embedding=embedding, device=device,
+        infer_sigma=args.infer_sigma, sigma_lo=args.sigma_lo, sigma_hi=args.sigma_hi,
     )
     emb_label = "transformer" if args.embedding == "transformer" else "CNN/BiLSTM"
+    tgt_label = "[L, log1p(I), log sigma]" if args.infer_sigma else "[L, log1p(I)]"
     print(f"training SNPE ({args.density_estimator.upper()} + {emb_label} embedding) "
-          f"over [L, log1p(I)] ({2 * N_DYN} dims) ...")
-    est.fit(L, I, D, training_batch_size=args.batch_size,
+          f"over {tgt_label} ({est.target_dim} dims) ...")
+    est.fit(L, I, D, sigma=sigma_train, training_batch_size=args.batch_size,
             learning_rate=args.learning_rate, stop_after_epochs=args.stop_after_epochs,
             clip_max_norm=args.clip_max_norm, max_num_epochs=args.max_num_epochs)
     posterior = est.posterior
@@ -225,15 +262,32 @@ def run(args):
     # 4) SBC on a held-out test set drawn from the SAME OU prior
     n_post = args.n_post_samples
     print(f"simulating {args.n_test} held-out (L, I, D) test triples ...")
-    L_test_t, I_test_t, D_test = simulate_li_training_set(
-        args.n_test, args.lam0, args.phi, args.sigma, mu,
-        args.observation, args.gamma, args.seed + 1,
-    )
+    sigma_test = None
+    if args.infer_sigma:
+        L_test_t, I_test_t, D_test, sigma_test_t = simulate_li_training_set(
+            args.n_test, args.lam0, args.phi, args.sigma, mu,
+            args.observation, args.gamma, args.seed + 1,
+            infer_sigma=True, sigma_lo=args.sigma_lo, sigma_hi=args.sigma_hi)
+        sigma_test = sigma_test_t.numpy()
+    else:
+        L_test_t, I_test_t, D_test = simulate_li_training_set(
+            args.n_test, args.lam0, args.phi, args.sigma, mu,
+            args.observation, args.gamma, args.seed + 1,
+        )
     L_test, I_test = L_test_t.numpy(), I_test_t.numpy()
 
     print("sampling per-test posteriors and computing SBC ranks (L and I) ...")
-    L_s, I_s, L_ranks, I_ranks = sbc_sample_blocks(
-        posterior, D_test, L_test, I_test, n_post, device)
+    sigma_metrics = None
+    if args.infer_sigma:
+        L_s, I_s, L_ranks, I_ranks, sigma_s = sbc_sample_blocks(
+            posterior, D_test, L_test, I_test, n_post, device, return_sigma=True)
+        sigma_metrics = sigma_recovery_metrics(sigma_test, sigma_s)
+        print(f"sigma recovery: KS p={sigma_metrics['ks_pvalue_ranks_vs_uniform']:.3g}  "
+              f"rmse={sigma_metrics['rmse']:.4f}  cov95={sigma_metrics['cov95']:.3f}  "
+              f"post_sd={sigma_metrics['post_sd_mean']:.4f}")
+    else:
+        L_s, I_s, L_ranks, I_ranks = sbc_sample_blocks(
+            posterior, D_test, L_test, I_test, n_post, device)
 
     L_cov = per_time_coverage(L_test, L_s)
     I_cov = per_time_coverage(I_test, I_s)
@@ -262,8 +316,15 @@ def run(args):
             x_real = x_real.unsqueeze(0)
         s_real = posterior.sample((n_post,), x=x_real, show_progress_bars=False).cpu().numpy()
         real_L = s_real[:, :N_DYN]
-        real_I = np.expm1(s_real[:, N_DYN:]).clip(min=0.0)
+        real_I = np.expm1(s_real[:, N_DYN:2 * N_DYN]).clip(min=0.0)
         real_q = np.percentile(real_L, [10, 50, 90], axis=0)
+        if args.infer_sigma:
+            sig_real = np.exp(s_real[:, -1])
+            extras["real_sigma_median"] = float(np.median(sig_real))
+            extras["real_sigma_q05"] = float(np.percentile(sig_real, 5))
+            extras["real_sigma_q95"] = float(np.percentile(sig_real, 95))
+            print(f"real-D sigma posterior: median={np.median(sig_real):.4f} "
+                  f"[{np.percentile(sig_real, 5):.4f}, {np.percentile(sig_real, 95):.4f}]")
 
     # 7) metrics JSON (both blocks) — written BEFORE figures so a plotting error can never
     #    discard a completed (expensive) training + SBC run.
@@ -279,8 +340,9 @@ def run(args):
         "mean_kind": args.mean_kind,
         "n_dyn": N_DYN,
         "T": T,
-        "target": "[L, log1p(I)]",
-        "target_dim": 2 * N_DYN,
+        "target": "[L, log1p(I), log sigma]" if args.infer_sigma else "[L, log1p(I)]",
+        "target_dim": est.target_dim,
+        "infer_sigma": args.infer_sigma,
         "embedding": {
             "kind": args.embedding,
             "summary_dim": args.summary_dim,
@@ -320,6 +382,8 @@ def run(args):
                                   for lvl in (0.5, 0.8, 0.9, 0.95)},
         },
     }
+    if sigma_metrics is not None:
+        metrics["sigma"] = sigma_metrics
     metrics_path = out_dir / "sbc_ou_li_metrics.json"
     with metrics_path.open("w") as f:
         json.dump(metrics, f, indent=2)
@@ -370,6 +434,13 @@ def main():
     p.add_argument("--n-sims", type=int, default=20000)
     p.add_argument("--phi", type=float, default=0.95)
     p.add_argument("--sigma", type=float, default=0.08)
+    p.add_argument("--infer-sigma", action=argparse.BooleanOptionalAction, default=False,
+                   help="infer the AR(1) innovation SD sigma: draw it per-sim from "
+                        "log-Uniform(--sigma-lo, --sigma-hi) with reject-resample and append "
+                        "log sigma as the last target coordinate (target dim 2*N_DYN+1). "
+                        "With --no-infer-sigma (default) sigma is the fixed --sigma.")
+    p.add_argument("--sigma-lo", type=float, default=SIGMA_PRIOR_LO)
+    p.add_argument("--sigma-hi", type=float, default=SIGMA_PRIOR_HI)
     p.add_argument("--mean-kind", choices=["flat", "smooth"], default="flat")
     p.add_argument("--observation", choices=["poisson", "negbin"], default="poisson")
     p.add_argument("--gamma", type=float, default=None, help="overdispersion for negbin")
