@@ -144,3 +144,98 @@ def plot_sigma_recovery(true_sigma: np.ndarray, sigma_samples: np.ndarray,
     fig.savefig(out_path, dpi=120)
     plt.close(fig)
     print(f"figure saved to {out_path}")
+
+
+def _prior_overlay(ax, prior_lo, prior_hi):
+    """Shade the log-Uniform prior support and overlay its density (p(s)=1/(s·ln(hi/lo)))."""
+    if prior_lo is None or prior_hi is None:
+        return
+    ax.axvspan(prior_lo, prior_hi, color="gray", alpha=0.12, label="prior support")
+    xs = np.linspace(prior_lo, prior_hi, 200)
+    ax.plot(xs, 1.0 / (xs * np.log(prior_hi / prior_lo)), color="gray", ls=":", lw=1.2,
+            label="log-Uniform prior")
+
+
+def plot_sigma_posterior(sigma_samples: np.ndarray, out_path, *,
+                         true_sigma: float | None = None,
+                         prior_lo: float | None = None, prior_hi: float | None = None,
+                         title: str = "sigma posterior", color: str = "C0") -> None:
+    """Histogram of a single sigma posterior with median + 90% CI.
+
+    Shades the log-Uniform prior support (and overlays its density) so the reader can see how
+    much the data sharpened sigma relative to the prior; draws an optional true-sigma line.
+    """
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    s = np.asarray(sigma_samples, dtype=float).reshape(-1)
+    med = float(np.median(s))
+    q05, q95 = np.percentile(s, [5, 95])
+    fig, ax = plt.subplots(figsize=(7, 4.5))
+    _prior_overlay(ax, prior_lo, prior_hi)
+    ax.hist(s, bins=40, density=True, color=color, alpha=0.75, edgecolor="white",
+            label="posterior")
+    ax.axvline(med, color="C3", lw=1.6, label=f"median = {med:.3f}")
+    ax.axvline(q05, color="C3", ls="--", lw=1.0)
+    ax.axvline(q95, color="C3", ls="--", lw=1.0, label=f"90% CI = [{q05:.3f}, {q95:.3f}]")
+    if true_sigma is not None:
+        ax.axvline(float(true_sigma), color="C1", lw=2.0, label=f"true = {float(true_sigma):.3f}")
+    ax.set_xlabel("sigma (AR(1) innovation SD)")
+    ax.set_ylabel("density")
+    ax.set_title(title)
+    ax.legend(fontsize=8)
+    fig.tight_layout()
+    fig.savefig(out_path, dpi=120)
+    plt.close(fig)
+    print(f"figure saved to {out_path}")
+
+
+def plot_sigma_posterior_examples(true_sigma: np.ndarray, sigma_samples: np.ndarray,
+                                  out_path, *, n_show: int = 6,
+                                  prior_lo: float | None = None, prior_hi: float | None = None,
+                                  lengths: np.ndarray | None = None) -> None:
+    """Small-multiples of held-out sigma posteriors, each with its true sigma marked.
+
+    Cases are chosen to span ``T`` (if ``lengths`` given) else true sigma, so the grid shows how
+    the posterior concentrates across the range (orange = true, red = median / dashed 90% CI).
+    """
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    true = np.asarray(true_sigma, dtype=float)
+    s = np.asarray(sigma_samples, dtype=float)
+    n = len(true)
+    if n == 0:
+        return
+    n_show = int(min(n_show, n))
+    key = np.asarray(lengths) if lengths is not None else true
+    order = np.argsort(key)
+    pick = order[np.linspace(0, n - 1, n_show).round().astype(int)]
+
+    ncols = min(3, n_show)
+    nrows = int(np.ceil(n_show / ncols))
+    fig, axes = plt.subplots(nrows, ncols, figsize=(4.2 * ncols, 3.2 * nrows), squeeze=False)
+    for k, idx in enumerate(pick):
+        ax = axes[k // ncols][k % ncols]
+        si = s[idx]
+        med = float(np.median(si))
+        q05, q95 = np.percentile(si, [5, 95])
+        _prior_overlay(ax, prior_lo, prior_hi)
+        ax.hist(si, bins=30, density=True, color="C0", alpha=0.75, edgecolor="white")
+        ax.axvline(med, color="C3", lw=1.4)
+        ax.axvline(q05, color="C3", ls="--", lw=0.8)
+        ax.axvline(q95, color="C3", ls="--", lw=0.8)
+        ax.axvline(true[idx], color="C1", lw=1.8)
+        tlabel = f"T={int(lengths[idx])}  " if lengths is not None else ""
+        ax.set_title(f"{tlabel}true={true[idx]:.3f}, med={med:.3f}", fontsize=9)
+        ax.set_xlabel("sigma")
+        ax.set_yticks([])
+    for k in range(n_show, nrows * ncols):
+        axes[k // ncols][k % ncols].axis("off")
+    fig.suptitle("Held-out sigma posteriors (orange = true, red = median / 90% CI)")
+    fig.tight_layout()
+    fig.savefig(out_path, dpi=120)
+    plt.close(fig)
+    print(f"figure saved to {out_path}")

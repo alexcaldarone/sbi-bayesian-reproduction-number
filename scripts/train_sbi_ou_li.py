@@ -42,7 +42,11 @@ from scripts.train_sbi_ou import (
     LAM0_SEED_DEFAULT, load_R_true_reference, per_time_coverage, plot_extra,
     plot_main, plot_test_grid, real_ch_observation, save_csvs,
 )
-from sbi_bayesianreproductionnumber.evaluation.sigma_recovery import sigma_recovery_metrics
+from sbi_bayesianreproductionnumber.evaluation.sigma_recovery import (
+    plot_sigma_posterior,
+    plot_sigma_posterior_examples,
+    sigma_recovery_metrics,
+)
 from sbi_bayesianreproductionnumber.models.estimators import JointLISequenceEstimator
 from sbi_bayesianreproductionnumber.models.sbi import TransformerEpidemicEmbedding
 from sbi_bayesianreproductionnumber.simulator.constants import K_w, N_DYN, T
@@ -302,7 +306,7 @@ def run(args):
     n_ref = int(np.sum(~np.isnan(log_R_true_full))) or None  # common real-D plot length (~90)
 
     # 6) posterior at real D (on by default; --no-real-data disables)
-    real_L = real_I = real_q = None
+    real_L = real_I = real_q = sig_real = None
     method_label = "n/a"
     extras = {}
     if args.real_data:
@@ -418,6 +422,16 @@ def run(args):
         plot_i_block(I_ranks, I_cov, I_s, I_test, real_I, N_DYN, n_post, I_ks_p,
                      out_dir / "plots" / "sbc_ou_I.png",
                      i_true_full=I_true_full, crop_real_to=n_ref)
+        if args.infer_sigma:
+            plot_sigma_posterior_examples(
+                sigma_test, sigma_s,
+                out_dir / "plots" / "sbc_ou_sigma_posterior_examples.png",
+                prior_lo=args.sigma_lo, prior_hi=args.sigma_hi)
+            if sig_real is not None:
+                plot_sigma_posterior(
+                    sig_real, out_dir / "plots" / "sbc_ou_sigma_posterior_real.png",
+                    prior_lo=args.sigma_lo, prior_hi=args.sigma_hi,
+                    title="Posterior over sigma at real CH detections")
     except Exception as e:
         import traceback
         print(f"WARNING: plotting failed ({e!r}); posterior, metrics JSON and CSVs were "

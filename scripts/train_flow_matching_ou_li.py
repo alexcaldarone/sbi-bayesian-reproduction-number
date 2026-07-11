@@ -26,6 +26,8 @@ from scripts.train_sbi_ou import (
 )
 from scripts.train_sbi_ou_li import load_I_true_reference
 from sbi_bayesianreproductionnumber.evaluation.sigma_recovery import (
+    plot_sigma_posterior,
+    plot_sigma_posterior_examples,
     plot_sigma_recovery,
     sigma_recovery_by_length,
     sigma_recovery_metrics,
@@ -469,6 +471,10 @@ def run(args):
         try:
             plot_sigma_recovery(true_sigma, sig_samps, lengths,
                                 out_dir / "plots" / "flow_matching_sigma_recovery.png")
+            plot_sigma_posterior_examples(
+                true_sigma, sig_samps,
+                out_dir / "plots" / "flow_matching_sigma_posterior_examples.png",
+                prior_lo=args.sigma_lo, prior_hi=args.sigma_hi, lengths=lengths)
         except Exception as e:
             print(f"WARNING: sigma-recovery plot failed ({e!r}); metrics already computed.")
 
@@ -502,6 +508,15 @@ def run(args):
             }
             print(f"  real-D sigma posterior: median={np.median(sig_real):.4f} "
                   f"[{np.percentile(sig_real, 5):.4f}, {np.percentile(sig_real, 95):.4f}]")
+            pd.DataFrame({"sigma": sig_real}).to_csv(
+                out_dir / "posterior_samples_real_D_sigma.csv", index=False)
+            try:
+                plot_sigma_posterior(
+                    sig_real, out_dir / "plots" / "flow_matching_sigma_posterior_real.png",
+                    prior_lo=args.sigma_lo, prior_hi=args.sigma_hi,
+                    title="Posterior over sigma at real CH detections")
+            except Exception as e:
+                print(f"WARNING: real-D sigma-posterior plot failed ({e!r}).")
 
     metrics.update({
         "n_sims": args.n_sims,
