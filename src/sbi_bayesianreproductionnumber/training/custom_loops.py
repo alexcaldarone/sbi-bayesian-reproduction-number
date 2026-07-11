@@ -11,7 +11,9 @@ def train_flow(model: nn.Module, targets: tuple[torch.Tensor, ...],
                D_data: torch.Tensor, *,
                n_epochs: int = 30, lr: float = 1e-3,
                batch: int = 128, val_frac: float = 0.1,
-               device: str = "cpu", log_every: int = 1) -> nn.Module:
+               device: str = "cpu", log_every: int = 1,
+               validation_data: tuple[tuple[torch.Tensor, ...], torch.Tensor] | None = None,
+               ) -> nn.Module:
     """Maximum-likelihood loop shared by all factorized flows.
 
     `targets` is a tuple of target tensors (each (N, ...)) and `D_data` is (N, T); the
@@ -19,12 +21,19 @@ def train_flow(model: nn.Module, targets: tuple[torch.Tensor, ...],
     This covers `LTauFlow` (targets=(joint,) with joint=[L, τ²]) and `LIFlow`
     (targets=(L, I)) with the same code path — they differ only in `log_prob`'s arity.
     """
-    n = D_data.shape[0]
-    n_val = int(val_frac * n)
-    perm = torch.randperm(n)
-    val_idx, train_idx = perm[:n_val], perm[n_val:]
-    tr = [t[train_idx] for t in targets] + [D_data[train_idx]]
-    va = [t[val_idx] for t in targets] + [D_data[val_idx]]
+    if validation_data is None:
+        n = D_data.shape[0]
+        n_val = int(val_frac * n)
+        perm = torch.randperm(n)
+        val_idx, train_idx = perm[:n_val], perm[n_val:]
+        tr = [t[train_idx] for t in targets] + [D_data[train_idx]]
+        va = [t[val_idx] for t in targets] + [D_data[val_idx]]
+    else:
+        validation_targets, validation_D = validation_data
+        if len(validation_targets) != len(targets):
+            raise ValueError("validation targets must match training target arity")
+        tr = [*targets, D_data]
+        va = [*validation_targets, validation_D]
 
     loader = DataLoader(TensorDataset(*tr), batch_size=batch, shuffle=True)
     val_loader = DataLoader(TensorDataset(*va), batch_size=batch, shuffle=False)

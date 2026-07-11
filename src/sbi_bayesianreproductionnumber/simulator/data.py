@@ -43,6 +43,23 @@ def load_ch_window(csv_path: Path, window_start: date, T: int = _T_DEFAULT) -> t
     return D_real_raw
 
 
+def load_ch_range(
+    csv_path: Path, start: date, end: date
+) -> tuple[list[date], torch.Tensor]:
+    """Return one inclusive, contiguous Swiss detection range with its dates."""
+    if end < start:
+        raise ValueError("end must not precede start")
+    series = _load_ch_series(csv_path)
+    dates = [start + timedelta(days=k) for k in range((end - start).days + 1)]
+    values = torch.tensor(
+        [series.get(day, float("nan")) for day in dates], dtype=torch.float32
+    )
+    if torch.isnan(values).any():
+        missing = [str(day) for day, value in zip(dates, values) if torch.isnan(value)]
+        raise ValueError(f"Swiss range has missing observations: {missing[:5]}")
+    return dates, values
+
+
 def compute_lam0_seed(csv_path: Path, window_start: date) -> float:
     """lambda^0_s = mean(D_{-6..0}) — 7 days immediately before window_start."""
     series = _load_ch_series(csv_path)

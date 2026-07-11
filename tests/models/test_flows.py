@@ -56,6 +56,13 @@ def test_li_flow_sample_is_seedable():
     assert torch.equal(Ia, Ib)
 
 
+def test_li_flow_supports_explicit_short_geometry():
+    model = LIFlow(lstm_hidden=4, gru_hidden=4, n_dyn=6).eval()
+    L_s, I_s = model.sample(2, torch.rand(4))
+    assert L_s.shape == I_s.shape == (2, 6)
+    assert (I_s >= 0).all()
+
+
 def test_transformer_li_flow_log_prob_and_sample_shapes():
     model = TransformerLIFlow(
         d_model=16,
@@ -97,6 +104,24 @@ def test_transformer_li_flow_sample_is_seedable():
     Lb, Ib = model.sample(4, D)
     assert torch.equal(La, Lb)
     assert torch.equal(Ia, Ib)
+
+
+def test_transformer_li_flow_supports_explicit_short_geometry():
+    model = TransformerLIFlow(
+        d_model=8,
+        n_heads=2,
+        n_encoder_layers=1,
+        n_cross_layers=1,
+        dim_feedforward=16,
+        dropout=0.0,
+        gru_hidden=4,
+        observation_length=4,
+        k_m=3,
+        n_dyn=6,
+    ).eval()
+    L_s, I_s = model.sample(2, torch.rand(4))
+    assert L_s.shape == I_s.shape == (2, 6)
+    assert (I_s >= 0).all()
 
 
 def test_l_tau_flow_log_prob_and_sample_shapes():
