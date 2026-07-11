@@ -83,6 +83,35 @@ PYTHONPATH=src python scripts/compare_models.py \
 End-to-end `LIFlow` pipeline on the ECDC EU data: simulate (OU latent) → train → apply per
 country → plot. See its `--help`.
 
+### Neural Kunsch--Sigrist rolling windows
+
+The rolling workflow trains fixed 42-day posteriors on crops from long parent
+epidemics and applies them to every moving window. It retains only the later 21
+latent days from each new window. Outputs are day-wise posterior marginals; sample
+columns from different days are not coherent full trajectories.
+
+```bash
+# Slurm opens log files before the job script starts.
+mkdir -p logs
+
+# 1. Shared crop dataset (prints its timestamped output directory)
+sbatch scripts/simulate_rolling_window_dataset.sh
+
+# 2. Train all four LI models in independent Slurm array jobs
+sbatch --array=0-3 scripts/train_rolling_window_li.sh \
+  --dataset data/simulated/rolling_windows/<timestamp>
+
+# 3. Evaluate one or more resulting checkpoints, including Swiss rolling inference
+sbatch scripts/evaluate_rolling_window_li.sh \
+  --dataset data/simulated/rolling_windows/<timestamp> \
+  --checkpoint flow_matching=results/.../flow_matching.pt \
+  --checkpoint ar_li=results/.../ar_li.pt
+```
+
+All three Python entry points provide `--smoke`. The simulator and evaluation
+screen the requested length grid and write their full configuration alongside
+metrics, checkpoints, source-window metadata, and plots.
+
 ### Diagnostics / experiments
 `prior_predictive_check.py`, `sbc_*`, `experiment_*`, `train_sbi_ou.py`, and
 `real_data_based_epidemic.py` are standalone research/diagnostic scripts.

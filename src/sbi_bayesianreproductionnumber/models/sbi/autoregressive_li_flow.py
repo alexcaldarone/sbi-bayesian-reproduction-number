@@ -31,13 +31,16 @@ loader that yields a length-T D.
 import torch
 import torch.nn as nn
 
+from ...simulator.constants import N_DYN
 from .autoregressive_flow import AutoRegressiveFlow
 
 
 class LIFlow(AutoRegressiveFlow):
     def __init__(self, lstm_hidden: int = 128, gru_hidden: int = 128,
-                 embedding_net: nn.Module | None = None):
-        super().__init__(lstm_hidden=lstm_hidden, embedding_net=embedding_net)
+                 embedding_net: nn.Module | None = None, n_dyn: int = N_DYN):
+        super().__init__(
+            lstm_hidden=lstm_hidden, embedding_net=embedding_net, n_dyn=n_dyn
+        )
         f = self.feature_dim
         self.gru = nn.GRU(input_size=2 + f, hidden_size=gru_hidden, batch_first=True)
         self.l_head = nn.Linear(gru_hidden, 2)

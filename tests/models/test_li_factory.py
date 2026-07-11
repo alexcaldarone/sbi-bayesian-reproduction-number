@@ -13,7 +13,8 @@ def test_li_factory_builds_baseline_flow():
     })
     model = build_li_flow(method, ctor)
     assert method == "li_flow"
-    assert ctor == {"lstm_hidden": 8, "gru_hidden": 9}
+    assert ctor["lstm_hidden"] == 8
+    assert ctor["gru_hidden"] == 9
     assert isinstance(model, LIFlow)
 
 
@@ -34,3 +35,16 @@ def test_li_factory_builds_transformer_flow():
     assert ctor["d_model"] == 16
     assert ctor["use_delay_bias"] is False
     assert isinstance(model, TransformerLIFlow)
+
+
+def test_li_ctor_from_config_carries_rolling_geometry():
+    method, ctor = li_ctor_from_config({
+        "method": "li_transformer_flow",
+        "observation_length": 42,
+        "k_m": 28,
+        "n_dyn": 69,
+    })
+    assert method == "li_transformer_flow"
+    assert ctor["observation_length"] == 42
+    assert ctor["k_m"] == 28
+    assert ctor["n_dyn"] == 69

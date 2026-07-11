@@ -1,32 +1,39 @@
 """Load frozen posterior models and sample (L, I) through one uniform interface.
 
-Absorbs the three different ``.sample`` conventions so the scripted / intervention
-experiments stay model-blind (fixed T=100, so every model returns the N_DYN grid):
+Absorbs the different ``.sample`` conventions so experiments stay model-blind.
+Legacy checkpoints default to T=100/N_DYN=127; rolling checkpoints carry their
+own observation and latent geometry.
 
   - ``flow_matching`` : ``LIFlowMatchingPosterior.sample(D, n, n_steps)`` -> (L, I)
   - ``discrete_nf``   : pickled sbi posterior, ``.sample((n,), x=D)`` -> 254-dim, split at N_DYN
   - ``ar_li``         : ``LIFlow.sample(n, D)`` -> (L, I)
+  - ``transformer_ar_li``: ``TransformerLIFlow.sample(n, D)`` -> (L, I)
 
 Intended for the file-path scripts (``python scripts/experiment_scripted_intervention.py``).
 """
 
 from __future__ import annotations
 
+import json
 import pickle
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 import torch
 
-import _common  # noqa: F401  -- side effect: puts src/ on sys.path
+try:
+    from scripts import _common  # noqa: F401  -- side effect: puts src/ on sys.path
+except ImportError:  # pragma: no cover - direct ``python scripts/...`` execution
+    import _common  # type: ignore[no-redef]  # noqa: F401
 
-from sbi_bayesianreproductionnumber.simulator.constants import N_DYN
+from sbi_bayesianreproductionnumber.simulator.constants import K_m, N_DYN, T
 
 # NB: model classes are imported lazily inside load_model (below) so this module
 # imports cleanly on branches that lack a given model (e.g. master has no
 # LIFlowMatchingPosterior). Each --model kind only needs its own class present.
 
-MODEL_KINDS = ("flow_matching", "discrete_nf", "ar_li")
+MODEL_KINDS = ("flow_matching", "discrete_nf", "ar_li", "transformer_ar_li")
 
 
 @dataclass
@@ -35,6 +42,9 @@ class LoadedModel:
     obj: object
     device: str = "cpu"
     n_steps: int = 50
+    observation_length: int = T
+    n_dyn: int = N_DYN
+    k_m: int = K_m
 
 
 def load_model(kind: str, ckpt_path: str, device: str = "cpu", *,
@@ -45,19 +55,65 @@ def load_model(kind: str, ckpt_path: str, device: str = "cpu", *,
     if kind == "discrete_nf":
         with open(ckpt_path, "rb") as f:
             posterior = pickle.load(f)
-        return LoadedModel(kind, posterior, device, n_steps)
+        sidecar_path = Path(ckpt_path).with_suffix(".json")
+        sidecar = json.loads(sidecar_path.read_text()) if sidecar_path.exists() else {}
+        return LoadedModel(
+            kind,
+            posterior,
+            device,
+            n_steps,
+            int(sidecar.get("observation_length", T)),
+            int(sidecar.get("n_dyn", N_DYN)),
+            int(sidecar.get("k_m", K_m)),
+        )
 
     ckpt = torch.load(ckpt_path, map_location=device)
     ctor = ckpt.get("ctor", {})
     if kind == "flow_matching":
         from sbi_bayesianreproductionnumber.models.sbi import LIFlowMatchingPosterior
         model = LIFlowMatchingPosterior(**ctor)
-    else:  # ar_li
-        from sbi_bayesianreproductionnumber.models.sbi import LIFlow
-        model = LIFlow(**ctor)
+    else:
+        from sbi_bayesianreproductionnumber.models.sbi.li_factory import build_li_flow
+        method = ckpt.get(
+            "method",
+            "li_transformer_flow" if kind == "transformer_ar_li" else "li_flow",
+        )
+        model = build_li_flow(method, ctor)
     model.load_state_dict(ckpt["state_dict"])
     model.to(device).eval()
-    return LoadedModel(kind, model, device, n_steps)
+    return LoadedModel(
+        kind,
+        model,
+        device,
+        n_steps,
+        int(ckpt.get("observation_length", T)),
+        int(ckpt.get("n_dyn", ctor.get("n_dyn", N_DYN))),
+        int(ctor.get("k_m", K_m)),
+    )
+
+
+@torch.no_grad()
+def sample_one_LI(
+    loaded: LoadedModel, D: torch.Tensor, n_samples: int
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Draw one fixed-window posterior through the normalized model interface."""
+    D = torch.as_tensor(D, dtype=torch.float32, device=loaded.device)
+    if D.dim() != 1 or D.numel() != loaded.observation_length:
+        raise ValueError(
+            f"expected one D window of length {loaded.observation_length}, "
+            f"got {tuple(D.shape)}"
+        )
+    if loaded.kind == "flow_matching":
+        L_s, I_s = loaded.obj.sample(
+            D, n_samples, n_steps=loaded.n_steps, max_batch=128
+        )
+    elif loaded.kind in {"ar_li", "transformer_ar_li"}:
+        L_s, I_s = loaded.obj.sample(n_samples, D)
+    else:
+        samples = loaded.obj.sample((n_samples,), x=D, show_progress_bars=False)
+        L_s = samples[:, :loaded.n_dyn]
+        I_s = torch.expm1(samples[:, loaded.n_dyn:]).clamp(min=0.0)
+    return L_s.detach().cpu(), I_s.detach().cpu()
 
 
 @torch.no_grad()
@@ -72,23 +128,12 @@ def sample_LI(loaded: LoadedModel, D_test: torch.Tensor,
     if D_test.dim() == 1:
         D_test = D_test[None, :]
     n_test = D_test.shape[0]
-    L_out = np.zeros((n_test, n_samples, N_DYN), dtype=np.float32)
-    I_out = np.zeros((n_test, n_samples, N_DYN), dtype=np.float32)
+    L_out = np.zeros((n_test, n_samples, loaded.n_dyn), dtype=np.float32)
+    I_out = np.zeros((n_test, n_samples, loaded.n_dyn), dtype=np.float32)
 
     for i in range(n_test):
-        D_i = D_test[i].to(loaded.device)
-        if loaded.kind == "flow_matching":
-            L_s, I_s = loaded.obj.sample(D_i, n_samples, n_steps=loaded.n_steps)
-            L_s, I_s = L_s.cpu().numpy(), I_s.cpu().numpy()
-        elif loaded.kind == "ar_li":
-            L_s, I_s = loaded.obj.sample(n_samples, D_i)
-            L_s, I_s = L_s.cpu().numpy(), I_s.cpu().numpy()
-        else:  # discrete_nf
-            s = loaded.obj.sample((n_samples,), x=D_i, show_progress_bars=False)
-            s = s.cpu().numpy()
-            L_s = s[:, :N_DYN]
-            I_s = np.expm1(s[:, N_DYN:]).clip(min=0.0)
-        L_out[i], I_out[i] = L_s, I_s
+        L_s, I_s = sample_one_LI(loaded, D_test[i], n_samples)
+        L_out[i], I_out[i] = L_s.numpy(), I_s.numpy()
         if (i + 1) % max(1, n_test // 5) == 0:
             print(f"  posterior {i + 1}/{n_test}")
     return L_out, I_out
