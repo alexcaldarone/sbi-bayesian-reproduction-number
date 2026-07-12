@@ -762,20 +762,25 @@ def plot_sigma_extension(
         _plot_band(ax, dates, f, label=f"{fixed.label} 90% posterior", color=COLORS["fixed"])
         _plot_band(ax, dates, s, label=f"{inferred.label} 90% posterior", color=COLORS["sigma"])
         n_rep = int(m["n_mcmc_replicates"].iloc[0])
+        ax.fill_between(
+            dates,
+            m["lower"].to_numpy(dtype=float),
+            m["upper"].to_numpy(dtype=float),
+            color=COLORS["mcmc"],
+            alpha=0.12,
+            linewidth=0,
+            label=f"Mean MCMC 90% posterior summary ({n_rep} replicates)",
+        )
         ax.plot(
             dates, m["center"], color=COLORS["mcmc"], lw=1.7,
             label=f"Mean MCMC posterior median ({n_rep} replicates)",
         )
         ax.set_ylabel(ylabel)
-        ax.legend(ncol=3, loc="upper left")
+        ax.legend(ncol=2, loc="upper left")
         _format_dates(ax)
     ax = axes[2]
     ax.hist(inferred.sigma, bins=35, density=True, color=COLORS["sigma"], alpha=0.65,
             label="posterior on Swiss detections")
-    xs = np.linspace(sigma_lo, sigma_hi, 400)
-    prior = 1.0 / (xs * np.log(sigma_hi / sigma_lo))
-    ax.plot(xs, prior, color="#777777", ls=":", lw=1.4, label="log-uniform prior")
-    ax.axvline(fixed_sigma, color=COLORS["fixed"], lw=1.5, label=f"fixed sigma = {fixed_sigma:g}")
     med = float(np.median(inferred.sigma))
     q05, q95 = np.quantile(inferred.sigma, [0.05, 0.95])
     ax.axvline(med, color=COLORS["sigma"], lw=1.7,
