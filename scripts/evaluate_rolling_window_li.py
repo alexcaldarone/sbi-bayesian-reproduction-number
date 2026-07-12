@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 from collections import defaultdict
 from datetime import date, timedelta
 from pathlib import Path
@@ -11,6 +10,7 @@ from pathlib import Path
 import matplotlib
 
 matplotlib.use("Agg")
+import matplotlib.dates as mdates  # noqa: E402
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
@@ -32,6 +32,70 @@ from sbi_bayesianreproductionnumber.simulator.data import (  # noqa: E402
     load_ch_range,
     stl_smooth,
 )
+
+
+POSTERIOR_COLOR = "#1f77b4"
+TRUTH_COLOR = "#202020"
+MCMC_COLOR = "#2ca02c"
+
+
+def _setup_style() -> None:
+    """Use the same restrained plotting style as the paper artifacts."""
+    plt.rcParams.update({
+        "font.size": 10,
+        "axes.titlesize": 11,
+        "axes.labelsize": 10,
+        "legend.fontsize": 8.5,
+        "figure.dpi": 120,
+        "savefig.dpi": 220,
+        "axes.spines.top": False,
+        "axes.spines.right": False,
+        "axes.grid": True,
+        "grid.alpha": 0.18,
+        "grid.linewidth": 0.6,
+    })
+
+
+def _save_figure(fig: plt.Figure, path: Path) -> None:
+    """Preserve the historical PNG and add a vector PDF for the paper."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path.with_suffix(".png"), bbox_inches="tight")
+    fig.savefig(path.with_suffix(".pdf"), bbox_inches="tight")
+    plt.close(fig)
+
+
+def _format_dates(ax: plt.Axes) -> None:
+    locator = mdates.AutoDateLocator(minticks=4, maxticks=7)
+    ax.xaxis.set_major_locator(locator)
+    ax.xaxis.set_major_formatter(mdates.ConciseDateFormatter(locator))
+
+
+def _load_mean_mcmc_summary(path: str | Path) -> pd.DataFrame | None:
+    """Average stored MCMC quantile summaries pointwise across replicates.
+
+    This averages posterior summaries; it does not reconstruct a pooled posterior
+    because the source CSV contains quantiles rather than posterior draws.
+    """
+    path = Path(path)
+    if not path.exists():
+        return None
+    frame = pd.read_csv(path)
+    required = {"date", "method", "center", "lower", "upper"}
+    missing = required.difference(frame.columns)
+    if missing:
+        raise ValueError(f"{path} is missing MCMC summary columns: {sorted(missing)}")
+    frame = frame[frame["method"] == "MCMC"].copy()
+    if frame.empty:
+        raise ValueError(f"{path} has no rows with method == 'MCMC'")
+    frame["date"] = pd.to_datetime(frame["date"])
+    n_replicates = int(frame["isim"].nunique()) if "isim" in frame else 1
+    summary = (
+        frame.groupby("date", as_index=False)[["center", "lower", "upper"]]
+        .mean()
+        .sort_values("date")
+    )
+    summary["n_mcmc_replicates"] = n_replicates
+    return summary
 
 
 def _checkpoint_spec(text: str) -> tuple[str, str]:
@@ -61,26 +125,46 @@ def _region(result, day: int) -> str:
 
 
 def _plot_example(item, result, path: Path, title: str) -> None:
-    fig, axes = plt.subplots(2, 1, figsize=(12, 8), sharex=True)
+    fig, axes = plt.subplots(1, 2, figsize=(10.8, 5.2), sharex=True)
     days = np.arange(result.n_dyn)
     for ax, truth, samples, ylabel in (
-        (axes[0], item.L.numpy(), result.L_samples_by_day.numpy(), "L = log R"),
-        (axes[1], np.log1p(item.I.numpy()), np.log1p(result.I_samples_by_day.numpy()), "log1p(I)"),
+        (
+            axes[0],
+            np.exp(item.L.numpy()),
+            np.exp(result.L_samples_by_day.numpy()),
+            r"effective reproduction number $R_{e,t}$",
+        ),
+        (
+            axes[1],
+            item.I.numpy(),
+            result.I_samples_by_day.numpy(),
+            "infections",
+        ),
     ):
         q05, q50, q95 = np.quantile(samples, [0.05, 0.5, 0.95], axis=1)
-        ax.fill_between(days, q05, q95, alpha=0.25, label="90% marginal interval")
-        ax.plot(days, q50, label="marginal median")
-        ax.plot(days, truth, color="black", lw=1.2, label="truth")
-        ax.axvspan(0, result.config.update_local_start - 1, color="C1", alpha=0.08)
-        ax.axvspan(result.n_dyn - result.config.stable_days, result.n_dyn - 1,
-                   color="C3", alpha=0.08)
+        ax.fill_between(
+            days, q05, q95, color=POSTERIOR_COLOR, alpha=0.18,
+            label="90% marginal interval",
+        )
+        ax.plot(days, q50, color=POSTERIOR_COLOR, lw=1.6,
+                label="rolling posterior median")
+        ax.plot(days, truth, color=TRUTH_COLOR, lw=1.35,
+                label="simulated truth")
+        ax.axvspan(
+            0, result.config.update_local_start - 1,
+            color="#999999", alpha=0.06,
+        )
+        ax.axvspan(
+            result.n_dyn - result.config.stable_days, result.n_dyn - 1,
+            color="#d95f02", alpha=0.05,
+        )
         ax.set_ylabel(ylabel)
-        ax.legend(fontsize=8)
-    axes[-1].set_xlabel("global latent-day index")
+        ax.set_xlabel("latent-day index")
+        ax.set_box_aspect(1)
+        ax.legend(loc="best")
     fig.suptitle(title)
     fig.tight_layout()
-    fig.savefig(path, dpi=130)
-    plt.close(fig)
+    _save_figure(fig, path)
 
 
 def _aggregate_summary(rows: list[dict]) -> pd.DataFrame:
@@ -151,8 +235,7 @@ def _plot_revision(local_frame: pd.DataFrame, out_dir: Path) -> None:
         ax.set_title(f"Revision accuracy for {channel}")
         ax.legend(fontsize=7, ncol=2)
         fig.tight_layout()
-        fig.savefig(out_dir / "plots" / f"revision_{channel}.png", dpi=130)
-        plt.close(fig)
+        _save_figure(fig, out_dir / "plots" / f"revision_{channel}.png")
 
 
 def _evaluate_model(loaded, model_name, lengths, metadata, args, out_dir):
@@ -330,38 +413,59 @@ def _evaluate_swiss(loaded, model_name, metadata, args, out_dir):
         "source_local_position": result.source_local_latent_index.numpy(),
     })
     frame.to_csv(out_dir / f"swiss_{model_name}_marginals.csv", index=False)
-    R_reference = np.full(result.n_dyn, np.nan)
-    R_cache = Path("data/raw/R_true_cache.json")
-    if R_cache.exists():
-        values = np.asarray(json.loads(R_cache.read_text()).get("R.true", []), dtype=float)
-        R_reference[:min(len(values), result.n_dyn)] = values[:result.n_dyn]
-    I_reference = np.full(result.n_dyn, np.nan)
-    I_cache = Path("data/raw/I_true_poisson.csv")
-    if I_cache.exists():
-        values = pd.read_csv(I_cache)["I"].to_numpy(dtype=float)[12:]
-        I_reference[:min(len(values), result.n_dyn)] = values[:result.n_dyn]
+    R_mcmc = _load_mean_mcmc_summary(args.mcmc_r_csv)
+    I_mcmc = _load_mean_mcmc_summary(args.mcmc_i_csv)
 
-    fig, axes = plt.subplots(2, 1, figsize=(13, 8), sharex=True)
-    for ax, q, reference, ylabel in (
-        (axes[0], quantiles["R"].numpy(), R_reference, "R"),
-        (axes[1], quantiles["I"].numpy(), I_reference, "I"),
+    fig, axes = plt.subplots(1, 2, figsize=(10.8, 5.2), sharex=True)
+    for ax, q, mcmc, ylabel in (
+        (
+            axes[0], quantiles["R"].numpy(), R_mcmc,
+            r"effective reproduction number $R_{e,t}$",
+        ),
+        (axes[1], quantiles["I"].numpy(), I_mcmc, "infections"),
     ):
-        ax.fill_between(latent_dates, q[0], q[2], alpha=0.25, label="90% interval")
-        ax.plot(latent_dates, q[1], lw=1.1, label="marginal median")
-        mask = np.isfinite(reference)
-        if mask.any():
-            ax.plot(np.asarray(latent_dates)[mask], reference[mask], color="black",
-                    lw=1.0, label="cached reference")
+        ax.fill_between(
+            latent_dates, q[0], q[2], color=POSTERIOR_COLOR, alpha=0.18,
+            label="90% marginal interval",
+        )
+        ax.plot(
+            latent_dates, q[1], color=POSTERIOR_COLOR, lw=1.6,
+            label="rolling posterior median",
+        )
+        if mcmc is not None:
+            neural_dates = pd.DatetimeIndex(latent_dates)
+            mcmc_dates = pd.DatetimeIndex(mcmc["date"])
+            common = neural_dates.intersection(mcmc_dates)
+            if not common.empty:
+                indexed = mcmc.set_index("date").reindex(common)
+                n_replicates = int(indexed["n_mcmc_replicates"].iloc[0])
+                ax.fill_between(
+                    common,
+                    indexed["lower"].to_numpy(dtype=float),
+                    indexed["upper"].to_numpy(dtype=float),
+                    color=MCMC_COLOR,
+                    alpha=0.12,
+                    label="mean MCMC 90% summary",
+                )
+                ax.plot(
+                    common,
+                    indexed["center"].to_numpy(dtype=float),
+                    color=MCMC_COLOR,
+                    lw=1.7,
+                    label=f"mean MCMC posterior median ({n_replicates} runs)",
+                )
         ax.set_ylabel(ylabel)
-        ax.legend(fontsize=8)
-    axes[-1].set_xlabel("date")
+        ax.set_xlabel("date")
+        ax.set_box_aspect(1)
+        ax.legend(loc="best")
+        _format_dates(ax)
     fig.suptitle(f"Swiss rolling daily marginals ({model_name}, {preprocessing_label})")
     fig.tight_layout()
-    fig.savefig(out_dir / "plots" / f"swiss_{model_name}.png", dpi=130)
-    plt.close(fig)
+    _save_figure(fig, out_dir / "plots" / f"swiss_{model_name}.png")
 
 
 def run(args) -> Path:
+    _setup_style()
     seed_all(args.seed)
     device = resolve_device(args.device)
     metadata = load_dataset_metadata(args.dataset)
@@ -414,6 +518,8 @@ def main() -> None:
     p.add_argument("--swiss-csv", default="data/raw/COVID19Cases_geoRegion_July14.csv")
     p.add_argument("--swiss-start", default="2020-08-31")
     p.add_argument("--swiss-end", default="2021-07-04")
+    p.add_argument("--mcmc-r-csv", default="data/raw/posterior_R_quantiles.csv")
+    p.add_argument("--mcmc-i-csv", default="data/raw/posterior_I_quantiles.csv")
     p.add_argument(
         "--swiss-preprocessing", choices=("window_stl", "raw"), default="window_stl"
     )
