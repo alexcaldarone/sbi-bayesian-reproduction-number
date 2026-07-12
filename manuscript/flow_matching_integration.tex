@@ -1,0 +1,126 @@
+% Manuscript-ready draft. BayesFlow remains the primary method; direct
+% conditional flow matching is presented as a secondary variable-length extension.
+
+\subsection{Variable-length posterior estimation by conditional flow matching}
+\label{sec:flow-matching}
+
+The BayesFlow estimator described above defines a normalizing flow on a fixed
+vector containing the complete latent trajectories.  Consequently, its target
+dimension is tied to the observation length used during training.  This is not a
+limitation when all analyses use the same observation window, as in our primary
+experiments with $T=100$, but it prevents a single fitted normalizing flow from
+being applied directly to several trajectory lengths.
+
+As a secondary extension, we therefore consider a conditional flow-matching
+estimator.  We represent the latent trajectory by the sequence
+\[
+  \boldsymbol\theta
+  = \{(L_t,\log(1+I_t))\}_{t=1-K_m}^{T-1}
+\]
+and standardize its two channels using moments estimated from the training
+simulations.  Let $\mb z_0$ be a sequence of independent standard Gaussian
+tokens with the same length as $\boldsymbol\theta$.  For a simulated target
+$\boldsymbol\theta$ and $s\sim\mathcal U(0,1)$, the training path is
+\[
+  \mb z_s=(1-s)\mb z_0+s\boldsymbol\theta,
+  \qquad
+  \mb u_s=\boldsymbol\theta-\mb z_0 .
+\]
+The network $v_\psi$ is trained by the conditional flow-matching objective
+\begin{equation}
+  \mathcal L_{\mathrm{FM}}(\psi)
+  =
+  \mathbb E\!\left[
+    \frac{1}{\sum_t M_t}\sum_t M_t
+    \left\|
+      v_\psi(s,\mb z_s,\mb D)_t-\mb u_{s,t}
+    \right\|_2^2
+  \right],
+  \label{eq:conditional-flow-matching}
+\end{equation}
+where $M_t$ masks padded latent tokens.  A Transformer encoder constructs
+contextual detection representations.  Latent tokens attend to these
+representations through cross-attention and interact through a second
+Transformer encoder that parameterizes the vector field.  Sinusoidal positional
+encodings and masks allow the same network to operate on different sequence
+lengths.
+
+Posterior samples are obtained by drawing $\mb z_0$ and numerically integrating
+\[
+  \frac{d\mb z_s}{ds}=v_\psi(s,\mb z_s,\mb D),
+  \qquad s\in[0,1].
+\]
+We use 100 Euler steps in the reported experiments and transform the second
+output channel back by $I_t=\exp(\theta_{t,2})-1$.  The resulting draws are joint
+samples of $(\mb L,\mb I)$ for the supplied detection sequence; they are not
+independent pointwise regressions.
+
+The flow-matching model was trained jointly on observation lengths
+$T\in[60,180]$.  We use \emph{variable length} to mean that a single checkpoint
+can be evaluated at lengths represented by this training distribution.  We do
+not assume that the estimator extrapolates reliably to arbitrary unseen
+lengths.  This is distinct from the rolling-window construction in
+Section~\ref{sec:rolling}: flow matching relaxes the fixed output dimension over
+its trained range, whereas rolling inference applies a fixed-window estimator
+repeatedly to a stream whose total duration may grow without bound.
+
+\subsection{Comparison of posterior estimators on simulated data}
+\label{sec:paired-t100-results}
+
+Our principal comparison uses $200$ held-out epidemics with $T=100$, generated
+with the same $\phi=0.95$, $\sigma=0.08$, smooth mean function, Poisson infection
+model and initial-incidence setting as the training simulations.  Both methods
+are evaluated on exactly the same detection sequences, using $2{,}000$
+posterior draws per sequence.  We report the root-mean-square error of the
+posterior median, CRPS, empirical coverage and mean interval width for $L_t$,
+$R_{e,t}$ and $\log(1+I_t)$, together with the Kolmogorov--Smirnov distance of
+the aggregated simulation-based calibration ranks.  We use $\log(1+I_t)$ for
+the principal infection error because raw-scale RMSE can be dominated by a few
+large epidemic trajectories.
+
+\input{tables/simulated_comparison_paired_t100.tex}
+
+Conditional flow matching achieves accuracy comparable to the fixed-dimensional
+BayesFlow estimator, with somewhat narrower posterior intervals and
+correspondingly mild undercoverage.  We therefore retain the CNN--LSTM BayesFlow
+estimator as the primary method and treat conditional flow matching as a
+complementary extension rather than as a uniformly superior estimator.
+
+We additionally evaluate the same frozen flow-matching checkpoint at
+$T\in\{60,80,100,120,140,160,180\}$.  These results assess whether performance
+is stable across the range represented during training; they are secondary to
+the paired $T=100$ comparison.  Metrics are reported separately by length and,
+for the most recent latent days, by distance from the right boundary so that
+different proportions of weakly identified boundary days are not inadvertently
+pooled.
+
+\subsection{Application to Swiss Covid-19 data}
+
+Figure~\ref{fig:swiss-bayesflow-mcmc} presents the primary comparison between
+BayesFlow and the MCMC reference.  The flow-matching posterior is included in
+Table~\ref{tab:swiss-main}; its separate posterior overlay is reported in the
+Supplementary Material to avoid obscuring the principal comparison with several
+overlapping bands.  Against the reference medians in
+\texttt{RI\_true\_poisson.json}, BayesFlow and flow matching give similar errors
+for $R_{e,t}$, while flow matching is slightly more accurate for infections.
+BayesFlow nevertheless follows the averaged MCMC posterior median more closely,
+especially for $R_{e,t}$.  The flow-matching bands are narrower and overlap less
+with the wider MCMC summaries.
+
+\input{tables/swiss_comparison_main.tex}
+
+The MCMC curves used here are pointwise averages of the stored lower, central
+and upper posterior summaries from 20 MCMC runs.  Averaging these summaries does
+not reconstruct a posterior obtained by pooling the underlying MCMC draws.
+
+\subsection{Computational cost and supplementary diagnostics}
+
+For each estimator we time posterior sampling for the same preprocessed Swiss
+detection sequence and the same number of returned draws, excluding checkpoint
+loading, preprocessing and training.  Flow matching requires repeated vector
+field evaluations during numerical integration, whereas BayesFlow samples
+directly from its fitted normalizing flow.  We therefore report both the number
+of integration steps and the hardware used.  Sensitivity results for 25, 50,
+100 and 200 Euler steps, variable-length results, flow-matching recovery plots,
+Swiss overlays and intervention stress tests are provided in the Supplementary
+Material.
