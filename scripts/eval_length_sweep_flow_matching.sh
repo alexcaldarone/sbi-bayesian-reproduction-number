@@ -12,7 +12,8 @@
 # Length sweep for a trained flow-matching (L, I) | D posterior (inference only;
 # no retraining). Pass --checkpoint and any overrides, e.g.:
 #   sbatch scripts/eval_length_sweep_flow_matching.sh \
-#       --checkpoint results/<run>/checkpoints/flow_matching_li.pt --grid 40,60,100,140,180
+#       --checkpoint results/<run>/checkpoints/flow_matching_li.pt \
+#       --grid 60,80,100,120,140,160,180 --mean-kind smooth --lam0 300
 # Match --phi/--sigma/--mean-kind/--lam0/--observation to the checkpoint's training.
 # See `python scripts/eval_length_sweep_flow_matching.py --help` for all options.
 

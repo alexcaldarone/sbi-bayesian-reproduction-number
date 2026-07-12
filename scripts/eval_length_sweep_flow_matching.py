@@ -10,7 +10,7 @@ Interpolation vs extrapolation are relative to the model's TRAINING T range
 (default flow-matching training is T in [60, 140]).
 
     PYTHONPATH=src python scripts/eval_length_sweep_flow_matching.py \
-        --checkpoint results/.../flow_matching_li.pt --grid 40,60,100,140,180
+        --checkpoint results/.../flow_matching_li.pt --grid 60,80,100,120,140,160,180
 """
 
 from __future__ import annotations
@@ -125,9 +125,11 @@ def plot_collapse(results, out_dir, hmax=70):
     axes[1].set_title("L CRPS vs horizon-from-end")
     axes[1].set_xlabel("horizon h (0 = most recent day)")
     axes[1].legend(fontsize=8)
-    fig.suptitle("Length sweep: per-T curves collapsing => length-invariant (H1)")
+    fig.suptitle("Flow-matching accuracy by horizon and sequence length")
     fig.tight_layout()
-    fig.savefig(out_dir / "plots" / "length_horizon_collapse.png", dpi=120)
+    for suffix in ("png", "pdf"):
+        fig.savefig(out_dir / "plots" / f"length_horizon_collapse.{suffix}", dpi=220,
+                    bbox_inches="tight")
     plt.close(fig)
 
 
@@ -177,9 +179,11 @@ def plot_summary_vs_T(summary, out_dir, channel, train_range=None):
             color="tab:orange", label="right edge (nowcast)")
     ax.set_title("90% coverage error  |empirical - 0.90|  (0 = calibrated)")
     ax.set_xlabel("series length T"); ax.legend(fontsize=8)
-    fig.suptitle(f"Length sweep summary ({channel}) — metric vs series length")
+    fig.suptitle(f"Flow-matching length evaluation ({channel})")
     fig.tight_layout()
-    fig.savefig(out_dir / "plots" / f"length_summary_vs_T_{channel}.png", dpi=130)
+    for suffix in ("png", "pdf"):
+        fig.savefig(out_dir / "plots" / f"length_summary_vs_T_{channel}.{suffix}",
+                    dpi=220, bbox_inches="tight")
     plt.close(fig)
 
 
@@ -199,7 +203,56 @@ def plot_reliability(summary, out_dir, channels=("L", "logI")):
         ax.set_title(f"{ch}: below diagonal = overconfident"); ax.legend(fontsize=8)
     fig.suptitle("Reliability by series length")
     fig.tight_layout()
-    fig.savefig(out_dir / "plots" / "length_reliability.png", dpi=130)
+    for suffix in ("png", "pdf"):
+        fig.savefig(out_dir / "plots" / f"length_reliability.{suffix}", dpi=220,
+                    bbox_inches="tight")
+    plt.close(fig)
+
+
+def write_scalar_table(summary, out_dir):
+    """Write one tidy row per sequence length and posterior channel."""
+    import pandas as pd
+
+    rows = []
+    for T_text, channels in summary.items():
+        for channel in ("L", "logI"):
+            block = channels[channel]
+            rows.append({
+                "T": int(T_text),
+                "channel": channel,
+                "rmse_median": block["rmse_overall"],
+                "crps": block["crps_overall"],
+                "coverage90": block["coverage_overall"]["0.90"],
+                "coverage95": block["coverage_overall"]["0.95"],
+                "width95": block["width95_overall"],
+                "right_edge_rmse": block["right_edge_rmse"],
+                "right_edge_crps": block["right_edge_crps"],
+                "right_edge_coverage_error90": block["right_edge_coverage_error"],
+            })
+    frame = pd.DataFrame(rows).sort_values(["channel", "T"])
+    frame.to_csv(out_dir / "length_sweep_summary.csv", index=False)
+    return frame
+
+
+def plot_main_length_figure(frame, out_dir):
+    """Compact supporting figure for the paper; L only, one metric per column."""
+    block = frame[frame["channel"] == "L"].sort_values("T")
+    fig, axes = plt.subplots(1, 3, figsize=(11.5, 3.7))
+    for ax, column, ylabel in (
+        (axes[0], "rmse_median", "posterior-median RMSE"),
+        (axes[1], "coverage90", "empirical 90% coverage"),
+        (axes[2], "crps", "CRPS"),
+    ):
+        ax.plot(block["T"], block[column], "o-", color="#d95f02", lw=1.7)
+        if column == "coverage90":
+            ax.axhline(0.9, color="#444444", ls=":", lw=1)
+        ax.set_xlabel("observation length T")
+        ax.set_ylabel(ylabel)
+    fig.suptitle("Direct flow matching across trained sequence lengths")
+    fig.tight_layout()
+    for suffix in ("png", "pdf"):
+        fig.savefig(out_dir / "plots" / f"length_main.{suffix}", dpi=220,
+                    bbox_inches="tight")
     plt.close(fig)
 
 
@@ -207,17 +260,17 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--checkpoint", required=True, help="flow-matching *.pt (state_dict+ctor)")
-    p.add_argument("--grid", default="40,60,100,140,180",
+    p.add_argument("--grid", default="60,80,100,120,140,160,180",
                    help="comma-separated observation lengths T")
     p.add_argument("--phi", type=float, default=0.95)
     p.add_argument("--sigma", type=float, default=0.08)
-    p.add_argument("--mean-kind", choices=["flat", "smooth"], default="flat")
-    p.add_argument("--lam0", type=float, default=120.0)
+    p.add_argument("--mean-kind", choices=["flat", "smooth"], default="smooth")
+    p.add_argument("--lam0", type=float, default=300.0)
     p.add_argument("--observation", choices=("poisson", "negbin"), default="poisson")
     p.add_argument("--gamma", type=float, default=None)
     p.add_argument("--n-test", type=int, default=200)
     p.add_argument("--n-post", type=int, default=1000)
-    p.add_argument("--n-ode-steps", type=int, default=50)
+    p.add_argument("--n-ode-steps", type=int, default=100)
     p.add_argument("--train-range", default=None,
                    help="MIN,MAX to shade as the training range; auto-read from the "
                         "checkpoint's run config if omitted")
@@ -253,12 +306,14 @@ def main() -> None:
 
     with (out_dir / "length_sweep_metrics.json").open("w") as f:
         json.dump(summary, f, indent=2)
+    scalar = write_scalar_table(summary, out_dir)
     dump_config(out_dir, vars(args), extras={"grid": grid, "checkpoint": args.checkpoint})
     tr = training_range(args.checkpoint, args.train_range)
     plot_collapse(results, out_dir)
     for ch in ("L", "logI"):
         plot_summary_vs_T(summary, out_dir, ch, tr)
     plot_reliability(summary, out_dir)
+    plot_main_length_figure(scalar, out_dir)
     print(f"\nDone. Artifacts in {out_dir}")
 
 
