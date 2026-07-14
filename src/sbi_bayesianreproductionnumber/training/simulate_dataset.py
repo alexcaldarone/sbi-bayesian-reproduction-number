@@ -64,7 +64,9 @@ def simulate_L_I_D_batch(theta_samples: torch.Tensor, lam0_seed: float,
                          observation: str = "poisson", gamma: float | None = None,
                          seed: int = 0, log_every: int = 5_000,
                          latent: str = "rw", latent_params: dict | None = None,
-                         sigmas: np.ndarray | None = None, max_resample: int = 20
+                         sigmas: np.ndarray | None = None,
+                         phis: np.ndarray | None = None,
+                         max_resample: int = 20
                          ) -> tuple[torch.Tensor, ...]:
     """For each row of theta_samples (N, 2), return
     (L_stack (N, N_DYN), I_stack (N, N_DYN), D_stack (N, T)) — W1.
@@ -73,30 +75,37 @@ def simulate_L_I_D_batch(theta_samples: torch.Tensor, lam0_seed: float,
     For stationary priors (latent != "rw") theta rows are unused as drivers — pass a
     dummy (e.g. torch.zeros(N, 2)).
 
-    ``sigmas`` (N,): if given, overrides ``latent_params["sigma"]`` per row (used to draw
-    the AR(1) innovation SD per trajectory). Explosive/extinct draws are rejected and the
-    path is redrawn at the same sigma up to ``max_resample`` times; the function then also
-    returns a 4th element ``sigma_stack (N,)`` recording the sigma used for each row.
+    ``sigmas`` / ``phis`` (N,): if given, override the corresponding AR(1)
+    hyperparameter per row. Explosive/extinct draws are rejected and redrawn at
+    the same hyperparameters up to ``max_resample`` times. Return order is
+    ``(L,I,D[,phi][,sigma])`` so scalar targets have the stable phi-then-sigma
+    order used by the estimator.
     """
     np.random.seed(seed)
     torch.manual_seed(seed)
     base_params = dict(latent_params or {})
-    L_list, I_list, D_list, sig_list = [], [], [], []
+    L_list, I_list, D_list, phi_list, sig_list = [], [], [], [], []
     for i, theta in enumerate(theta_samples):
         lp = base_params
-        if sigmas is not None:
+        if sigmas is not None or phis is not None:
             lp = dict(base_params)
-            lp["sigma"] = float(sigmas[i])
+            if phis is not None:
+                lp["phi"] = float(phis[i])
+            if sigmas is not None:
+                lp["sigma"] = float(sigmas[i])
         L, I, D = simulate_L_I_D(theta, lam0_seed,
                                  observation=observation, gamma=gamma,
                                  latent=latent, latent_params=lp)
-        if sigmas is not None:
+        if sigmas is not None or phis is not None:
             attempts = 0
             while is_degenerate(I, D) and attempts < max_resample:
                 L, I, D = simulate_L_I_D(theta, lam0_seed,
                                          observation=observation, gamma=gamma,
                                          latent=latent, latent_params=lp)
                 attempts += 1
+            if phis is not None:
+                phi_list.append(float(lp["phi"]))
+        if sigmas is not None:
             sig_list.append(float(lp["sigma"]))
         L_list.append(L)
         I_list.append(I)
@@ -105,8 +114,13 @@ def simulate_L_I_D_batch(theta_samples: torch.Tensor, lam0_seed: float,
             print(f"  {i + 1}/{len(theta_samples)}")
     stacks = (torch.stack(L_list).float(), torch.stack(I_list).float(),
               torch.stack(D_list).float())
+    extras = []
+    if phis is not None:
+        extras.append(torch.tensor(phi_list, dtype=torch.float32))
     if sigmas is not None:
-        return (*stacks, torch.tensor(sig_list, dtype=torch.float32))
+        extras.append(torch.tensor(sig_list, dtype=torch.float32))
+    if extras:
+        return (*stacks, *extras)
     return stacks
 
 
@@ -143,3 +157,23 @@ def stack_joint_L_y_sigma(L: torch.Tensor, I: torch.Tensor, sigma: torch.Tensor,
     y = torch.log1p(I.clamp(min=0.0))
     log_sigma = torch.log(sigma.clamp(min=1e-30)).view(-1, 1)
     return torch.cat([L, y, log_sigma], dim=1)
+
+
+def stack_joint_L_y_ar1(
+    L: torch.Tensor,
+    I: torch.Tensor,
+    *,
+    phi: torch.Tensor | None = None,
+    sigma: torch.Tensor | None = None,
+    n_dyn: int = N_DYN,
+) -> torch.Tensor:
+    """Pack ``[L, log1p(I), phi?, log(sigma)?]`` for joint NPE.
+
+    The optional scalar order is always phi followed by log-sigma.
+    """
+    blocks = [stack_joint_L_y(L, I, n_dyn=n_dyn)]
+    if phi is not None:
+        blocks.append(phi.view(-1, 1))
+    if sigma is not None:
+        blocks.append(torch.log(sigma.clamp(min=1e-30)).view(-1, 1))
+    return torch.cat(blocks, dim=1)

@@ -16,13 +16,15 @@ import torch
 
 from ...simulator.constants import N_DYN
 from ...training.priors import (
+    PHI_PRIOR_HI,
+    PHI_PRIOR_LO,
     SIGMA_PRIOR_HI,
     SIGMA_PRIOR_LO,
+    build_L_y_ar1_prior_ou,
     build_L_y_prior_ou,
-    build_L_y_sigma_prior_ou,
 )
 from ...training.sbi_runner import train_snpe
-from ...training.simulate_dataset import stack_joint_L_y, stack_joint_L_y_sigma
+from ...training.simulate_dataset import stack_joint_L_y, stack_joint_L_y_ar1
 from ..sbi.epidemic_embedding import EpidemicEmbedding
 
 
@@ -43,17 +45,19 @@ class JointLISequenceEstimator:
                  hidden_features: int = 128, num_transforms: int = 8,
                  embedding: torch.nn.Module | None = None,
                  device: str = "cpu", n_dyn: int = N_DYN,
+                 infer_phi: bool = False, phi_lo: float = PHI_PRIOR_LO,
+                 phi_hi: float = PHI_PRIOR_HI,
                  infer_sigma: bool = False, sigma_lo: float = SIGMA_PRIOR_LO,
                  sigma_hi: float = SIGMA_PRIOR_HI):
         self.device = device
         self.n_dyn = n_dyn
+        self.infer_phi = infer_phi
         self.infer_sigma = infer_sigma
-        if infer_sigma:
-            # target gains a trailing log-sigma coordinate; the L-block placeholder uses the
-            # widest sigma (sigma_hi) so its support covers all high-sigma training paths.
-            self.prior = build_L_y_sigma_prior_ou(
-                phi=phi, sigma=sigma_hi, mean_kind=mean_kind, mu=mu, y_sd=y_sd,
-                sigma_lo=sigma_lo, sigma_hi=sigma_hi, n_dyn=n_dyn, device=device,
+        if infer_phi or infer_sigma:
+            self.prior = build_L_y_ar1_prior_ou(
+                phi=phi, sigma=sigma, infer_phi=infer_phi, infer_sigma=infer_sigma,
+                phi_lo=phi_lo, phi_hi=phi_hi, sigma_lo=sigma_lo, sigma_hi=sigma_hi,
+                mean_kind=mean_kind, mu=mu, y_sd=y_sd, n_dyn=n_dyn, device=device,
             )
         else:
             self.prior = build_L_y_prior_ou(
@@ -77,23 +81,42 @@ class JointLISequenceEstimator:
 
     @property
     def target_dim(self) -> int:
-        """Width of the joint target: [L, y] (2*N_DYN), or [L, y, log sigma] (2*N_DYN+1)."""
-        return 2 * self.n_dyn + (1 if self.infer_sigma else 0)
+        """Width of ``[L, y, phi?, log sigma?]``."""
+        return 2 * self.n_dyn + int(self.infer_phi) + int(self.infer_sigma)
+
+    @property
+    def phi_index(self) -> int | None:
+        return 2 * self.n_dyn if self.infer_phi else None
+
+    @property
+    def sigma_index(self) -> int | None:
+        if not self.infer_sigma:
+            return None
+        return 2 * self.n_dyn + int(self.infer_phi)
 
     def _pack_theta(self, L: torch.Tensor, I: torch.Tensor,
+                    phi: torch.Tensor | None,
                     sigma: torch.Tensor | None) -> torch.Tensor:
-        if self.infer_sigma:
-            if sigma is None:
-                raise ValueError("infer_sigma=True requires `sigma`")
-            return stack_joint_L_y_sigma(L, I, sigma, n_dyn=self.n_dyn)
+        if self.infer_phi and phi is None:
+            raise ValueError("infer_phi=True requires `phi`")
+        if self.infer_sigma and sigma is None:
+            raise ValueError("infer_sigma=True requires `sigma`")
+        if self.infer_phi or self.infer_sigma:
+            return stack_joint_L_y_ar1(
+                L, I,
+                phi=phi if self.infer_phi else None,
+                sigma=sigma if self.infer_sigma else None,
+                n_dyn=self.n_dyn,
+            )
         return stack_joint_L_y(L, I, n_dyn=self.n_dyn)
 
     def fit(self, L: torch.Tensor, I: torch.Tensor, D: torch.Tensor, *,
+            phi: torch.Tensor | None = None,
             sigma: torch.Tensor | None = None,
             training_batch_size: int = 256, show_train_summary: bool = True,
             **kwargs) -> "JointLISequenceEstimator":
         """Train on simulated (L, I, D)[, sigma]; returns self."""
-        theta = self._pack_theta(L, I, sigma)
+        theta = self._pack_theta(L, I, phi, sigma)
         self.posterior = train_snpe(
             self.prior, theta, D,
             density_estimator=self.density_estimator,
@@ -130,11 +153,20 @@ class JointLISequenceEstimator:
             raise RuntimeError("estimator was built with infer_sigma=False")
         self._require_fitted()
         samples = self.posterior.sample((n,), x=D, show_progress_bars=False)
-        return torch.exp(samples[:, -1])
+        return torch.exp(samples[:, self.sigma_index])
+
+    def sample_posterior_phi(self, n: int, D: torch.Tensor) -> torch.Tensor:
+        """Draw posterior phi samples. Requires ``infer_phi``."""
+        if not self.infer_phi:
+            raise RuntimeError("estimator was built with infer_phi=False")
+        self._require_fitted()
+        samples = self.posterior.sample((n,), x=D, show_progress_bars=False)
+        return samples[:, self.phi_index]
 
     def log_prob(self, L: torch.Tensor, I: torch.Tensor, D: torch.Tensor,
-                 sigma: torch.Tensor | None = None) -> torch.Tensor:
+                 sigma: torch.Tensor | None = None,
+                 phi: torch.Tensor | None = None) -> torch.Tensor:
         """Log density of (L, I)[, sigma] under the fitted model given D. Returns (batch,)."""
         self._require_fitted()
-        theta = self._pack_theta(L, I, sigma)
+        theta = self._pack_theta(L, I, phi, sigma)
         return self.posterior.log_prob(theta, x=D)
