@@ -37,6 +37,12 @@ from ..simulator.latent_process import ou_stationary_cov, prior_mean_curve
 SIGMA_PRIOR_LO = 0.03
 SIGMA_PRIOR_HI = 0.25
 
+# Positive, persistent stationary AR(1) dynamics.  The upper endpoint stays
+# below one so every simulated process is stationary; the interval contains the
+# fixed value phi=0.95 used by the main experiments comfortably in its interior.
+PHI_PRIOR_LO = 0.80
+PHI_PRIOR_HI = 0.99
+
 
 def build_tau2_prior(concentration: float = 3.0, rate: float = 3e-3,
                      device: str = "cpu") -> Independent:
@@ -81,6 +87,27 @@ def draw_sigma(n: int, rng: np.random.Generator,
     ``sigma``. Pass a ``np.random.Generator`` so the draw is reproducible with the sim seed.
     """
     return np.exp(rng.uniform(math.log(lo), math.log(hi), size=n))
+
+
+def build_phi_prior(lo: float = PHI_PRIOR_LO, hi: float = PHI_PRIOR_HI,
+                    device: str = "cpu") -> Independent:
+    """Uniform prior over the stationary AR(1) persistence ``phi``.
+
+    The target coordinate is phi itself.  Directly using the bounded scalar
+    keeps posterior summaries interpretable and lets ``sbi`` enforce the same
+    support used by the simulator.
+    """
+    return Independent(
+        Uniform(low=torch.tensor([lo], device=device),
+                high=torch.tensor([hi], device=device)),
+        1,
+    )
+
+
+def draw_phi(n: int, rng: np.random.Generator,
+             lo: float = PHI_PRIOR_LO, hi: float = PHI_PRIOR_HI) -> np.ndarray:
+    """Draw ``n`` persistence values ``phi ~ Uniform(lo, hi)``."""
+    return rng.uniform(lo, hi, size=n)
 
 
 def build_logR0_prior(mean: float = 0.0, sd: float = 1.5,
@@ -186,3 +213,54 @@ def build_L_y_sigma_prior_ou(phi: float = 0.9, sigma: float = SIGMA_PRIOR_HI,
     )
     prior_sigma = build_sigma_prior(lo=sigma_lo, hi=sigma_hi, device=device)
     return MultipleIndependent([prior_L, prior_y, prior_sigma], device=device)
+
+
+def build_L_y_ar1_prior_ou(
+    phi: float = 0.9,
+    sigma: float = 0.05,
+    *,
+    infer_phi: bool = False,
+    infer_sigma: bool = False,
+    phi_lo: float = PHI_PRIOR_LO,
+    phi_hi: float = PHI_PRIOR_HI,
+    sigma_lo: float = SIGMA_PRIOR_LO,
+    sigma_hi: float = SIGMA_PRIOR_HI,
+    mean_kind: str = "flat",
+    mu=None,
+    n_dyn: int = N_DYN,
+    y_sd: float = 10.0,
+    jitter: float = 1e-6,
+    device: str = "cpu",
+) -> MultipleIndependent:
+    """Prior object for ``[L, log1p(I), phi?, log sigma?]``.
+
+    Scalar coordinates are appended in the stable order ``phi`` then
+    ``log(sigma)``.  The L block is only a full-support placeholder for
+    single-round NPE.  When hyperparameters are inferred it is constructed at
+    their upper bounds to avoid an unnecessarily narrow reference covariance;
+    the actual joint prior is defined by the simulated training pairs.
+    """
+    placeholder_phi = phi_hi if infer_phi else phi
+    placeholder_sigma = sigma_hi if infer_sigma else sigma
+    prior_L = build_L_prior_ou(
+        phi=placeholder_phi,
+        sigma=placeholder_sigma,
+        mean_kind=mean_kind,
+        mu=mu,
+        n_dyn=n_dyn,
+        jitter=jitter,
+        device=device,
+    )
+    parts = [
+        prior_L,
+        Independent(
+            Normal(loc=torch.zeros(n_dyn, device=device),
+                   scale=torch.full((n_dyn,), y_sd, device=device)),
+            1,
+        ),
+    ]
+    if infer_phi:
+        parts.append(build_phi_prior(phi_lo, phi_hi, device))
+    if infer_sigma:
+        parts.append(build_sigma_prior(sigma_lo, sigma_hi, device))
+    return MultipleIndependent(parts, device=device)
