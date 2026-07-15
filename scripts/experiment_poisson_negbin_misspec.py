@@ -94,7 +94,9 @@ def _is_degenerate(I: np.ndarray, D: np.ndarray) -> bool:
     return float(D.sum()) == 0.0 or float(I.max()) >= 0.5 * LAM_NUMERIC_CAP
 
 
-def simulate_paired_grid(args) -> tuple[np.ndarray, dict[str, tuple[np.ndarray, np.ndarray]], int]:
+def simulate_paired_grid(
+    args,
+) -> tuple[np.ndarray, dict[str, tuple[np.ndarray, np.ndarray]], int, list[int]]:
     """Use common random seeds so each gamma setting has exactly the same latent L path."""
     mu = prior_mean_curve("smooth", N_DYN)
     latent_params = {"phi": args.phi, "sigma": args.sigma, "mu": mu}
@@ -102,6 +104,7 @@ def simulate_paired_grid(args) -> tuple[np.ndarray, dict[str, tuple[np.ndarray, 
     I_cases = {setting.slug: [] for setting in args.settings}
     D_cases = {setting.slug: [] for setting in args.settings}
     rejected = 0
+    accepted_seeds: list[int] = []
     for case in range(args.n_datasets):
         for attempt in range(args.max_attempts):
             case_seed = args.seed + 10000 * case + attempt
@@ -121,6 +124,7 @@ def simulate_paired_grid(args) -> tuple[np.ndarray, dict[str, tuple[np.ndarray, 
                 rejected += 1
                 continue
             L_cases.append(reference)
+            accepted_seeds.append(case_seed)
             for setting in args.settings:
                 _, I, D = candidate[setting.slug]
                 I_cases[setting.slug].append(I)
@@ -132,7 +136,7 @@ def simulate_paired_grid(args) -> tuple[np.ndarray, dict[str, tuple[np.ndarray, 
         setting.slug: (np.asarray(I_cases[setting.slug]), np.asarray(D_cases[setting.slug]))
         for setting in args.settings
     }
-    return np.asarray(L_cases), paired, rejected
+    return np.asarray(L_cases), paired, rejected, accepted_seeds
 
 
 def _dataset_path(root: Path, setting: str, index: int) -> Path:
@@ -140,7 +144,7 @@ def _dataset_path(root: Path, setting: str, index: int) -> Path:
 
 
 def prepare(args) -> None:
-    L, paired, rejected = simulate_paired_grid(args)
+    L, paired, rejected, accepted_seeds = simulate_paired_grid(args)
     mu = prior_mean_curve("smooth", N_DYN)
     rows: list[dict] = []
     # The random-walk sensitivity is restricted to the three settings specified in
@@ -196,8 +200,11 @@ def prepare(args) -> None:
                     })
     args.output_dir.mkdir(parents=True, exist_ok=True)
     pd.DataFrame(rows).to_csv(args.output_dir / "mcmc_manifest.csv", index=False)
+    pd.DataFrame({"dataset_index": np.arange(args.n_datasets), "simulation_seed": accepted_seeds}) \
+        .to_csv(args.output_dir / "paired_seeds.csv", index=False)
     config = {**vars(args), "settings": [item.slug for item in args.settings],
               "sigma_rw": sigma_rw, "tau_rw": tau_rw,
+              "paired_seed_file": str((args.output_dir / "paired_seeds.csv").resolve()),
               "rejected_common_seeds": rejected,
               "gamma_parameterization": "Var(I_t|past)=lambda_t+lambda_t^2/gamma"}
     (args.output_dir / "experiment_config.json").write_text(json.dumps(config, indent=2, default=str))
