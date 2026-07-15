@@ -8,7 +8,6 @@
 #SBATCH --error=logs/sbc_real_r_L_embedded_%j.err
 #SBATCH --time=24:00:00
 #SBATCH --gpus=1
-#SBATCH --mem-per-gpu=64G
 
 # Hyperparameters are passed through to the Python module as flags, e.g.:
 #   sbatch scripts/sbc_real_r_L_embedded.sh --n-train 50000

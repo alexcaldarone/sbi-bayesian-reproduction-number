@@ -4,7 +4,8 @@
 #SBATCH --error=logs/mcmc_reference_%A_%a.err
 #SBATCH --time=24:00:00
 #SBATCH --cpus-per-task=4
-#SBATCH --mem=24G
+# 24G total with four CPUs; this cluster requires per-CPU memory requests.
+#SBATCH --mem-per-cpu=6G
 
 set -euo pipefail
 mkdir -p logs

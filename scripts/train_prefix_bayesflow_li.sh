@@ -4,7 +4,8 @@
 #SBATCH --error=logs/prefix_bayesflow_%j.err
 #SBATCH --time=24:00:00
 #SBATCH --cpus-per-task=4
-#SBATCH --mem=48G
+# 48G total with four CPUs; this cluster requires per-CPU memory requests.
+#SBATCH --mem-per-cpu=12G
 #SBATCH --gres=gpu:1
 
 set -euo pipefail

@@ -4,7 +4,8 @@
 #SBATCH --error=logs/negbin_mcmc_%A_%a.err
 #SBATCH --time=24:00:00
 #SBATCH --cpus-per-task=4
-#SBATCH --mem=24G
+# 24G total with four CPUs; this cluster requires per-CPU memory requests.
+#SBATCH --mem-per-cpu=6G
 
 # Run the MCMC rows written by experiment_poisson_negbin_misspec.py.  The
 # manifest uses zero-based row indexing, so submit with --array=0-(nrow-1).
