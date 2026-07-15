@@ -169,7 +169,11 @@ def prepare(args) -> None:
                 "dataset_id": f"{setting.slug}_{index:03d}",
                 "detections_path": d_path.resolve(), "mean_path": mu_path.resolve(),
                 "phi": args.phi, "innovation_sigma": args.sigma, "lam0": args.lam0,
-                "sigma_rw": sigma_rw, "tau_rw": tau_rw, "seed": args.seed + index,
+                "sigma_rw": sigma_rw, "tau_rw": tau_rw,
+                "simulation_seed": accepted_seeds[index],
+                # MCMC initialization uses a separate deterministic stream from
+                # the simulator, even when a rejected simulation required a retry.
+                "seed": args.seed + index,
             }
             rows.append({
                 **base, "fit_label": "mcmc_ar1_poisson", "latent_prior": "ar1",
