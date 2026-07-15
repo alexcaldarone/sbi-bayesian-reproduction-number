@@ -51,10 +51,10 @@ def test_r_negative_binomial_parameterization_and_poisson_limit():
 
 def test_r_em_handles_zero_detection_series():
     expression = (
-        'T <- 60; K.w <- 12; K.m <- 28; '
+        'local({ T <- 60; K.w <- 12; K.m <- 28; '
         'M <- f.detect.const(f.delay.const(K.m=K.m)$m.0, T, K.w); '
         'psi <- c(rep(0, K.m-10), rep(0, T), rep(0, 9)); '
         'fit <- f.EM(rep(0, T), M, em.iter=3, psi.0=psi); '
-        'as.numeric(all(is.finite(fit$psi)))'
+        'as.numeric(all(is.finite(fit$psi))) })'
     )
     assert _r_values(expression)[0] == 1.0
