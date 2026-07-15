@@ -43,8 +43,22 @@ def load_model(kind: str, ckpt_path: str, device: str = "cpu", *,
     if kind not in MODEL_KINDS:
         raise ValueError(f"kind must be one of {MODEL_KINDS}, got {kind!r}")
     if kind == "discrete_nf":
-        with open(ckpt_path, "rb") as f:
-            posterior = pickle.load(f)
+        # sbi posteriors are plain pickle files containing torch storages.  A
+        # checkpoint trained on CUDA otherwise cannot be opened on a CPU-only
+        # evaluation host because pickle delegates those storages to torch.load
+        # without a map_location argument.
+        original_torch_load = torch.load
+
+        def mapped_torch_load(*args, **kwargs):
+            kwargs.setdefault("map_location", device)
+            return original_torch_load(*args, **kwargs)
+
+        torch.load = mapped_torch_load
+        try:
+            with open(ckpt_path, "rb") as f:
+                posterior = pickle.load(f)
+        finally:
+            torch.load = original_torch_load
         return LoadedModel(kind, posterior, device, n_steps)
 
     ckpt = torch.load(ckpt_path, map_location=device)

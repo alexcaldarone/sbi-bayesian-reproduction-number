@@ -67,7 +67,8 @@ def detection_lag(truth_obs, med_obs, *, change_day: int, direction: str,
 
 
 def break_window_metrics(truth, samples_3d, *, change_idx: int,
-                         window: int = 21, baseline_gap: int = 30) -> dict:
+                         window: int = 21, baseline_gap: int = 30,
+                         level: float = 0.95) -> dict:
     """Break-aligned signed-bias and width profiles around a change point.
 
     truth: (N, n_t) or (n_t,); samples_3d: (N, S, n_t) (latent-grid coordinates).
@@ -82,8 +83,11 @@ def break_window_metrics(truth, samples_3d, *, change_idx: int,
     n_t = truth.shape[1]
 
     med = np.median(samples, axis=1)                                  # (N, n_t)
-    lo = np.quantile(samples, 0.025, axis=1)
-    hi = np.quantile(samples, 0.975, axis=1)
+    if not 0 < level < 1:
+        raise ValueError("level must lie in (0, 1)")
+    tail = (1 - level) / 2
+    lo = np.quantile(samples, tail, axis=1)
+    hi = np.quantile(samples, 1 - tail, axis=1)
     width = (hi - lo).mean(axis=0)                                    # (n_t,)
     signed_bias = (med - truth).mean(axis=0)                         # (n_t,)
 
