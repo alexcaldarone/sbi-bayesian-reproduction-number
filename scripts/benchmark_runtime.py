@@ -44,7 +44,8 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from scripts._posterior_models import LoadedModel, load_model, validate_training_config
-from sbi_bayesianreproductionnumber.simulator.constants import T
+from sbi_bayesianreproductionnumber.simulator.constants import K_m, T
+from sbi_bayesianreproductionnumber.simulator.latent_process import prior_mean_curve
 from sbi_bayesianreproductionnumber.training.simulate_dataset import simulate_L_I_D_batch
 
 
@@ -74,13 +75,14 @@ def simulate_inputs(args: argparse.Namespace) -> tuple[torch.Tensor, dict]:
     """Generate paired D inputs and report generation timing."""
     timings = []
     D = None
+    mu = prior_mean_curve(args.mean_kind, T + K_m - 1)
     for repetition in range(args.simulation_repetitions):
         started = time.perf_counter()
         _, _, candidate = simulate_L_I_D_batch(
             torch.zeros(args.n_datasets, 2), args.lam0,
             observation=args.observation, gamma=args.gamma,
             seed=args.seed + repetition, latent="ou",
-            latent_params={"phi": args.phi, "sigma": args.sigma, "mu": 0.0},
+            latent_params={"phi": args.phi, "sigma": args.sigma, "mu": mu},
             log_every=0,
         )
         elapsed = time.perf_counter() - started
@@ -93,6 +95,7 @@ def simulate_inputs(args: argparse.Namespace) -> tuple[torch.Tensor, dict]:
         "n_datasets": args.n_datasets,
         "datasets_per_second": float(args.n_datasets / summary["median_seconds"]),
         "T": int(D.shape[-1]),
+        "mean_kind": args.mean_kind,
     })
     return D.float(), summary
 
@@ -188,6 +191,8 @@ def collect_mcmc(root: Path | None) -> tuple[dict, list[dict]]:
             values = pd.to_numeric(frame[field], errors="coerce").dropna().to_numpy()
             if values.size:
                 out[field] = _summary(values)
+                if field == "cpu_seconds":
+                    out["cpu_hours"] = _summary(values / 3600.0)
     return out, records
 
 
@@ -208,6 +213,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--T", type=int, default=T)
     parser.add_argument("--phi", type=float, default=0.95)
     parser.add_argument("--sigma", type=float, default=0.08)
+    parser.add_argument("--mean-kind", choices=("flat", "smooth"), default="smooth",
+                        help="OU mean used for timing inputs; match the checkpoint provenance")
     parser.add_argument("--lam0", type=float, default=300.0)
     parser.add_argument("--observation", choices=("poisson", "negbin"), default="poisson")
     parser.add_argument("--gamma", type=float)
@@ -336,7 +343,8 @@ def main() -> None:
             if key in block:
                 row[key] = block[key]
         for key in ("wall_seconds", "cpu_seconds", "initialization_seconds",
-                    "warmup_seconds", "retained_sampling_seconds", "total_seconds"):
+                    "warmup_seconds", "retained_sampling_seconds", "total_seconds",
+                    "cpu_hours"):
             if isinstance(block.get(key), dict):
                 row[f"{key}_median"] = block[key].get("median_seconds")
                 row[f"{key}_iqr"] = block[key].get("iqr_seconds")

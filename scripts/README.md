@@ -145,6 +145,65 @@ The summary writes central 90% (q05/q50/q95) trajectory metrics, CRPS,
 break-window/detection-lag diagnostics, neural-vs-MCMC Wasserstein agreement,
 convergence diagnostics, and date-labelled simulation/recovery figures.
 
+### Paired Poisson/negative-binomial misspecification
+
+`experiment_poisson_negbin_misspec.py` reuses each accepted latent path across
+the Poisson baseline and the negative-binomial settings
+`gamma={1000,300,100,30,10}`.  The neural checkpoints and the assumed MCMC fit
+use Poisson; the oracle MCMC fit uses the generating gamma.  Random-walk fits
+are included only for Poisson, gamma=100, and gamma=10.  The default manifest
+has 400 rows (25 datasets per setting) and is resumable through the same MCMC
+runner:
+
+```bash
+python scripts/experiment_poisson_negbin_misspec.py \
+  --stage prepare --output-dir results/final_negbin
+sbatch --array=0-399 scripts/run_poisson_negbin_mcmc.sh \
+  results/final_negbin/mcmc_manifest.csv
+python scripts/experiment_poisson_negbin_misspec.py \
+  --stage neural --output-dir results/final_negbin \
+  --bayesflow-checkpoint results/<bayesflow>/checkpoints/posterior.pkl \
+  --flow-matching-checkpoint results/<flow>/checkpoints/flow_matching_li.pt
+python scripts/experiment_poisson_negbin_misspec.py \
+  --stage summarize --output-dir results/final_negbin
+```
+
+The misspecification benchmark is simulation-only: a Swiss Poisson-versus-
+negative-binomial fit is a sensitivity analysis, not a validation result,
+because the real observation law and its gamma are unknown.
+
+### Smoothness prior shift
+
+`experiment_smoothness_ood.py` evaluates frozen checkpoints at
+`phi={0.95,0.975,0.99}` while preserving the stationary marginal variance.
+It writes paired trajectory metrics, roughness and high-frequency-power ratios,
+and representative date-labelled posterior plots.  No MCMC is needed for this
+controlled neural generalization experiment:
+
+```bash
+sbatch scripts/experiment_smoothness_ood.sh \
+  --bayesflow-checkpoint results/<bayesflow>/checkpoints/posterior.pkl \
+  --flow-matching-checkpoint results/<flow>/checkpoints/flow_matching_li.pt
+```
+
+### Prefix-aware sequential inference
+
+Train the fixed-dimensional, explicitly masked BayesFlow comparator with
+random observed prefixes uniformly distributed from 60 through 100 days, then
+compare it with the variable-length flow-matching checkpoint:
+
+```bash
+sbatch scripts/train_prefix_bayesflow_li.sh --n-sims 100000
+sbatch scripts/evaluate_prefix_forecast_comparison.sh \
+  --prefix-checkpoint results/<prefix-run>/checkpoints/prefix_posterior.pkl \
+  --flow-matching-checkpoint results/<flow>/checkpoints/flow_matching_li.pt
+```
+
+The evaluator writes separate R and I grids for cutoffs 60, 70, 80, 90, and
+100 (plus a five-day supplementary grid), and predictive CRPS/coverage for
+horizons 1--14.  All neural and MCMC bands in these final experiment scripts
+use q05/q50/q95.
+
 ### Runtime benchmarks
 
 `benchmark_runtime.py` measures simulator throughput and frozen-neural posterior sampling
@@ -164,8 +223,9 @@ sbatch scripts/benchmark_runtime.sh \
 ```
 
 Timing excludes plotting and serialization. The MCMC summary retains convergence-failure
-counts and wall/CPU summaries, so failed fits are not silently treated as valid reference
-timings.
+counts, wall/CPU summaries, and derived CPU-hours, so failed fits are not silently treated
+as valid reference timings.  Runtime simulation inputs default to the smooth OU mean;
+set `--mean-kind flat` only when benchmarking a checkpoint trained with the flat mean.
 
 Use `--smoke` for one O1 dataset and tiny neural/MCMC settings.  The MCMC array
 runner is resumable: a row with `completed.flag` is skipped unless

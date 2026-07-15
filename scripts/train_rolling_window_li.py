@@ -10,6 +10,7 @@ import argparse
 import json
 import pickle
 from pathlib import Path
+import time
 
 import torch
 from torch.utils.data import DataLoader, TensorDataset
@@ -68,11 +69,14 @@ def _train_flow_matching(model, train, validation, args, device):
 
 
 def run(args) -> Path:
+    run_started = time.perf_counter()
     seed_all(args.seed)
     device = resolve_device(args.device)
+    dataset_started = time.perf_counter()
     metadata = load_dataset_metadata(args.dataset)
     train = load_crop_split(args.dataset, "train")
     validation = load_crop_split(args.dataset, "validation")
+    dataset_loading_seconds = time.perf_counter() - dataset_started
     W = int(metadata["window_size"])
     k_m = int(metadata["k_m"])
     n_dyn = int(metadata["n_dyn"])
@@ -84,6 +88,7 @@ def run(args) -> Path:
     )
 
     ckpt_path: Path
+    training_started = time.perf_counter()
     if args.model == "flow_matching":
         ctor = {
             "d_model": args.d_model,
@@ -191,10 +196,14 @@ def run(args) -> Path:
         }
         ckpt_path.with_suffix(".json").write_text(json.dumps(sidecar, indent=2))
 
+    training_seconds = time.perf_counter() - training_started
     dump_config(out_dir, vars(args), extras={
         "checkpoint": str(ckpt_path),
         "geometry": {"observation_length": W, "k_m": k_m, "n_dyn": n_dyn},
         "dataset_metadata": metadata,
+        "dataset_loading_seconds": float(dataset_loading_seconds),
+        "training_seconds": float(training_seconds),
+        "total_seconds": float(time.perf_counter() - run_started),
     })
     print(f"saved {args.model} checkpoint -> {ckpt_path}")
     return ckpt_path

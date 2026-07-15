@@ -25,4 +25,5 @@ def test_collect_mcmc_summarizes_completed_metadata(tmp_path):
     assert summary["n_completed"] == 1
     assert summary["n_converged"] == 1
     assert summary["wall_seconds"]["median_seconds"] == 8.0
+    assert summary["cpu_hours"]["median_seconds"] == 12.0 / 3600.0
     assert records[0]["method"] == "mcmc_ar1_poisson"
