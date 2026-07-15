@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import pickle
 from dataclasses import dataclass
+import json
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -35,6 +37,37 @@ class LoadedModel:
     obj: object
     device: str = "cpu"
     n_steps: int = 50
+
+
+def validate_training_config(
+    checkpoint: str | Path,
+    *,
+    phi: float,
+    sigma: float,
+    mean_kind: str,
+    lam0: float,
+    observation: str = "poisson",
+) -> dict:
+    """Fail fast when a frozen checkpoint and evaluation simulator do not match."""
+    checkpoint = Path(checkpoint)
+    config_path = checkpoint.parent.parent / "config.json"
+    if not config_path.exists():
+        raise FileNotFoundError(f"checkpoint training config is missing: {config_path}")
+    config = json.loads(config_path.read_text())
+    expected = {
+        "phi": float(phi), "sigma": float(sigma), "mean_kind": mean_kind,
+        "lam0": float(lam0), "observation": observation,
+    }
+    mismatches = []
+    for key, value in expected.items():
+        actual = config.get(key)
+        equal = (np.isclose(float(actual), value) if isinstance(value, float) and actual is not None
+                 else actual == value)
+        if not equal:
+            mismatches.append(f"{key}: trained={actual!r}, evaluation={value!r}")
+    if mismatches:
+        raise ValueError(f"checkpoint {checkpoint} is incompatible: " + "; ".join(mismatches))
+    return config
 
 
 def load_model(kind: str, ckpt_path: str, device: str = "cpu", *,
