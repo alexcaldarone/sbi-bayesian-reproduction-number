@@ -5,6 +5,17 @@ Stages mirror the intervention experiment: prepare paired datasets and an MCMC m
 sample both frozen neural posteriors, then aggregate once the Slurm MCMC array is complete.
 The neural methods and the ``mcmc_ar1_poisson`` fit deliberately retain a Poisson renewal
 likelihood; ``mcmc_ar1_oracle`` uses the data-generating NegBin gamma.
+
+Typical execution (the expensive MCMC stage is intentionally separate)::
+
+    python scripts/experiment_poisson_negbin_misspec.py --stage prepare
+    sbatch --array=0-399 scripts/run_poisson_negbin_mcmc.sh \
+        results/final_negbin/mcmc_manifest.csv
+    python scripts/experiment_poisson_negbin_misspec.py --stage neural
+    python scripts/experiment_poisson_negbin_misspec.py --stage summarize
+
+The manifest has 400 rows for the default 25 datasets and gamma grid.  Use
+``--smoke`` for one paired dataset and the two-chain short MCMC settings.
 """
 
 from __future__ import annotations
@@ -34,6 +45,7 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 from _posterior_models import load_model, sample_LI, validate_training_config  # noqa: E402
 from sbi_bayesianreproductionnumber.evaluation.mcmc import (  # noqa: E402
     load_mcmc_posterior,
+    matched_random_walk_scales,
     write_mcmc_series,
 )
 from sbi_bayesianreproductionnumber.evaluation.paper_metrics import (  # noqa: E402
@@ -131,7 +143,12 @@ def prepare(args) -> None:
     L, paired, rejected = simulate_paired_grid(args)
     mu = prior_mean_curve("smooth", N_DYN)
     rows: list[dict] = []
+    # The random-walk sensitivity is restricted to the three settings specified in
+    # the protocol.  Keeping this list here (rather than adding a flag for each
+    # setting) makes the manifest self documenting and avoids accidentally running
+    # the much more expensive RW fit for every gamma value.
     sensitivity = {"poisson", "gamma_100", "gamma_10"}
+    sigma_rw, tau_rw = matched_random_walk_scales(args.phi, args.sigma)
     for setting in args.settings:
         I, D = paired[setting.slug]
         for index in range(args.n_datasets):
@@ -148,7 +165,7 @@ def prepare(args) -> None:
                 "dataset_id": f"{setting.slug}_{index:03d}",
                 "detections_path": d_path.resolve(), "mean_path": mu_path.resolve(),
                 "phi": args.phi, "innovation_sigma": args.sigma, "lam0": args.lam0,
-                "seed": args.seed + index,
+                "sigma_rw": sigma_rw, "tau_rw": tau_rw, "seed": args.seed + index,
             }
             rows.append({
                 **base, "fit_label": "mcmc_ar1_poisson", "latent_prior": "ar1",
@@ -180,6 +197,7 @@ def prepare(args) -> None:
     args.output_dir.mkdir(parents=True, exist_ok=True)
     pd.DataFrame(rows).to_csv(args.output_dir / "mcmc_manifest.csv", index=False)
     config = {**vars(args), "settings": [item.slug for item in args.settings],
+              "sigma_rw": sigma_rw, "tau_rw": tau_rw,
               "rejected_common_seeds": rejected,
               "gamma_parameterization": "Var(I_t|past)=lambda_t+lambda_t^2/gamma"}
     (args.output_dir / "experiment_config.json").write_text(json.dumps(config, indent=2, default=str))
@@ -251,9 +269,11 @@ def summarize(args) -> None:
                                     "n_datasets": len(indices), **trajectory_metrics(truth, samples)})
 
         assumed = available.get("mcmc_ar1_poisson")
-        oracle = available.get("mcmc_ar1_oracle") or (assumed if setting.gamma is None else None)
-        if assumed:
-            ref_L, ref_I, ref_idx = assumed
+        oracle = available.get("mcmc_ar1_oracle")
+
+        def compare_to_reference(reference_name: str, reference) -> None:
+            """Add marginal and joint agreement rows against one MCMC fit."""
+            ref_L, ref_I, ref_idx = reference
             for method in ("bayesflow", "flow_matching"):
                 if method not in available:
                     continue
@@ -261,24 +281,40 @@ def summarize(args) -> None:
                 shared, left, right = np.intersect1d(idx, ref_idx, return_indices=True)
                 if not len(shared):
                     continue
-                for target, candidate, reference in (
+                for target, candidate, ref_draws in (
                     ("L", L[left], ref_L[right]),
                     ("R", np.exp(L[left]), np.exp(ref_L[right])),
                     ("log1pI", np.log1p(I[left]), np.log1p(ref_I[right])),
                 ):
-                    metric_rows.append({"setting": setting.slug, "gamma": setting.gamma,
-                                        "method": method, "target": f"{target}_vs_poisson_mcmc",
-                                        "n_datasets": len(shared),
-                                        **posterior_agreement(candidate, reference)})
+                    metric_rows.append({
+                        "setting": setting.slug, "gamma": setting.gamma,
+                        "method": method, "target": f"{target}_vs_{reference_name}",
+                        "n_datasets": len(shared),
+                        **posterior_agreement(candidate, ref_draws),
+                    })
                 joint = [sliced_wasserstein(
                     np.c_[L[left[j]], np.log1p(I[left[j]])],
                     np.c_[ref_L[right[j]], np.log1p(ref_I[right[j]])],
-                    n_projections=args.n_projections, seed=args.seed + int(dataset_id),
+                    n_projections=args.n_projections,
+                    seed=args.seed + int(dataset_id),
                 ) for j, dataset_id in enumerate(shared)]
-                metric_rows.append({"setting": setting.slug, "gamma": setting.gamma,
-                                    "method": method, "target": "joint_vs_poisson_mcmc",
-                                    "n_datasets": len(shared),
-                                    "sliced_wasserstein": float(np.mean(joint))})
+                metric_rows.append({
+                    "setting": setting.slug, "gamma": setting.gamma,
+                    "method": method, "target": f"joint_vs_{reference_name}",
+                    "n_datasets": len(shared),
+                    "sliced_wasserstein": float(np.mean(joint)),
+                })
+
+        if assumed:
+            # This is the clean amortization comparison: both neural methods and
+            # this reference assume the Poisson renewal law.
+            compare_to_reference("poisson_mcmc", assumed)
+        if oracle and setting.gamma is not None:
+            # On NB data, also show whether the neural posterior agrees with an
+            # oracle likelihood fit.  This is a separate row from the Poisson
+            # MCMC comparison and quantifies likelihood misspecification.
+            compare_to_reference("oracle_mcmc", oracle)
+
         if assumed and oracle and setting.gamma is not None:
             aL, aI, ai = assumed
             oL, oI, oi = oracle
@@ -295,20 +331,47 @@ def summarize(args) -> None:
 
         plot_examples(args, setting, truths[0], available)
         for method in ("mcmc_ar1_poisson", "mcmc_ar1_oracle", "mcmc_rw_poisson", "mcmc_rw_oracle"):
-            records = []
+            records: list[dict] = []
+            chain_diag: list[pd.DataFrame] = []
+            chain_summary: list[pd.DataFrame] = []
             for index in range(args.n_datasets):
-                path = args.output_dir / "mcmc" / method / setting.slug / f"dataset_{index:03d}/metadata.json"
-                if path.exists():
-                    records.append(json.loads(path.read_text()))
+                fit_dir = args.output_dir / "mcmc" / method / setting.slug / f"dataset_{index:03d}"
+                path = fit_dir / "metadata.json"
+                if not path.exists():
+                    continue
+                records.append(json.loads(path.read_text()))
+                diag_path = fit_dir / "chain_diagnostics.csv"
+                summary_path = fit_dir / "chain_summary.csv"
+                if diag_path.exists():
+                    chain_diag.append(pd.read_csv(diag_path))
+                if summary_path.exists():
+                    chain_summary.append(pd.read_csv(summary_path))
             if records:
+                convergence = np.asarray([bool(row.get("converged", False)) for row in records])
+                rhat = np.asarray([float(row.get("max_rhat", np.nan)) for row in records])
+                ess = np.asarray([float(row.get("min_ess", np.nan)) for row in records])
+                wall = np.asarray([float(row.get("wall_seconds", np.nan)) for row in records])
+                cpu = np.asarray([float(row.get("cpu_seconds", np.nan)) for row in records])
+                mcse_values = [frame["mcse"].to_numpy() for frame in chain_diag if "mcse" in frame]
+                acc_l_values = [frame["acceptance_L"].to_numpy()
+                                for frame in chain_summary if "acceptance_L" in frame]
+                acc_i_values = [frame["acceptance_I"].to_numpy()
+                                for frame in chain_summary if "acceptance_I" in frame]
+                mcse = np.concatenate(mcse_values) if mcse_values else np.array([])
+                acc_l = np.concatenate(acc_l_values) if acc_l_values else np.array([])
+                acc_i = np.concatenate(acc_i_values) if acc_i_values else np.array([])
                 diagnostic_rows.append({
                     "setting": setting.slug, "method": method,
                     "n_completed": len(records),
-                    "n_converged": sum(bool(row["converged"]) for row in records),
-                    "convergence_failure_rate": np.mean([not bool(row["converged"]) for row in records]),
-                    "max_rhat_median": np.median([float(row["max_rhat"]) for row in records]),
-                    "min_ess_median": np.median([float(row["min_ess"]) for row in records]),
-                    "wall_seconds_median": np.median([float(row["wall_seconds"]) for row in records]),
+                    "n_converged": int(convergence.sum()),
+                    "convergence_failure_rate": float(np.mean(~convergence)),
+                    "max_rhat_median": float(np.nanmedian(rhat)),
+                    "min_ess_median": float(np.nanmedian(ess)),
+                    "mcse_median": float(np.nanmedian(mcse)) if mcse.size else np.nan,
+                    "acceptance_L_median": float(np.nanmedian(acc_l)) if acc_l.size else np.nan,
+                    "acceptance_I_median": float(np.nanmedian(acc_i)) if acc_i.size else np.nan,
+                    "wall_seconds_median": float(np.nanmedian(wall)),
+                    "cpu_seconds_median": float(np.nanmedian(cpu)),
                 })
     tables = args.output_dir / "tables"
     tables.mkdir(parents=True, exist_ok=True)
