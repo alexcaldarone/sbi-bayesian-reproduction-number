@@ -264,12 +264,18 @@ def main() -> None:
         results["mcmc"] = mcmc_summary
 
     training_times = {}
-    for path in args.training_metadata:
+    # Metadata is accepted in method order (BayesFlow, then flow matching),
+    # which keeps the command line concise even when filenames use timestamped
+    # run names rather than method names.
+    method_order = [name for name, checkpoint, _ in checkpoint_specs if checkpoint is not None]
+    for index, path in enumerate(args.training_metadata):
         value = _read_training_time(path)
         if value is not None:
-            training_times[path.stem] = value
+            key = method_order[index] if index < len(method_order) else path.stem
+            training_times[key] = value
     for index, value in enumerate(args.training_seconds):
-        training_times[f"explicit_{index}"] = float(value)
+        key = method_order[index] if index < len(method_order) else f"explicit_{index}"
+        training_times[key] = float(value)
 
     # Match each supplied training time to a method by filename where possible.
     for method in ("bayesflow", "flow_matching"):
