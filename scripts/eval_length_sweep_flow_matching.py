@@ -40,7 +40,12 @@ from sbi_bayesianreproductionnumber.simulator.latent_process import prior_mean_c
 
 def load_flow_matching(ckpt_path: str, device: str) -> LIFlowMatchingPosterior:
     """Rebuild a frozen flow-matching posterior (self-contained; no cross-branch deps)."""
-    ckpt = torch.load(ckpt_path, map_location=device)
+    try:
+        ckpt = torch.load(ckpt_path, map_location=device)
+    except RuntimeError as error:
+        if "tagged with auto" not in str(error):
+            raise
+        ckpt = torch.load(ckpt_path, map_location=lambda storage, location: storage)
     model = LIFlowMatchingPosterior(**ckpt.get("ctor", {}))
     model.load_state_dict(ckpt["state_dict"])
     return model.to(device).eval()

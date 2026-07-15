@@ -331,7 +331,12 @@ def run(args):
         # so the loaded architecture matches the saved weights regardless of --d-model &c.
         ckpt = Path(args.from_checkpoint)
         print(f"eval-only: loading trained checkpoint <- {ckpt}")
-        blob = torch.load(ckpt, map_location=device)
+        try:
+            blob = torch.load(ckpt, map_location=device)
+        except RuntimeError as error:
+            if "tagged with auto" not in str(error):
+                raise
+            blob = torch.load(ckpt, map_location=lambda storage, location: storage)
         model = LIFlowMatchingPosterior(**blob.get("ctor", {})).to(device)
         model.load_state_dict(blob["state_dict"])
         model.eval()
