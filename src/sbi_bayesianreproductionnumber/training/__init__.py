@@ -7,6 +7,7 @@ from .priors import (
     build_tau2_prior,
 )
 from .sbi_runner import train_snle, train_snpe, train_snre
+from .prefix_conditioning import build_prefix_conditioning, unpack_prefix_conditioning
 from .simulate_dataset import (
     simulate_L_D_batch,
     simulate_L_I_D_batch,
@@ -20,6 +21,7 @@ __all__ = [
     "build_L_tau2_prior",
     "build_logR0_prior",
     "build_tau2_prior",
+    "build_prefix_conditioning",
     "simulate_L_D_batch",
     "simulate_L_I_D_batch",
     "simulate_theta_D",
@@ -28,4 +30,5 @@ __all__ = [
     "train_snle",
     "train_snpe",
     "train_snre",
+    "unpack_prefix_conditioning",
 ]
