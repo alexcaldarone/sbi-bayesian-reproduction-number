@@ -148,6 +148,8 @@ def _read_training_time(path: Path) -> float | None:
     value = timing.get("training_seconds")
     if value is None:
         value = payload.get("training_seconds")
+    if value is None:
+        value = payload.get("_extras", {}).get("training_seconds")
     try:
         return float(value) if value is not None else None
     except (TypeError, ValueError):
