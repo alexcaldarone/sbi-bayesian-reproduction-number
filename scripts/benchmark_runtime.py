@@ -258,8 +258,12 @@ def main() -> None:
             # Flow checkpoints from older runs may not have a sidecar config.  Loading
             # remains useful, but the missing provenance is recorded explicitly.
             print(f"warning: no training config found for {checkpoint}")
+        loading_started = time.perf_counter()
         models[name] = load_model(kind, str(checkpoint), device, n_steps=args.n_ode_steps)
+        _sync(device)
+        loading_seconds = time.perf_counter() - loading_started
         results[name] = benchmark_neural(models[name], D, args)
+        results[name]["checkpoint_loading_seconds"] = float(loading_seconds)
 
     mcmc_summary, mcmc_records = collect_mcmc(args.mcmc_root)
     if mcmc_summary:
@@ -324,7 +328,8 @@ def main() -> None:
         row = {"method": method}
         for key in ("median_seconds", "iqr_seconds", "seconds_per_dataset",
                     "datasets_per_second", "draws_per_second", "training_seconds",
-                    "n_completed", "n_converged", "convergence_failure_rate"):
+                    "checkpoint_loading_seconds", "n_completed", "n_converged",
+                    "convergence_failure_rate"):
             if key in block:
                 row[key] = block[key]
         for key in ("wall_seconds", "cpu_seconds", "initialization_seconds",

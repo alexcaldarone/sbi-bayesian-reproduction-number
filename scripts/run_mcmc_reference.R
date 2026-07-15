@@ -219,16 +219,39 @@ diagnose <- function(states) {
   )
 }
 
-wall_timing <- system.time({
+## Keep one-off initialization separate from sampling.  The vendored sampler
+## performs warm-up and retained draws in one segment; we therefore split that
+## segment in proportion to its iteration counts and record the method in the
+## metadata rather than presenting the split as an exact profiler measurement.
+initialization_timing <- system.time({
   states <- lapply(seq_len(n_chains), new_state)
-  states <- advance_chains(states, n_samples, burn_in)
-  diag <- diagnose(states)
-  while (!diag$converged && ncol(states[[1]]$draws_L) < max_retained) {
-    add <- min(extension, max_retained - ncol(states[[1]]$draws_L))
-    states <- advance_chains(states, add, 0)
-    diag <- diagnose(states)
-  }
 })
+initial_sampling_timing <- system.time({
+  states <- advance_chains(states, n_samples, burn_in)
+})
+extension_seconds <- 0
+extension_cpu_seconds <- 0
+diag <- diagnose(states)
+while (!diag$converged && ncol(states[[1]]$draws_L) < max_retained) {
+  add <- min(extension, max_retained - ncol(states[[1]]$draws_L))
+  extension_timing <- system.time({
+    states <- advance_chains(states, add, 0)
+  })
+  extension_seconds <- extension_seconds + unname(extension_timing[["elapsed"]])
+  extension_cpu_seconds <- extension_cpu_seconds +
+    unname(extension_timing[["user.self"]] + extension_timing[["sys.self"]])
+  diag <- diagnose(states)
+}
+wall_seconds <- unname(initialization_timing[["elapsed"]]) +
+  unname(initial_sampling_timing[["elapsed"]]) + extension_seconds
+initial_iterations <- burn_in + n_samples
+warmup_seconds <- if (initial_iterations > 0) {
+  unname(initial_sampling_timing[["elapsed"]]) * burn_in / initial_iterations
+} else 0
+retained_sampling_seconds <- if (initial_iterations > 0) {
+  unname(initial_sampling_timing[["elapsed"]]) * n_samples / initial_iterations
+} else 0
+retained_sampling_seconds <- retained_sampling_seconds + extension_seconds
 
 all_L <- do.call(rbind, lapply(states, function(state) t(state$draws_L)))
 all_I <- do.call(rbind, lapply(states, function(state) t(state$draws_I)))
@@ -273,7 +296,14 @@ metadata <- list(
   gamma=if (is.finite(gamma)) gamma else "Inf", phi=phi,
   innovation_sigma=innovation_sigma, sigma_rw=sigma_rw, tau_rw=tau_rw,
   lam0=lam0, seed=seed, boost_I=boost_I,
-  wall_seconds=unname(wall_timing[["elapsed"]]),
+  wall_seconds=wall_seconds,
+  total_seconds=wall_seconds,
+  initialization_seconds=unname(initialization_timing[["elapsed"]]),
+  warmup_seconds=warmup_seconds,
+  retained_sampling_seconds=retained_sampling_seconds,
+  extension_seconds=extension_seconds,
+  extension_cpu_seconds=extension_cpu_seconds,
+  phase_timing_method="iteration-proportional for combined warmup/retained segment",
   cpu_seconds=sum(chain_frame$cpu_seconds),
   r_version=R.version.string,
   timestamp=format(Sys.time(), tz="UTC", usetz=TRUE)
