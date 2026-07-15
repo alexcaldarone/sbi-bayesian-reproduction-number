@@ -257,7 +257,20 @@ f.EM <- function( D, M, em.iter, psi.0){
   pi.D <- matrix(t(M)%*%psi.0,nrow=T,ncol=em.iter+1)
   # expected detections under psi
   for (n in (1:em.iter)) {
-    psi[,n+1] <- psi[,n]*(M%*%(D/pi.D[,n]))/q
+    ## Avoid 0/0 when a simulated epidemic is extinct (or when a boundary
+    ## day has no supported infection ages).  Such observations carry no
+    ## allocation information, so their E-step ratio is zero.  Rows with
+    ## q=0 are outside the observation support and remain zero.
+    ratio <- rep(0, T)
+    supported <- pi.D[,n] > 0
+    ratio[supported] <- D[supported] / pi.D[supported,n]
+    psi.next <- rep(0, length(psi[,n]))
+    supported.rows <- q > 0
+    update <- as.numeric(M %*% ratio)
+    psi.next[supported.rows] <- psi[supported.rows,n] *
+      update[supported.rows] / q[supported.rows]
+    psi.next[!is.finite(psi.next)] <- 0
+    psi[,n+1] <- psi.next
     pi.D[,n+1] <- t(M)%*%psi[,n+1]
   }
   list(psi=psi,pi.D=pi.D)
@@ -446,7 +459,13 @@ update.I <- function(I, B, D, L, w, M, b, u.init, u.end, mu.0,
   for (r in (1:T)) {
     nu <- (psi.star*M[, r])[r + K.m - (1:K.m)] # omit zeroes
     pi.star[r] <- sum(nu)
-    A[r + K.m - (1:K.m),r] <- rmultinom(1, D[r], nu/pi.star[r])
+    if (D[r] > 0 && is.finite(pi.star[r]) && pi.star[r] > 0) {
+      A[r + K.m - (1:K.m),r] <- rmultinom(1, D[r], nu/pi.star[r])
+    } else {
+      ## No observed cases on this day require no allocation.  Avoid passing
+      ## NaN probabilities (0/0) to rmultinom for extinct/zero-count paths.
+      A[r + K.m - (1:K.m),r] <- 0
+    }
   }
   ## Proposal B.star = row sums of A,
   ##         I.star = B.star + cases not detected in [1,T]
@@ -515,16 +534,33 @@ update.I <- function(I, B, D, L, w, M, b, u.init, u.end, mu.0,
   for (s in (1:(T1 + K.m))) lam[s] <- sum(w*I[s + K.w - (1:K.w)])
   lam <- lam*exp(L)
   ## computing acceptance ratio
+  ## ``0 * log(0/0)`` evaluates to NaN in R.  Zero-count terms have a
+  ## well-defined contribution of zero, so evaluate weighted log-ratios only
+  ## where the corresponding count is positive.  This is important for short
+  ## or near-extinct simulated epidemics, and keeps Poisson and NegBin fits
+  ## numerically aligned with the Python simulator.
+  weighted_log_ratio <- function(weight, numerator, denominator) {
+    keep <- weight > 0
+    result <- rep(0, length(weight))
+    if (any(keep)) {
+      index <- which(keep)
+      n <- numerator[keep]
+      d <- denominator[keep]
+      both_zero <- n == 0 & d == 0
+      result[index[!both_zero]] <- log(n[!both_zero] / d[!both_zero])
+    }
+    sum(weight * result)
+  }
   if (obs_model == "poisson") {
-    p.q.star <- sum(B.star*log(lam.star/psi.star) - b*lam.star)
-    p.q.I <- sum(B*log(lam/psi) - b*lam)
+    p.q.star <- weighted_log_ratio(B.star, lam.star, psi.star) - sum(b*lam.star)
+    p.q.I <- weighted_log_ratio(B, lam, psi) - sum(b*lam)
   } else {
     p.q.star <- sum(dnbinom(B.star, size=gamma, prob=gamma/(b*lam.star + gamma), log=TRUE) -
                       dpois(B.star, b*psi.star, log=TRUE))
     p.q.I <- sum(dnbinom(B, size=gamma, prob=gamma/(b*lam + gamma), log=TRUE) -
                    dpois(B, b*psi, log=TRUE))
   }
-  q.D <- sum(D*log(pi.star/pi.I))
+  q.D <- weighted_log_ratio(D, pi.star, pi.I)
   acc <- p.q.star - p.q.I + q.D  
   list(I.star=I.star, B.star=B.star, A.1=A[2:K.m,1], acc=acc)
 }
