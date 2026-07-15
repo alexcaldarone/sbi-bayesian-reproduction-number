@@ -116,36 +116,34 @@ metrics, checkpoints, source-window metadata, and plots.
 `prior_predictive_check.py`, `sbc_*`, `experiment_*`, `train_sbi_ou.py`, and
 `real_data_based_epidemic.py` are standalone research/diagnostic scripts.
 
-### AR(1) MCMC reference fits
+### Paired intervention/MCMC comparison
 
-`run_mcmc_reference.sh` runs the four-chain R reference sampler used by the
-paired intervention and observation-misspecification experiments.  The default
-fit uses the stationary AR(1) prior (`phi=0.95`, innovation SD `0.08`), a
-Poisson renewal likelihood, 2,000 warm-up iterations and 2,000 retained draws
-per chain.  Set `--obs-model negbin --gamma GAMMA` for the simulator's
-Gamma--Poisson negative-binomial likelihood, or `--latent-prior rw` for the
-historical random-walk sensitivity (the matched defaults are
-`sigma_rw=0.2562050461`, `tau_rw=0.0810191494`).
-
-For an array, first create a CSV manifest with one row per dataset.  Each row
-must include `detections_path` and `output_dir`; optional columns such as
-`mean_path`, `latent_prior`, `obs_model`, `gamma`, `phi`, and `seed` override
-the defaults.  Submit with zero-based task IDs so that task `j` consumes row
-`j`:
+`experiment_intervention_mcmc_comparison.py` evaluates the frozen BayesFlow
+CNN--LSTM+MAF and flow-matching posteriors on the same O1--O8 OU-intervention
+datasets as two matched MCMC references.  Preparation is separate from the
+expensive R fits so that the manifest can be submitted as an array:
 
 ```bash
-sbatch --array=0-$((N - 1)) scripts/run_mcmc_reference.sh \
-  --manifest results/mcmc/mcmc_manifest.csv
+python scripts/experiment_intervention_mcmc_comparison.py \
+  --stage prepare --output-dir results/final_intervention
+sbatch --array=0-474 scripts/run_mcmc_reference.sh \
+  --manifest "$PWD/results/final_intervention/mcmc_manifest.csv"
+python scripts/experiment_intervention_mcmc_comparison.py \
+  --stage neural --output-dir results/final_intervention
+python scripts/experiment_intervention_mcmc_comparison.py \
+  --stage summarize --output-dir results/final_intervention
 ```
 
-Every completed fit writes `posterior_L.csv.gz`, `posterior_I.csv.gz`
-(1,000 pooled draws by default), common 5/50/95% `quantiles.csv`,
-`chain_diagnostics.csv` (R-hat, ESS and MCSE), `chain_summary.csv` (acceptance
-and timing), and `metadata.json`.  Fits that already contain `completed.flag`
-are skipped, making interrupted arrays resumable.  A fit is marked converged
-only when every monitored variable has finite R-hat <= 1.05 and ESS >= 400;
-non-converged fits are retained and flagged rather than silently included in
-downstream summaries.
+The default manifest contains 400 AR(1) fits (assumed and intervention-specific
+means) and 75 random-walk sensitivity fits for O1, O4, and O8.  Every row points
+to the paired `D`, `L`, and `I` realization and records the deterministic seed.
+The summary writes central 90% (q05/q50/q95) trajectory metrics, CRPS,
+break-window/detection-lag diagnostics, neural-vs-MCMC Wasserstein agreement,
+convergence diagnostics, and date-labelled simulation/recovery figures.
+
+Use `--smoke` for one O1 dataset and tiny neural/MCMC settings.  The MCMC array
+runner is resumable: a row with `completed.flag` is skipped unless
+`--resume false` is supplied.
 
 ---
 

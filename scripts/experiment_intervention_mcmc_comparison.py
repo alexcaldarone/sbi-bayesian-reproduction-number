@@ -36,7 +36,7 @@ if str(SRC) not in sys.path:
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 from _posterior_models import load_model, sample_LI, validate_training_config  # noqa: E402
-from experiment_scripted_intervention import SCENARIOS  # noqa: E402
+from intervention_scenarios import SCENARIOS  # noqa: E402
 from sbi_bayesianreproductionnumber.evaluation.mcmc import (  # noqa: E402
     load_mcmc_posterior,
     write_mcmc_series,
@@ -51,14 +51,35 @@ from sbi_bayesianreproductionnumber.evaluation.scripted_metrics import (  # noqa
     detection_lag,
     peak_attenuation,
 )
-from sbi_bayesianreproductionnumber.simulator.constants import K_m, N_DYN, T  # noqa: E402
+from sbi_bayesianreproductionnumber.simulator.constants import K_m, K_w, N_DYN, T  # noqa: E402
+from sbi_bayesianreproductionnumber.simulator.epidemic import simulate_epidemic_np  # noqa: E402
 from sbi_bayesianreproductionnumber.simulator.latent_process import prior_mean_curve  # noqa: E402
 from sbi_bayesianreproductionnumber.simulator.scripted import (  # noqa: E402
     make_intervention_mean_curve,
 )
-from sbi_bayesianreproductionnumber.training.simulate_dataset import (  # noqa: E402
-    simulate_L_I_D_batch,
-)
+
+
+def _simulate_ou_batch(n: int, lam0: float, *, phi: float, sigma: float,
+                       mu: np.ndarray, seed: int) -> tuple[torch.Tensor, ...]:
+    """Generate one paired OU intervention batch without importing the SBI stack.
+
+    The preparation stage is also run on CPU-only MCMC nodes.  Calling the
+    NumPy simulator directly avoids importing ``sbi`` through the training
+    package's ``__init__`` while retaining exactly the same epidemic simulator
+    and latent-process implementation used by neural training.
+    """
+    rng = np.random.default_rng(seed)
+    L_list, I_list, D_list = [], [], []
+    for _ in range(n):
+        r, infections, detections = simulate_epidemic_np(
+            np.zeros(2), lam0, observation="poisson", rng=rng, latent="ou",
+            latent_params={"phi": phi, "sigma": sigma, "mu": mu},
+        )
+        L_list.append(np.log(np.maximum(r, 1e-30)).astype(np.float32))
+        I_list.append(np.asarray(infections[K_w:], dtype=np.float32))
+        D_list.append(np.asarray(detections, dtype=np.float32))
+    return (torch.from_numpy(np.stack(L_list)), torch.from_numpy(np.stack(I_list)),
+            torch.from_numpy(np.stack(D_list)))
 
 
 METHOD_LABELS = {
@@ -112,11 +133,9 @@ def prepare(args: argparse.Namespace) -> None:
     for scenario_index, scenario in enumerate(args.scenarios):
         spec = SCENARIOS[scenario]
         oracle_mu = _scenario_mu(scenario)
-        L, I, D = simulate_L_I_D_batch(
-            torch.zeros(args.n_datasets, 2), args.lam0,
-            observation="poisson", seed=args.seed + 10000 * scenario_index,
-            latent="ou", latent_params={"phi": args.phi, "sigma": args.sigma, "mu": oracle_mu},
-            log_every=0,
+        L, I, D = _simulate_ou_batch(
+            args.n_datasets, args.lam0, phi=args.phi, sigma=args.sigma,
+            mu=oracle_mu, seed=args.seed + 10000 * scenario_index,
         )
         for index in range(args.n_datasets):
             path = _dataset_path(args.output_dir, scenario, index)
@@ -132,7 +151,11 @@ def prepare(args: argparse.Namespace) -> None:
             base = {
                 "dataset_id": f"{scenario}_{index:03d}", "detections_path": d_path.resolve(),
                 "phi": args.phi, "innovation_sigma": args.sigma, "lam0": args.lam0,
-                "obs_model": "poisson", "gamma": "Inf", "seed": args.seed + index,
+                "obs_model": "poisson", "gamma": "Inf",
+                # Distinct, reproducible MCMC initializations for each paired
+                # dataset while retaining the same seed across the two AR(1)
+                # fits (and the optional random-walk fit).
+                "seed": args.seed + 10000 * scenario_index + index,
             }
             rows += [
                 {**base, "fit_label": "mcmc_ar1_assumed", "latent_prior": "ar1",
@@ -160,8 +183,8 @@ def plot_simulation(args, scenario: str, L: np.ndarray, I: np.ndarray, mu: np.nd
     _style()
     dates = _dates(args.start_date, N_DYN)
     fig, axes = plt.subplots(3, 1, figsize=(7.2, 8.0), sharex=True)
-    axes[0].plot(dates, np.exp(mu), color="#4c78a8", lw=1.8)
-    axes[0].set_ylabel(r"mean $\exp(\mu_t)$")
+    axes[0].plot(dates, mu, color="#4c78a8", lw=1.8)
+    axes[0].set_ylabel(r"mean $\mu_t=\mathbb{E}[L_t]$")
     axes[1].plot(dates, np.exp(L), color="#202020", lw=1.4)
     axes[1].set_ylabel(r"$R_{e,t}$")
     axes[2].plot(dates, I, color="#202020", lw=1.4)
@@ -203,7 +226,13 @@ def sample_neural(args: argparse.Namespace) -> None:
 
 def _load_method(args, method: str, scenario: str) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     if method in {"bayesflow", "flow_matching"}:
-        loaded = np.load(args.output_dir / "posterior" / method / f"{scenario}.npz")
+        posterior_path = args.output_dir / "posterior" / method / f"{scenario}.npz"
+        # A summary can be resumed after only the MCMC array has completed;
+        # missing neural artifacts are reported as unavailable rather than
+        # aborting the whole scenario grid.
+        if not posterior_path.exists():
+            return np.empty((0, 0, N_DYN)), np.empty((0, 0, N_DYN)), np.array([], dtype=int)
+        loaded = np.load(posterior_path)
         indices = np.arange(args.n_datasets)
         return loaded["L"], loaded["I"], indices
     L, I, indices = [], [], []
@@ -249,9 +278,22 @@ def summarize(args: argparse.Namespace) -> None:
             R_samples = np.exp(L_samples)
             R_med_obs = np.median(R_samples, axis=1)[:, K_m - 1:K_m - 1 + T]
             change_idx = int(spec["change_day"]) + K_m - 1
-            breaks = break_window_metrics(
-                np.exp(truth_L[indices]), R_samples, change_idx=change_idx, level=0.90
-            )
+            # Keep the intervention-aligned diagnostics in every inferential
+            # space used by the trajectory table.  The unprefixed columns
+            # below retain the historical R names for existing paper scripts.
+            break_by_target = {
+                "L": break_window_metrics(
+                    truth_L[indices], L_samples, change_idx=change_idx, level=0.90
+                ),
+                "R": break_window_metrics(
+                    np.exp(truth_L[indices]), R_samples, change_idx=change_idx, level=0.90
+                ),
+                "log1pI": break_window_metrics(
+                    np.log1p(truth_I[indices]), np.log1p(I_samples),
+                    change_idx=change_idx, level=0.90,
+                ),
+            }
+            breaks = break_by_target["R"]
             lag50 = detection_lag(ref_R, R_med_obs, change_day=int(spec["change_day"]),
                                   direction=str(spec["direction"]), level_frac=0.5)
             lag90 = detection_lag(ref_R, R_med_obs, change_day=int(spec["change_day"]),
@@ -270,7 +312,7 @@ def summarize(args: argparse.Namespace) -> None:
                 float(np.mean(1 - estimated_effect / true_effect))
                 if abs(true_effect) > 1e-12 else np.nan
             )
-            intervention_rows.append({
+            intervention_row = {
                 "scenario": scenario, "method": method, "n_datasets": len(indices),
                 "break_bias_mean": float(np.nanmean(breaks["signed_bias_profile"])),
                 "break_width_mean": float(np.nanmean(breaks["width_profile"])),
@@ -278,7 +320,24 @@ def summarize(args: argparse.Namespace) -> None:
                 "lag90_mean": lag90["mean_lag_days"], "lag90_detect_fraction": lag90["detect_fraction"],
                 "peak_attenuation": attenuation.get("peak_attenuation"),
                 "magnitude_attenuation": magnitude_attenuation,
-            })
+            }
+            for target, target_break in break_by_target.items():
+                prefix = target
+                intervention_row.update({
+                    f"{prefix}_break_bias_mean": float(
+                        np.nanmean(target_break["signed_bias_profile"])
+                    ),
+                    f"{prefix}_break_width_mean": float(
+                        np.nanmean(target_break["width_profile"])
+                    ),
+                    f"{prefix}_break_width_inflation": target_break[
+                        "width_inflation_ratio"
+                    ],
+                    f"{prefix}_break_bias_integral_post14": target_break[
+                        "bias_integral_post14"
+                    ],
+                })
+            intervention_rows.append(intervention_row)
         reference = loaded_methods.get("mcmc_ar1_assumed")
         if reference:
             ref_L, ref_I, ref_indices = reference

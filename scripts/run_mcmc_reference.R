@@ -146,7 +146,11 @@ run_segment <- function(state, chain_id, draws, warmup) {
   iterations <- warmup + draws
   list(
     L=fit$L.sim[, ncol(fit$L.sim)], I=fit$I.sim[, ncol(fit$I.sim)],
-    B=fit$B.sim[, ncol(fit$B.sim)], A.1=fit$A.1.sim[, ncol(fit$A.1.sim)],
+    B=fit$B.sim[, ncol(fit$B.sim)],
+    # f.MCMC returns the saved A.1 draws under the key ``A.1`` (not
+    # ``A.1.sim`` as for L/I/B).  Keeping the final vector here is essential
+    # when a chain is extended in a later segment.
+    A.1=fit$A.1[, ncol(fit$A.1)],
     draws_L=cbind(state$draws_L, L_new), draws_I=cbind(state$draws_I, I_new),
     acc_L=state$acc_L + fit$n.acc.L,
     acc_I=state$acc_I + fit$n.acc.I,
