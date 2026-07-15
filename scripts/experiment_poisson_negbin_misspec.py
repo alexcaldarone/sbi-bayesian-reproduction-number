@@ -15,7 +15,8 @@ Typical execution (the expensive MCMC stage is intentionally separate)::
     python scripts/experiment_poisson_negbin_misspec.py --stage summarize
 
 The manifest has 400 rows for the default 25 datasets and gamma grid.  Use
-``--smoke`` for one paired dataset and the two-chain short MCMC settings.
+``--smoke`` for one paired dataset; ``scripts/run_mcmc_reference.py --smoke``
+provides the separate two-chain short-MCMC smoke test.
 """
 
 from __future__ import annotations
