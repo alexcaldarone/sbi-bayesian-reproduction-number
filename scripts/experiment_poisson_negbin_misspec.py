@@ -335,6 +335,18 @@ def summarize(args) -> None:
                                     "target": f"{target}_vs_oracle_mcmc",
                                     "n_datasets": len(shared),
                                     **posterior_agreement(candidate, reference)})
+            joint = [sliced_wasserstein(
+                np.c_[aL[left[j]], np.log1p(aI[left[j]])],
+                np.c_[oL[right[j]], np.log1p(oI[right[j]])],
+                n_projections=args.n_projections,
+                seed=args.seed + int(dataset_id),
+            ) for j, dataset_id in enumerate(shared)]
+            metric_rows.append({
+                "setting": setting.slug, "gamma": setting.gamma,
+                "method": "mcmc_ar1_poisson", "target": "joint_vs_oracle_mcmc",
+                "n_datasets": len(shared),
+                "sliced_wasserstein": float(np.mean(joint)),
+            })
 
         plot_examples(args, setting, truths[0], available)
         for method in ("mcmc_ar1_poisson", "mcmc_ar1_oracle", "mcmc_rw_poisson", "mcmc_rw_oracle"):
