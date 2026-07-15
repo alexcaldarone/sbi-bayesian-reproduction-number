@@ -28,6 +28,7 @@ from __future__ import annotations
 import argparse
 import json
 import pickle
+import time
 
 import numpy as np
 import pandas as pd
@@ -172,6 +173,7 @@ def plot_i_block(ranks, cov, samples_3d, I_test, real_I, n_dyn, n_post, ks_p, ou
 
 
 def run(args):
+    run_started = time.perf_counter()
     device = resolve_device(args.device)
     seed_all(args.seed)
     tag = f"-{args.tag}" if args.tag else ""
@@ -181,10 +183,12 @@ def run(args):
     mu = prior_mean_curve(args.mean_kind, N_DYN)
 
     # 1) training data (L, I, D) from the OU prior
+    simulation_started = time.perf_counter()
     print(f"simulating {args.n_sims} (L, I, D) triples from OU prior "
           f"(phi={args.phi}, sigma={args.sigma}, mean={args.mean_kind}) ...")
     L, I, D = simulate_li_training_set(args.n_sims, args.lam0, args.phi, args.sigma, mu,
                                        args.observation, args.gamma, args.seed)
+    simulation_seconds = time.perf_counter() - simulation_started
 
     # 2) estimator: NSF/MAF flow over [L, log1p(I)] + summary embedding (CNN/BiLSTM or transformer)
     embedding = None
@@ -207,9 +211,11 @@ def run(args):
     emb_label = "transformer" if args.embedding == "transformer" else "CNN/BiLSTM"
     print(f"training SNPE ({args.density_estimator.upper()} + {emb_label} embedding) "
           f"over [L, log1p(I)] ({2 * N_DYN} dims) ...")
+    training_started = time.perf_counter()
     est.fit(L, I, D, training_batch_size=args.batch_size,
             learning_rate=args.learning_rate, stop_after_epochs=args.stop_after_epochs,
             clip_max_norm=args.clip_max_norm, max_num_epochs=args.max_num_epochs)
+    training_seconds = time.perf_counter() - training_started
     posterior = est.posterior
 
     # 3) save posterior
@@ -281,6 +287,11 @@ def run(args):
         "T": T,
         "target": "[L, log1p(I)]",
         "target_dim": 2 * N_DYN,
+        "timing": {
+            "simulation_seconds": float(simulation_seconds),
+            "training_seconds": float(training_seconds),
+            "total_seconds_so_far": float(time.perf_counter() - run_started),
+        },
         "embedding": {
             "kind": args.embedding,
             "summary_dim": args.summary_dim,

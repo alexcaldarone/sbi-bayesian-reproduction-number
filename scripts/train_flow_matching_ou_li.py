@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -317,6 +318,7 @@ def save_real_dataset_outputs(out_dir: Path, D_real: torch.Tensor, method_label:
 
 
 def run(args):
+    run_started = time.perf_counter()
     device = resolve_device(args.device)
     seed_all(args.seed)
     tag = f"-{args.tag}" if args.tag else ""
@@ -347,6 +349,7 @@ def run(args):
         else:
             print(f"warning: no config.json at {cfg_path}; using CLI data-gen args")
     else:
+        simulation_started = time.perf_counter()
         print(f"simulating {args.n_sims} variable-length train trajectories "
               f"(T in [{args.min_T}, {args.max_T}]) ...")
         train_data = simulate_variable_li_set(
@@ -354,6 +357,7 @@ def run(args):
             phi=args.phi, sigma=args.sigma, mean_kind=args.mean_kind,
             observation=args.observation, gamma=args.gamma, seed=args.seed,
         )
+        simulation_seconds = time.perf_counter() - simulation_started
 
         model = LIFlowMatchingPosterior(
             d_model=args.d_model,
@@ -363,10 +367,12 @@ def run(args):
             dim_feedforward=args.dim_feedforward,
             dropout=args.dropout,
         ).to(device)
+        training_started = time.perf_counter()
         model = train_model(
             model, train_data, n_epochs=args.n_epochs, lr=args.lr,
             batch_size=args.batch_size, device=device,
         )
+        training_seconds = time.perf_counter() - training_started
 
         ckpt = out_dir / "checkpoints" / "flow_matching_li.pt"
         torch.save({
@@ -383,12 +389,14 @@ def run(args):
         }, ckpt)
         print(f"saved checkpoint -> {ckpt}")
 
+    test_simulation_started = time.perf_counter()
     print(f"simulating {args.n_test} variable-length held-out trajectories ...")
     test_data = simulate_variable_li_set(
         args.n_test, min_T=args.min_T, max_T=args.max_T, lam0=args.lam0,
         phi=args.phi, sigma=args.sigma, mean_kind=args.mean_kind,
         observation=args.observation, gamma=args.gamma, seed=args.seed + 1,
     )
+    test_simulation_seconds = time.perf_counter() - test_simulation_started
     print("sampling held-out posteriors ...")
     eval_out = evaluate(
         model, test_data, n_post=args.n_post_samples,
@@ -426,6 +434,12 @@ def run(args):
         "sigma": args.sigma,
         "mean_kind": args.mean_kind,
         "n_ode_steps": args.n_ode_steps,
+        "timing": {
+            "simulation_seconds": float(locals().get("simulation_seconds", 0.0)),
+            "test_simulation_seconds": float(test_simulation_seconds),
+            "training_seconds": float(locals().get("training_seconds", 0.0)),
+            "total_seconds": float(time.perf_counter() - run_started),
+        },
     })
     if real_metrics is not None:
         metrics["posterior_at_real_D"] = real_metrics
