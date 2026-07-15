@@ -372,6 +372,7 @@ def summarize(args: argparse.Namespace) -> None:
         for method in ("mcmc_ar1_assumed", "mcmc_ar1_oracle", "mcmc_rw"):
             completed = converged = 0
             max_rhats, min_esses, wall_seconds = [], [], []
+            cpu_seconds, acceptance_l, acceptance_i, mcses = [], [], [], []
             for index in range(args.n_datasets):
                 path = args.output_dir / "mcmc" / method / scenario / f"dataset_{index:03d}"
                 metadata_path = path / "metadata.json"
@@ -383,6 +384,15 @@ def summarize(args: argparse.Namespace) -> None:
                 max_rhats.append(float(metadata.get("max_rhat", np.nan)))
                 min_esses.append(float(metadata.get("min_ess", np.nan)))
                 wall_seconds.append(float(metadata.get("wall_seconds", np.nan)))
+                cpu_seconds.append(float(metadata.get("cpu_seconds", np.nan)))
+                chain_summary_path = path / "chain_summary.csv"
+                if chain_summary_path.exists():
+                    chain_summary = pd.read_csv(chain_summary_path)
+                    acceptance_l.extend(chain_summary.get("acceptance_L", pd.Series(dtype=float)))
+                    acceptance_i.extend(chain_summary.get("acceptance_I", pd.Series(dtype=float)))
+                diagnostics_path = path / "chain_diagnostics.csv"
+                if diagnostics_path.exists():
+                    mcses.extend(pd.read_csv(diagnostics_path).get("mcse", pd.Series(dtype=float)))
             if completed:
                 diagnostic_rows.append({
                     "scenario": scenario, "method": method,
@@ -392,6 +402,12 @@ def summarize(args: argparse.Namespace) -> None:
                     "max_rhat_median": float(np.nanmedian(max_rhats)),
                     "min_ess_median": float(np.nanmedian(min_esses)),
                     "wall_seconds_median": float(np.nanmedian(wall_seconds)),
+                    "cpu_seconds_median": float(np.nanmedian(cpu_seconds)),
+                    "acceptance_L_median": float(np.nanmedian(acceptance_l))
+                    if acceptance_l else np.nan,
+                    "acceptance_I_median": float(np.nanmedian(acceptance_i))
+                    if acceptance_i else np.nan,
+                    "mcse_median": float(np.nanmedian(mcses)) if mcses else np.nan,
                 })
     tables = args.output_dir / "tables"
     tables.mkdir(parents=True, exist_ok=True)
