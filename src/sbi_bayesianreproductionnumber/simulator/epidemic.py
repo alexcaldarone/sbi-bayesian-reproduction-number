@@ -93,6 +93,48 @@ def simulate_epidemic_np(theta, lam0_seed, T=_T_DEFAULT, K_w=_K_w_DEFAULT, K_m=_
     return R_e, I, D
 
 
+def simulate_epidemic_given_L_np(
+    L, lam0_seed, *, T=_T_DEFAULT, K_w=_K_w_DEFAULT, K_m=_K_m_DEFAULT,
+    observation="poisson", gamma=None, rng=None,
+):
+    """Simulate infections and detections conditional on a supplied log-R path."""
+    if rng is None:
+        rng = np.random
+    L = np.asarray(L, dtype=float)
+    n_dyn = T + K_m - 1
+    if L.shape != (n_dyn,):
+        raise ValueError(f"L must have shape ({n_dyn},), got {L.shape}")
+    if observation == "negbin" and (gamma is None or gamma <= 0):
+        raise ValueError("positive gamma required for observation='negbin'")
+    w_np = get_infectivity_profile(K_w).numpy()
+    delay = get_delay_distribution(K_m).numpy()
+    delay_probs = np.r_[delay, max(1.0 - float(delay.sum()), 0.0)]
+    delay_probs /= delay_probs.sum()
+    I = np.zeros(K_w + n_dyn)
+    D = np.zeros(T)
+    I[:K_w] = rng.poisson(lam0_seed, K_w)
+    R_e = np.exp(L)
+    for i in range(n_dyn):
+        lam = min(max(R_e[i] * float(np.dot(w_np, I[i:i + K_w][::-1])), 0.0),
+                  LAM_NUMERIC_CAP)
+        if observation == "poisson":
+            I[K_w + i] = rng.poisson(lam)
+        elif observation == "negbin":
+            mixed_mean = rng.gamma(gamma, lam / gamma) if lam > 0 else 0.0
+            I[K_w + i] = rng.poisson(min(mixed_mean, LAM_NUMERIC_CAP))
+        else:
+            raise ValueError(observation)
+    for i in range(n_dyn):
+        if I[K_w + i] == 0:
+            continue
+        allocation = rng.multinomial(int(I[K_w + i]), delay_probs)
+        for k in range(K_m):
+            observed_index = i + 1 - K_m + k
+            if 0 <= observed_index < T:
+                D[observed_index] += allocation[k]
+    return I[K_w:], D
+
+
 def simulate_epidemic(theta, lam0_seed, T=_T_DEFAULT, K_w=_K_w_DEFAULT, K_m=_K_m_DEFAULT,
                       observation="poisson", gamma=None, rng=None,
                       latent="rw", latent_params=None):

@@ -5,6 +5,7 @@ from .epidemic import (
     simulate_D,
     simulate_epidemic,
     simulate_epidemic_np,
+    simulate_epidemic_given_L_np,
     simulate_L_D,
     w,
 )
@@ -27,6 +28,7 @@ __all__ = [
     "simulate_L_D",
     "simulate_epidemic",
     "simulate_epidemic_np",
+    "simulate_epidemic_given_L_np",
     "stl_smooth",
     "w",
 ]
