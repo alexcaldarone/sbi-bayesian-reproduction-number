@@ -145,6 +145,28 @@ The summary writes central 90% (q05/q50/q95) trajectory metrics, CRPS,
 break-window/detection-lag diagnostics, neural-vs-MCMC Wasserstein agreement,
 convergence diagnostics, and date-labelled simulation/recovery figures.
 
+### Runtime benchmarks
+
+`benchmark_runtime.py` measures simulator throughput and frozen-neural posterior sampling
+after a warm-up, and aggregates timing metadata from completed MCMC fits. It writes a
+machine-readable JSON bundle, a flat CSV, and an amortization break-even estimate. Pass
+training metrics/config files (in BayesFlow, then flow-matching order) or explicit training
+seconds to include one-off training costs:
+
+```bash
+sbatch scripts/benchmark_runtime.sh \
+  --bayesflow-checkpoint results/<sbi-run>/checkpoints/posterior.pkl \
+  --flow-matching-checkpoint results/<flow-run>/checkpoints/flow_matching_li.pt \
+  --mcmc-root results/final_intervention/mcmc \
+  --training-metadata results/<sbi-run>/sbc_ou_li_metrics.json \
+  --training-metadata results/<flow-run>/flow_matching_metrics.json \
+  --output-dir results/runtime_benchmark
+```
+
+Timing excludes plotting and serialization. The MCMC summary retains convergence-failure
+counts and wall/CPU summaries, so failed fits are not silently treated as valid reference
+timings.
+
 Use `--smoke` for one O1 dataset and tiny neural/MCMC settings.  The MCMC array
 runner is resumable: a row with `completed.flag` is skipped unless
 `--resume false` is supplied.
