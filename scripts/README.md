@@ -85,9 +85,10 @@ country → plot. See its `--help`.
 
 ### Neural Kunsch--Sigrist rolling windows
 
-The rolling workflow trains fixed 42-day posteriors on crops from long parent
-epidemics and applies them to every moving window. It retains only the later 21
-latent days from each new window. Outputs are day-wise posterior marginals; sample
+The rolling workflow trains fixed-width posteriors on crops from long parent
+epidemics and applies them to every moving window. For the ablation, use
+`scripts/simulate_rolling_window_ablation.sh` to generate W=42, 70, and 100
+datasets with a common 21-day retained region. Outputs are day-wise posterior marginals; sample
 columns from different days are not coherent full trajectories.
 
 ```bash
@@ -96,6 +97,9 @@ mkdir -p logs
 
 # 1. Shared crop dataset (prints its timestamped output directory)
 sbatch scripts/simulate_rolling_window_dataset.sh
+
+# Ablation populations (one array task per W; 100k/10k crops by default)
+sbatch scripts/simulate_rolling_window_ablation.sh
 
 # 2. Train all four LI models in independent Slurm array jobs
 sbatch --array=0-3 scripts/train_rolling_window_li.sh \

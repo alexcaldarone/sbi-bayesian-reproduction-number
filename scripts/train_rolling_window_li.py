@@ -1,4 +1,8 @@
-"""Train one LI neural posterior on the common 42-day rolling crop dataset."""
+"""Train one LI neural posterior on a fixed-width rolling crop dataset.
+
+The dataset metadata defines the window width and retained stable-day region;
+the same entry point is used for the W=42, 70, and 100 ablation.
+"""
 
 from __future__ import annotations
 

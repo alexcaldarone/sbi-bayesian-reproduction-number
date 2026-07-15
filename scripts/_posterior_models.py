@@ -42,6 +42,8 @@ class LoadedModel:
     obj: object
     device: str = "cpu"
     n_steps: int = 50
+    # ``observation_length == 0`` denotes a sequence-native checkpoint (the
+    # variable-length flow-matching trainer does not serialize one fixed T).
     observation_length: int = T
     n_dyn: int = N_DYN
     k_m: int = K_m
@@ -126,13 +128,18 @@ def load_model(kind: str, ckpt_path: str, device: str = "cpu", *,
         model = build_li_flow(method, ctor)
     model.load_state_dict(ckpt["state_dict"])
     model.to(device).eval()
+    # The rolling trainer stores geometry explicitly.  The standalone
+    # variable-length flow-matching trainer intentionally does not; preserve
+    # that distinction so an evaluator can pass T=100 and T=140 to the same
+    # checkpoint.
+    variable_length = kind == "flow_matching" and "observation_length" not in ckpt
     return LoadedModel(
         kind,
         model,
         device,
         n_steps,
-        int(ckpt.get("observation_length", T)),
-        int(ckpt.get("n_dyn", ctor.get("n_dyn", N_DYN))),
+        0 if variable_length else int(ckpt.get("observation_length", T)),
+        0 if variable_length else int(ckpt.get("n_dyn", ctor.get("n_dyn", N_DYN))),
         int(ctor.get("k_m", K_m)),
     )
 
@@ -143,9 +150,11 @@ def sample_one_LI(
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Draw one fixed-window posterior through the normalized model interface."""
     D = torch.as_tensor(D, dtype=torch.float32, device=loaded.device)
-    if D.dim() != 1 or D.numel() != loaded.observation_length:
+    if D.dim() != 1 or (
+        loaded.observation_length > 0 and D.numel() != loaded.observation_length
+    ):
         raise ValueError(
-            f"expected one D window of length {loaded.observation_length}, "
+            f"expected one D window of length {loaded.observation_length or 'any'}, "
             f"got {tuple(D.shape)}"
         )
     if loaded.kind == "flow_matching":
@@ -173,8 +182,16 @@ def sample_LI(loaded: LoadedModel, D_test: torch.Tensor,
     if D_test.dim() == 1:
         D_test = D_test[None, :]
     n_test = D_test.shape[0]
-    L_out = np.zeros((n_test, n_samples, loaded.n_dyn), dtype=np.float32)
-    I_out = np.zeros((n_test, n_samples, loaded.n_dyn), dtype=np.float32)
+    # Sequence-native checkpoints determine N_DYN from each supplied D.  The
+    # current helper accepts a batch only when all paths have equal length;
+    # variable-length experiments naturally group calls by T.
+    variable_length = loaded.observation_length == 0
+    if variable_length:
+        expected_dyn = int(D_test.shape[1]) + loaded.k_m - 1
+    else:
+        expected_dyn = loaded.n_dyn
+    L_out = np.zeros((n_test, n_samples, expected_dyn), dtype=np.float32)
+    I_out = np.zeros((n_test, n_samples, expected_dyn), dtype=np.float32)
 
     for i in range(n_test):
         L_s, I_s = sample_one_LI(loaded, D_test[i], n_samples)

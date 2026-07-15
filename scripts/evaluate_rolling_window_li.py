@@ -32,6 +32,7 @@ from sbi_bayesianreproductionnumber.simulator.data import (  # noqa: E402
     load_ch_range,
     stl_smooth,
 )
+from sbi_bayesianreproductionnumber.simulator.constants import K_m  # noqa: E402
 
 
 POSTERIOR_COLOR = "#1f77b4"
@@ -113,6 +114,30 @@ def _metrics(truth: np.ndarray, samples_by_day: np.ndarray) -> dict[str, np.ndar
         "crps": marginal_crps(truth, samples_by_day),
         "coverage90": ((lo <= truth) & (truth <= hi)).astype(float),
         "width90": hi - lo,
+    }
+
+
+def _simulate_test_sets(lengths, metadata, args) -> dict[int, list]:
+    """Simulate one paired held-out set for every requested length.
+
+    The returned objects are reused by every rolling checkpoint and by the
+    direct variable-length comparator.  Consequently all methods see exactly
+    the same latent path, infection path, and detections rather than merely
+    sharing a random-number seed.
+    """
+    sim = metadata["simulator"]
+    return {
+        int(T): simulate_parents(
+            args.n_test,
+            int(T),
+            lam0=float(sim["lam0"]),
+            phi=float(sim["phi"]),
+            sigma=float(sim["sigma"]),
+            observation=sim["observation"],
+            gamma=sim.get("gamma"),
+            seed=args.seed + 50_000 + int(T),
+        )
+        for T in lengths
     }
 
 
@@ -238,7 +263,8 @@ def _plot_revision(local_frame: pd.DataFrame, out_dir: Path) -> None:
         _save_figure(fig, out_dir / "plots" / f"revision_{channel}.png")
 
 
-def _evaluate_model(loaded, model_name, lengths, metadata, args, out_dir):
+def _evaluate_model(loaded, model_name, lengths, metadata, args, out_dir,
+                    test_sets: dict[int, list]):
     config = RollingWindowConfig(
         window_size=int(metadata["window_size"]),
         stable_days=int(metadata["stable_days"]),
@@ -251,22 +277,19 @@ def _evaluate_model(loaded, model_name, lengths, metadata, args, out_dir):
     rows: list[dict] = []
     local_acc = defaultdict(lambda: np.zeros(5, dtype=float))
     gate_cases: list[dict] = []
+    revision_rows: list[dict] = []
+    seam_rows: list[dict] = []
     for T in lengths:
-        test = simulate_parents(
-            args.n_test,
-            T,
-            lam0=float(sim["lam0"]),
-            phi=float(sim["phi"]),
-            sigma=float(sim["sigma"]),
-            observation=sim["observation"],
-            gamma=sim.get("gamma"),
-            seed=args.seed + 50_000 + T,
-        )
+        test = test_sets[int(T)]
         for test_index, item in enumerate(test):
             case_values = {
                 (channel, band): []
                 for channel in ("L", "logI") for band in ("early", "later")
             }
+            # Every calendar-aligned day can be emitted by multiple windows.
+            # Keep those intermediate medians so that posterior revision is
+            # measured explicitly instead of being hidden by the final stitch.
+            revision_history = {channel: defaultdict(list) for channel in ("L", "logI")}
 
             def observer(start, L_local, I_local):
                 truths = {
@@ -279,6 +302,7 @@ def _evaluate_model(loaded, model_name, lengths, metadata, args, out_dir):
                 }
                 for channel in ("L", "logI"):
                     met = _metrics(truths[channel], samples[channel])
+                    medians = np.median(samples[channel], axis=1)
                     for pos in range(config.update_local_start, config.local_latent_size):
                         key = (model_name, T, channel, pos)
                         local_acc[key] += np.array([
@@ -296,6 +320,11 @@ def _evaluate_model(loaded, model_name, lengths, metadata, args, out_dir):
                             case_values[(channel, "later")].append(
                                 (met["crps"][pos], met["coverage90"][pos])
                             )
+                    local_start = 0 if start == 0 else config.update_local_start
+                    for pos in range(local_start, config.local_latent_size):
+                        revision_history[channel][start + pos].append(
+                            float(medians[pos])
+                        )
 
             result = rolling_marginal_posterior(
                 item.D,
@@ -336,6 +365,52 @@ def _evaluate_model(loaded, model_name, lengths, metadata, args, out_dir):
                     "early_coverage90": float(early[:, 1].mean()),
                     "later_coverage90": float(later[:, 1].mean()),
                 })
+                # Revision is the change in a day's posterior median when a
+                # later window supplies a new estimate.  ``revision_error`` is
+                # signed: negative means that the update moved closer to the
+                # simulated truth.
+                truth_values = item.L.numpy() if channel == "L" else np.log1p(item.I.numpy())
+                for day, history in revision_history[channel].items():
+                    for update_idx, (previous, current) in enumerate(
+                        zip(history[:-1], history[1:]), start=1
+                    ):
+                        before = abs(previous - truth_values[day])
+                        after = abs(current - truth_values[day])
+                        revision_rows.append({
+                            "model": model_name,
+                            "T": T,
+                            "test_index": test_index,
+                            "channel": channel,
+                            "day": int(day),
+                            "update_index": update_idx,
+                            "revision_abs": abs(current - previous),
+                            "revision_error_before": before,
+                            "revision_error_after": after,
+                            "revision_error_change": after - before,
+                        })
+            # A seam is a calendar boundary at which the final stitch changes
+            # source windows.  Compare the posterior jump with the
+            # corresponding truth jump; this distinguishes a visible seam from
+            # a genuine sharp change in the epidemic trajectory.
+            for channel, (truth, samples) in channel_values.items():
+                med = np.median(samples, axis=1)
+                starts = result.source_window_start.numpy()
+                for day in range(1, result.n_dyn):
+                    if starts[day] == starts[day - 1]:
+                        continue
+                    posterior_jump = abs(float(med[day] - med[day - 1]))
+                    truth_jump = abs(float(truth[day] - truth[day - 1]))
+                    seam_rows.append({
+                        "model": model_name,
+                        "T": T,
+                        "test_index": test_index,
+                        "channel": channel,
+                        "day": day,
+                        "posterior_jump": posterior_jump,
+                        "truth_jump": truth_jump,
+                        "jump_error": abs(posterior_jump - truth_jump),
+                        "excess_jump": posterior_jump - truth_jump,
+                    })
             if test_index == 0:
                 _plot_example(
                     item,
@@ -370,7 +445,125 @@ def _evaluate_model(loaded, model_name, lengths, metadata, args, out_dir):
             "width90": float(width / n),
             "n": int(n),
         })
-    return rows, local_rows, gate_cases
+    return rows, local_rows, gate_cases, revision_rows, seam_rows
+
+
+def _evaluate_direct_model(loaded, model_name, lengths, test_sets, args, out_dir):
+    """Evaluate a sequence-native flow-matching checkpoint on paired paths.
+
+    Unlike a rolling checkpoint this model receives all observations in a
+    trajectory and emits one posterior over the complete ``T + K_m - 1``
+    latent path.  Its rows use ``region=direct`` so they cannot be confused
+    with the warm-start/settled/nowcast regions of a stitched marginal run.
+    """
+    rows: list[dict] = []
+    for T in lengths:
+        test = test_sets[int(T)]
+        for test_index, item in enumerate(test):
+            L_s, I_s = sample_one_LI(loaded, item.D, args.n_post)
+            channel_values = {
+                "L": (item.L.numpy(), L_s.numpy().T),
+                "logI": (
+                    np.log1p(item.I.numpy()),
+                    np.log1p(I_s.numpy().T),
+                ),
+            }
+            for channel, (truth, samples) in channel_values.items():
+                met = _metrics(truth, samples)
+                for day in range(truth.size):
+                    rows.append({
+                        "model": model_name,
+                        "T": T,
+                        "test_index": test_index,
+                        "day": day,
+                        "region": "direct",
+                        "channel": channel,
+                        "source_local_position": -1,
+                        **{name: float(value[day]) for name, value in met.items()},
+                    })
+            if test_index == 0:
+                _plot_example(
+                    item,
+                    type("DirectResult", (), {
+                        "n_dyn": item.L.numel(),
+                        "L_samples_by_day": L_s.T,
+                        "I_samples_by_day": I_s.T,
+                        "config": type("DirectConfig", (), {
+                            "update_local_start": 0,
+                            "stable_days": 0,
+                        })(),
+                    })(),
+                    out_dir / "plots" / f"{model_name}_T{T}.png",
+                    f"{model_name}: direct variable-length posterior, T={T}",
+                )
+                np.savez_compressed(
+                    out_dir / f"example_{model_name}_T{T}.npz",
+                    truth_L=item.L.numpy(),
+                    truth_I=item.I.numpy(),
+                    D=item.D.numpy(),
+                    L_samples_by_day=L_s.numpy().T,
+                    I_samples_by_day=I_s.numpy().T,
+                    sample_semantics="joint direct posterior draws",
+                )
+            print(f"[{model_name} T={T}] {test_index + 1}/{len(test)}")
+    return rows
+
+
+def _evaluate_swiss_direct(loaded, model_name, args, out_dir):
+    """Apply the variable-length comparator to the full Swiss observation path."""
+    dates, D = load_ch_range(
+        Path(args.swiss_csv), date.fromisoformat(args.swiss_start),
+        date.fromisoformat(args.swiss_end),
+    )
+    L_s, I_s = sample_one_LI(loaded, D, args.n_post)
+    q_L = np.quantile(L_s.numpy(), [0.05, 0.5, 0.95], axis=0)
+    q_I = np.quantile(I_s.numpy(), [0.05, 0.5, 0.95], axis=0)
+    # The first K_m-1 latent days precede the first observed detection date.
+    latent_dates = [
+        dates[0] - timedelta(days=K_m - 1 - i)
+        for i in range(q_L.shape[1])
+    ]
+    frame = pd.DataFrame({
+        "date": [str(x) for x in latent_dates],
+        "L_q05": q_L[0], "L_q50": q_L[1], "L_q95": q_L[2],
+        "R_q05": np.exp(q_L[0]), "R_q50": np.exp(q_L[1]), "R_q95": np.exp(q_L[2]),
+        "I_q05": q_I[0], "I_q50": q_I[1], "I_q95": q_I[2],
+    })
+    frame.to_csv(out_dir / f"swiss_{model_name}_marginals.csv", index=False)
+    R_mcmc = _load_mean_mcmc_summary(args.mcmc_r_csv)
+    I_mcmc = _load_mean_mcmc_summary(args.mcmc_i_csv)
+    fig, axes = plt.subplots(1, 2, figsize=(10.8, 5.2), sharex=True)
+    for ax, q, mcmc, ylabel in (
+        (axes[0], np.exp(q_L), R_mcmc, r"effective reproduction number $R_{e,t}$"),
+        (axes[1], q_I, I_mcmc, "infections"),
+    ):
+        ax.fill_between(latent_dates, q[0], q[2], color=POSTERIOR_COLOR,
+                        alpha=0.18, label="90% marginal interval")
+        ax.plot(latent_dates, q[1], color=POSTERIOR_COLOR, lw=1.6,
+                label="direct posterior median")
+        if mcmc is not None:
+            common = pd.DatetimeIndex(latent_dates).intersection(
+                pd.DatetimeIndex(mcmc["date"])
+            )
+            if not common.empty:
+                indexed = mcmc.set_index("date").reindex(common)
+                ax.fill_between(
+                    common,
+                    indexed["lower"].to_numpy(dtype=float),
+                    indexed["upper"].to_numpy(dtype=float),
+                                color=MCMC_COLOR, alpha=0.12,
+                                label="mean MCMC 90% summary")
+                ax.plot(common, indexed["center"].to_numpy(dtype=float),
+                        color=MCMC_COLOR, lw=1.7,
+                        label="mean MCMC posterior median")
+        ax.set_xlabel("date")
+        ax.set_ylabel(ylabel)
+        ax.set_box_aspect(1)
+        ax.legend(loc="best")
+        _format_dates(ax)
+    fig.suptitle(f"Swiss direct variable-length posterior ({model_name})")
+    fig.tight_layout()
+    _save_figure(fig, out_dir / "plots" / f"swiss_{model_name}.png")
 
 
 def _evaluate_swiss(loaded, model_name, metadata, args, out_dir):
@@ -477,24 +670,83 @@ def run(args) -> Path:
     out_dir = make_results_dir(
         root="results/rolling_window_evaluation", suffix=(args.tag or "comparison")
     )
+    if args.stable_days is not None and int(metadata["stable_days"]) != args.stable_days:
+        raise ValueError(
+            f"dataset stable_days={metadata['stable_days']} does not match "
+            f"requested --stable-days={args.stable_days}"
+        )
+    # Simulate once and reuse these parent trajectories for every checkpoint.
+    # This is essential for paired method comparisons (and avoids accidentally
+    # attributing Monte Carlo variation to a model difference).
+    test_sets = _simulate_test_sets(lengths, metadata, args)
     all_rows, all_local, all_gate = [], [], []
+    all_revision, all_seam = [], []
     for spec in args.checkpoint:
         kind, path = _checkpoint_spec(spec)
         loaded = load_model(kind, path, device, n_steps=args.n_ode_steps)
-        rows, local, gate = _evaluate_model(
-            loaded, kind, lengths, metadata, args, out_dir
+        rows, local, gate, revision, seam = _evaluate_model(
+            loaded, kind, lengths, metadata, args, out_dir, test_sets
         )
         all_rows.extend(rows)
         all_local.extend(local)
         all_gate.extend(gate)
+        all_revision.extend(revision)
+        all_seam.extend(seam)
         if args.swiss_data:
             _evaluate_swiss(loaded, kind, metadata, args, out_dir)
+    if args.direct_flow_checkpoint:
+        direct = load_model(
+            "flow_matching", args.direct_flow_checkpoint, device,
+            n_steps=args.n_ode_steps,
+        )
+        direct_name = "flow_matching_direct"
+        if direct.observation_length:
+            raise ValueError(
+                "--direct-flow-checkpoint must be a sequence-native flow-matching "
+                "checkpoint (one without fixed observation_length)"
+            )
+        all_rows.extend(_evaluate_direct_model(
+            direct, direct_name, lengths, test_sets, args, out_dir
+        ))
+        if args.swiss_data:
+            _evaluate_swiss_direct(direct, direct_name, args, out_dir)
     daily = pd.DataFrame(all_rows)
     daily.to_csv(out_dir / "daily_marginal_metrics.csv", index=False)
     _aggregate_summary(all_rows).to_csv(out_dir / "summary.csv", index=False)
     local_frame = pd.DataFrame(all_local)
     local_frame.to_csv(out_dir / "local_position_metrics.csv", index=False)
     _plot_revision(local_frame, out_dir)
+    revision_frame = pd.DataFrame(all_revision)
+    revision_frame.to_csv(out_dir / "posterior_revision_metrics.csv", index=False)
+    seam_frame = pd.DataFrame(all_seam)
+    seam_frame.to_csv(out_dir / "seam_metrics.csv", index=False)
+    if not revision_frame.empty:
+        revision_summary = (
+            revision_frame.groupby(["model", "T", "channel"], as_index=False)
+            .agg(
+                mean_revision_abs=("revision_abs", "mean"),
+                mean_revision_error_change=("revision_error_change", "mean"),
+                median_revision_abs=("revision_abs", "median"),
+                n_revisions=("revision_abs", "size"),
+            )
+        )
+    else:
+        revision_summary = pd.DataFrame()
+    revision_summary.to_csv(out_dir / "posterior_revision_summary.csv", index=False)
+    if not seam_frame.empty:
+        seam_summary = (
+            seam_frame.groupby(["model", "T", "channel"], as_index=False)
+            .agg(
+                mean_posterior_jump=("posterior_jump", "mean"),
+                mean_truth_jump=("truth_jump", "mean"),
+                mean_jump_error=("jump_error", "mean"),
+                mean_excess_jump=("excess_jump", "mean"),
+                n_seams=("posterior_jump", "size"),
+            )
+        )
+    else:
+        seam_summary = pd.DataFrame()
+    seam_summary.to_csv(out_dir / "seam_summary.csv", index=False)
     _boundary_gate(all_gate, args.seed).to_csv(
         out_dir / "adaptive_prior_gate.csv", index=False
     )
@@ -514,6 +766,14 @@ def main() -> None:
     p.add_argument("--device", default="auto")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--tag", default="")
+    p.add_argument(
+        "--stable-days", type=int, default=None,
+        help="optionally require a particular retained rolling region (the ablation uses 21)",
+    )
+    p.add_argument(
+        "--direct-flow-checkpoint", default=None,
+        help="sequence-native flow-matching checkpoint for the non-windowed comparator",
+    )
     p.add_argument("--swiss-data", action=argparse.BooleanOptionalAction, default=True)
     p.add_argument("--swiss-csv", default="data/raw/COVID19Cases_geoRegion_July14.csv")
     p.add_argument("--swiss-start", default="2020-08-31")

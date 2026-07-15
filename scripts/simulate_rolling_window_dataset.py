@@ -1,4 +1,11 @@
-"""Generate aligned 42-day neural rolling-window training crops."""
+"""Generate aligned neural rolling-window training crops.
+
+The rolling-window ablation uses one simulator population for each window
+width, with a fixed 21-day retained/update region.  ``--n-train-windows`` and
+``--n-validation-windows`` are optional convenience arguments: they request an
+exact number of stored crops while retaining ``--windows-per-parent`` as the
+cheap way of generating several aligned crops from one simulated epidemic.
+"""
 
 from __future__ import annotations
 
@@ -14,7 +21,7 @@ from scripts._rolling_window_common import (
     simulate_parents,
 )
 from sbi_bayesianreproductionnumber.simulator.constants import K_m
-from sbi_bayesianreproductionnumber.training import crop_rolling_windows
+from sbi_bayesianreproductionnumber.training.rolling_windows import crop_rolling_windows
 
 
 def run(args) -> Path:
@@ -28,8 +35,25 @@ def run(args) -> Path:
     )
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    # When an explicit crop count is requested, generate enough parent paths to
+    # supply that many crops and trim the final crop list.  Keeping the parent
+    # multiplicity configurable avoids simulating one expensive epidemic per
+    # training example (the default is two crops per parent).
+    train_parent_count = args.n_train_parents
+    validation_parent_count = args.n_validation_parents
+    if args.n_train_windows is not None:
+        train_parent_count = max(
+            1, (args.n_train_windows + args.windows_per_parent - 1)
+            // args.windows_per_parent
+        )
+    if args.n_validation_windows is not None:
+        validation_parent_count = max(
+            1, (args.n_validation_windows + args.windows_per_parent - 1)
+            // args.windows_per_parent
+        )
+
     train_parents = simulate_parents(
-        args.n_train_parents,
+        train_parent_count,
         parent_T,
         lam0=args.lam0,
         phi=args.phi,
@@ -39,7 +63,7 @@ def run(args) -> Path:
         seed=args.seed + 10_000,
     )
     validation_parents = simulate_parents(
-        args.n_validation_parents,
+        validation_parent_count,
         parent_T,
         lam0=args.lam0,
         phi=args.phi,
@@ -58,13 +82,17 @@ def run(args) -> Path:
     validation = crop_rolling_windows(
         validation_parents, seed=args.seed + 40_000, **common
     )
+    if args.n_train_windows is not None:
+        train = train[:args.n_train_windows]
+    if args.n_validation_windows is not None:
+        validation = validation[:args.n_validation_windows]
     save_crop_split(out_dir / "train.pt", train)
     save_crop_split(out_dir / "validation.pt", validation)
     metadata = {
         "schema_version": 1,
         "method": "kunsch_sigrist_neural_rolling_windows",
         "window_size": args.window_size,
-        "stable_days": args.window_size // 2,
+        "stable_days": args.stable_days,
         "k_m": K_m,
         "n_dyn": args.window_size + K_m - 1,
         "parent_T": parent_T,
@@ -74,6 +102,8 @@ def run(args) -> Path:
         "boundary_fraction": args.boundary_fraction,
         "n_train_windows": len(train),
         "n_validation_windows": len(validation),
+        "requested_n_train_windows": args.n_train_windows,
+        "requested_n_validation_windows": args.n_validation_windows,
         "simulator": {
             "latent": "ou",
             "mean_kind": "flat",
@@ -93,15 +123,30 @@ def run(args) -> Path:
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--length-grid", default="42,84,140,240,365")
+    p.add_argument(
+        "--length-grid", default="100,140",
+        help="parent lengths screened for evaluation (avoid unstable 240/365 paths)",
+    )
     p.add_argument("--n-screen", type=int, default=1000)
     p.add_argument("--max-extinction-rate", type=float, default=0.20)
     p.add_argument("--max-cap-rate", type=float, default=0.02)
     p.add_argument("--n-train-parents", type=int, default=10000)
     p.add_argument("--n-validation-parents", type=int, default=1000)
+    p.add_argument(
+        "--n-train-windows", type=int, default=None,
+        help="exact number of stored training crops (overrides parent count)",
+    )
+    p.add_argument(
+        "--n-validation-windows", type=int, default=None,
+        help="exact number of stored validation crops (overrides parent count)",
+    )
     p.add_argument("--windows-per-parent", type=int, default=2)
     p.add_argument("--boundary-fraction", type=float, default=0.10)
     p.add_argument("--window-size", type=int, default=42)
+    p.add_argument(
+        "--stable-days", type=int, default=21,
+        help="number of latent days retained from each new rolling window",
+    )
     p.add_argument("--phi", type=float, default=0.95)
     p.add_argument("--sigma", type=float, default=0.08)
     p.add_argument("--lam0", type=float, default=300.0)
@@ -113,6 +158,12 @@ def main() -> None:
     args = p.parse_args()
     if args.observation == "negbin" and args.gamma is None:
         p.error("--gamma is required for negative-binomial observations")
+    if args.stable_days < 1 or args.stable_days > args.window_size:
+        p.error("--stable-days must lie in [1, --window-size]")
+    if args.n_train_windows is not None and args.n_train_windows < 1:
+        p.error("--n-train-windows must be positive")
+    if args.n_validation_windows is not None and args.n_validation_windows < 1:
+        p.error("--n-validation-windows must be positive")
     if args.smoke:
         args.length_grid = "42,48"
         args.n_screen = min(args.n_screen, 3)
