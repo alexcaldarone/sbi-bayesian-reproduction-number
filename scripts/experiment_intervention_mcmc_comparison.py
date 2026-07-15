@@ -35,7 +35,7 @@ if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
-from _posterior_models import load_model, sample_LI  # noqa: E402
+from _posterior_models import load_model, sample_LI, validate_training_config  # noqa: E402
 from experiment_scripted_intervention import SCENARIOS  # noqa: E402
 from sbi_bayesianreproductionnumber.evaluation.mcmc import (  # noqa: E402
     load_mcmc_posterior,
@@ -185,6 +185,10 @@ def sample_neural(args: argparse.Namespace) -> None:
         "flow_matching": ("flow_matching", args.flow_matching_checkpoint, args.n_ode_steps),
     }
     for method, (kind, checkpoint, steps) in checkpoints.items():
+        validate_training_config(
+            checkpoint, phi=args.phi, sigma=args.sigma, mean_kind="smooth",
+            lam0=args.lam0, observation="poisson",
+        )
         loaded = load_model(kind, str(checkpoint), args.device, n_steps=steps)
         for scenario in args.scenarios:
             D = np.stack([
