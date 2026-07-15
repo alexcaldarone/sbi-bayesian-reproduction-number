@@ -78,20 +78,35 @@ class TransformerEpidemicEmbeddingPerStep(nn.Module):
                  n_encoder_layers: int = 3, n_cross_layers: int = 2,
                  dim_feedforward: int = 256, dropout: float = 0.1,
                  use_delay_bias: bool = True, delay_out_of_window_bias: float = -5.0,
-                 use_latent_self_attention: bool = False):
+                 use_latent_self_attention: bool = False,
+                 observation_length: int = T, k_m: int = K_m,
+                 n_dyn: int | None = None):
         super().__init__()
         if d_model % n_heads != 0:
             raise ValueError(f"d_model={d_model} must be divisible by n_heads={n_heads}")
         self.feature_dim = d_model
         self.d_model = d_model
+        if observation_length < 1 or k_m < 1:
+            raise ValueError("observation_length and k_m must be positive")
+        expected_n_dyn = int(observation_length) + int(k_m) - 1
+        if n_dyn is None:
+            n_dyn = expected_n_dyn
+        if int(n_dyn) != expected_n_dyn:
+            raise ValueError(
+                "n_dyn must equal observation_length + k_m - 1 "
+                f"({expected_n_dyn}), got {n_dyn}"
+            )
+        self.observation_length = int(observation_length)
+        self.k_m = int(k_m)
+        self.n_dyn = int(n_dyn)
         self.use_delay_bias = use_delay_bias
         self.use_latent_self_attention = use_latent_self_attention
 
         self.d_value_proj = nn.Linear(4, d_model)
         self.query_value_proj = nn.Linear(2, d_model)
         self.type_embedding = nn.Embedding(2, d_model)
-        self.d_pos_embedding = nn.Embedding(T, d_model)
-        self.latent_pos_embedding = nn.Embedding(N_DYN, d_model)
+        self.d_pos_embedding = nn.Embedding(self.observation_length, d_model)
+        self.latent_pos_embedding = nn.Embedding(self.n_dyn, d_model)
 
         enc_layer = nn.TransformerEncoderLayer(
             d_model=d_model,
@@ -121,22 +136,27 @@ class TransformerEpidemicEmbeddingPerStep(nn.Module):
         ]) if use_latent_self_attention else nn.ModuleList()
         self.out_norm = nn.LayerNorm(d_model)
 
-        self.register_buffer("_d_time", torch.arange(T), persistent=False)
-        self.register_buffer("_latent_index", torch.arange(N_DYN), persistent=False)
+        self.register_buffer(
+            "_d_time", torch.arange(self.observation_length), persistent=False
+        )
+        self.register_buffer(
+            "_latent_index", torch.arange(self.n_dyn), persistent=False
+        )
         self.register_buffer(
             "_delay_bias",
             self._build_delay_bias(delay_out_of_window_bias),
             persistent=False,
         )
 
-    @staticmethod
-    def _build_delay_bias(out_of_window_bias: float) -> torch.Tensor:
-        m = get_delay_distribution(K_m).float()
-        latent_day = torch.arange(N_DYN) - (K_m - 1)
-        observed_day = torch.arange(T)
+    def _build_delay_bias(self, out_of_window_bias: float) -> torch.Tensor:
+        m = get_delay_distribution(self.k_m).float()
+        latent_day = torch.arange(self.n_dyn) - (self.k_m - 1)
+        observed_day = torch.arange(self.observation_length)
         lag = observed_day[None, :] - latent_day[:, None]
-        bias = torch.full((N_DYN, T), float(out_of_window_bias))
-        valid = (lag >= 0) & (lag < K_m)
+        bias = torch.full(
+            (self.n_dyn, self.observation_length), float(out_of_window_bias)
+        )
+        valid = (lag >= 0) & (lag < self.k_m)
         bias[valid] = torch.log(m[lag[valid]].clamp_min(1e-8))
         return bias[None, None, :, :]  # broadcast over B and heads
 
@@ -144,7 +164,9 @@ class TransformerEpidemicEmbeddingPerStep(nn.Module):
                   completeness: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         b = D.shape[0]
         t = self._d_time.to(D.device)
-        time = t.float().div(max(T - 1, 1)).unsqueeze(0).expand(b, T)
+        time = t.float().div(max(self.observation_length - 1, 1)).unsqueeze(0).expand(
+            b, self.observation_length
+        )
         features = torch.stack([
             torch.log1p(D.clamp(min=0.0)),
             time,
@@ -152,7 +174,9 @@ class TransformerEpidemicEmbeddingPerStep(nn.Module):
             completeness,
         ], dim=-1)
         tokens = self.d_value_proj(features)
-        type_ids = torch.zeros(b, T, dtype=torch.long, device=D.device)
+        type_ids = torch.zeros(
+            b, self.observation_length, dtype=torch.long, device=D.device
+        )
         tokens = tokens + self.type_embedding(type_ids)
         tokens = tokens + self.d_pos_embedding(t).unsqueeze(0)
         padding_mask = observed_mask <= 0
@@ -160,23 +184,26 @@ class TransformerEpidemicEmbeddingPerStep(nn.Module):
 
     def _latent_queries(self, batch: int, device: torch.device) -> torch.Tensor:
         idx = self._latent_index.to(device)
-        latent_day = idx - (K_m - 1)
+        latent_day = idx - (self.k_m - 1)
         features = torch.stack([
-            latent_day.float().div(max(T - 1, 1)),
+            latent_day.float().div(max(self.observation_length - 1, 1)),
             (latent_day < 0).float(),
         ], dim=-1)
         queries = self.query_value_proj(features)
-        type_ids = torch.ones(N_DYN, dtype=torch.long, device=device)
+        type_ids = torch.ones(self.n_dyn, dtype=torch.long, device=device)
         queries = queries + self.type_embedding(type_ids)
         queries = queries + self.latent_pos_embedding(idx)
-        return queries.unsqueeze(0).expand(batch, N_DYN, self.d_model)
+        return queries.unsqueeze(0).expand(batch, self.n_dyn, self.d_model)
 
     def forward(self, D: torch.Tensor, observed_mask: torch.Tensor | None = None,
                 completeness: torch.Tensor | None = None) -> torch.Tensor:
         if D.dim() == 1:
             D = D.unsqueeze(0)
-        if D.shape[1] != T:
-            raise ValueError(f"expected D with length T={T}, got shape {tuple(D.shape)}")
+        if D.shape[1] != self.observation_length:
+            raise ValueError(
+                f"expected D with length T={self.observation_length}, "
+                f"got shape {tuple(D.shape)}"
+            )
         D = D.float()
         if observed_mask is None:
             observed_mask = torch.ones_like(D)

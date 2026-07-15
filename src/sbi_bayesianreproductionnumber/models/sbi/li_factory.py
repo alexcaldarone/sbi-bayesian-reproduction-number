@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from ...simulator.constants import K_m, N_DYN, T
 from .autoregressive_li_flow import LIFlow
 from .transformer_li_flow import TransformerLIFlow
 
@@ -15,6 +16,7 @@ def li_ctor_from_config(cfg: dict[str, Any]) -> tuple[str, dict[str, Any]]:
         return method, {
             "lstm_hidden": int(cfg.get("lstm_hidden", 128)),
             "gru_hidden": int(cfg.get("gru_hidden", 128)),
+            "n_dyn": int(cfg.get("n_dyn", N_DYN)),
         }
     if method == "li_transformer_flow":
         return method, {
@@ -27,6 +29,9 @@ def li_ctor_from_config(cfg: dict[str, Any]) -> tuple[str, dict[str, Any]]:
             "use_delay_bias": bool(cfg.get("use_delay_bias", True)),
             "gru_hidden": int(cfg.get("gru_hidden", 128)),
             "use_latent_self_attention": bool(cfg.get("use_latent_self_attention", False)),
+            "observation_length": int(cfg.get("observation_length", T)),
+            "k_m": int(cfg.get("k_m", K_m)),
+            "n_dyn": int(cfg.get("n_dyn", N_DYN)),
         }
     raise ValueError(f"unknown LI flow method: {method!r}")
 

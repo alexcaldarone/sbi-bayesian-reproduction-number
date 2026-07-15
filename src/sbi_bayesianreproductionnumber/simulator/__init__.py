@@ -1,5 +1,5 @@
 from .constants import K_m, K_w, LAM_NUMERIC_CAP, N_DYN, T
-from .data import compute_lam0_seed, load_ch_window, stl_smooth
+from .data import compute_lam0_seed, load_ch_range, load_ch_window, stl_smooth
 from .epidemic import (
     m,
     simulate_D,
@@ -22,6 +22,7 @@ __all__ = [
     "get_delay_distribution",
     "get_infectivity_profile",
     "load_ch_window",
+    "load_ch_range",
     "load_simulated_dataset",
     "m",
     "simulate_D",

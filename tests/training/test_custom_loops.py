@@ -40,3 +40,21 @@ def test_train_flow_batches_validation_evaluation():
     assert model.eval_batch_sizes
     assert max(model.eval_batch_sizes) <= batch
     assert sum(model.eval_batch_sizes) == int(0.4 * n)
+
+
+def test_train_flow_accepts_parent_disjoint_validation_data():
+    train_n, val_n, batch = 9, 5, 2
+    train = tuple(torch.zeros(train_n, width) for width in (5, 5, 3))
+    validation = tuple(torch.zeros(val_n, width) for width in (5, 5, 3))
+    model = RecordingFlow()
+    train_flow(
+        model,
+        (train[0], train[1]),
+        train[2],
+        n_epochs=1,
+        batch=batch,
+        device="cpu",
+        validation_data=((validation[0], validation[1]), validation[2]),
+    )
+    assert sum(model.eval_batch_sizes) == val_n
+    assert max(model.eval_batch_sizes) <= batch

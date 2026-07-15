@@ -7,6 +7,7 @@ import torch
 
 from sbi_bayesianreproductionnumber.simulator.data import (
     compute_lam0_seed,
+    load_ch_range,
     load_ch_window,
     stl_smooth,
 )
@@ -22,6 +23,15 @@ def test_load_ch_window_returns_requested_values(tmp_ch_csv):
     # entries = 100 + day_offset; non-CH (ZH=999) rows must be ignored
     expected = [info["entries_of"](info["start"] + timedelta(days=k)) for k in range(T)]
     assert torch.allclose(D, torch.tensor(expected, dtype=torch.float32))
+
+
+def test_load_ch_range_is_inclusive_and_returns_dates(tmp_ch_csv):
+    path, info = tmp_ch_csv
+    end = info["start"] + timedelta(days=4)
+    dates, D = load_ch_range(path, info["start"], end)
+    assert dates[0] == info["start"]
+    assert dates[-1] == end
+    assert D.tolist() == [100, 101, 102, 103, 104]
 
 
 def test_load_ch_window_missing_entry_asserts(tmp_ch_csv):
