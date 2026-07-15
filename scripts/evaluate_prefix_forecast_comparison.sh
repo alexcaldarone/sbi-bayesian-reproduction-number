@@ -6,7 +6,7 @@
 #SBATCH --cpus-per-task=4
 # 32G total with four CPUs; this cluster requires per-CPU memory requests.
 #SBATCH --mem-per-cpu=8G
-#SBATCH --gres=gpu:1
+#SBATCH --gpus=1
 
 set -euo pipefail
 mkdir -p logs
