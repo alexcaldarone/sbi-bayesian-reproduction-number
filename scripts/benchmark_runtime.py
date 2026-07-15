@@ -232,7 +232,10 @@ def main() -> None:
         raise ValueError(f"current fixed BayesFlow simulator geometry requires T={T}; got {args.T}")
     if not (args.bayesflow_checkpoint or args.flow_matching_checkpoint or args.mcmc_root):
         raise ValueError("provide at least one checkpoint or --mcmc-root")
-    device = "cuda" if args.device == "auto" and torch.cuda.is_available() else args.device
+    device = (
+        "cuda" if args.device == "auto" and torch.cuda.is_available()
+        else "cpu" if args.device == "auto" else args.device
+    )
     if device == "cuda" and not torch.cuda.is_available():
         device = "cpu"
     torch.manual_seed(args.seed)

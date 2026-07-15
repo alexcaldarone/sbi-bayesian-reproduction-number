@@ -114,7 +114,16 @@ def load_model(kind: str, ckpt_path: str, device: str = "cpu", *,
             int(sidecar.get("k_m", K_m)),
         )
 
-    ckpt = torch.load(ckpt_path, map_location=device)
+    # Some cluster runs were saved with the accelerator label ``auto``.  That
+    # label is not a standard torch device tag and older torch versions reject
+    # it before applying ``map_location``.  Loading storages on CPU first is
+    # portable; the reconstructed module is moved to the requested device below.
+    try:
+        ckpt = torch.load(ckpt_path, map_location=device)
+    except RuntimeError as error:
+        if "tagged with auto" not in str(error):
+            raise
+        ckpt = torch.load(ckpt_path, map_location=lambda storage, location: storage)
     ctor = ckpt.get("ctor", {})
     if kind == "flow_matching":
         from sbi_bayesianreproductionnumber.models.sbi import LIFlowMatchingPosterior
