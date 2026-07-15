@@ -203,11 +203,15 @@ diagnose <- function(states) {
     ess=as.numeric(ess[names(rhat)]),
     mcse=as.numeric(pooled_sd[names(rhat)] / sqrt(pmax(ess[names(rhat)], 1)))
   )
+  finite_rhat <- all(is.finite(frame$rhat))
+  finite_ess <- all(is.finite(frame$ess))
+  max_rhat <- if (finite_rhat) max(frame$rhat) else Inf
+  min_ess <- if (finite_ess) min(frame$ess) else 0
   list(
     frame=frame,
-    converged=all(is.finite(frame$rhat)) && max(frame$rhat) <= rhat_threshold &&
-      min(frame$ess) >= ess_threshold,
-    max_rhat=max(frame$rhat), min_ess=min(frame$ess)
+    converged=finite_rhat && finite_ess && max_rhat <= rhat_threshold &&
+      min_ess >= ess_threshold,
+    max_rhat=max_rhat, min_ess=min_ess
   )
 }
 
