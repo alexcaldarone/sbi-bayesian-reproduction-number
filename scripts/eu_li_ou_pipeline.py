@@ -53,12 +53,18 @@ from _common import (
     seed_all,
 )
 
-from sbi_bayesianreproductionnumber.evaluation.plots import savefig
+from sbi_bayesianreproductionnumber.evaluation.publication import (
+    BAYESFLOW_COLOR,
+    SQUARE_FIGSIZE,
+    apply_publication_style,
+    format_date_axis,
+    save_pdf,
+)
 from sbi_bayesianreproductionnumber.models.sbi.li_factory import (
     build_li_flow,
     li_ctor_from_config,
 )
-from sbi_bayesianreproductionnumber.simulator.constants import N_DYN, T
+from sbi_bayesianreproductionnumber.simulator.constants import K_m, N_DYN, T
 from sbi_bayesianreproductionnumber.simulator.data import (
     list_eu_countries,
     load_country_window,
@@ -167,7 +173,21 @@ def load_checkpoint(path, device):
     ckpt = torch.load(_resolve_under_repo(path), map_location=device)
     method = ckpt.get("method", "li_flow")
     model = build_li_flow(method, ckpt["ctor"]).to(device)
-    model.load_state_dict(ckpt["state_dict"])
+    state = ckpt["state_dict"]
+    # June 2026 checkpoints predate the shared encoder wrapper in
+    # EpidemicEmbeddingPerStep. Preserve their weights by mapping only the
+    # renamed front-end keys; current checkpoints pass through unchanged.
+    if any(key.startswith("embedding.block") or key.startswith("embedding.lstm")
+           for key in state):
+        state = {
+            (
+                key.replace("embedding.", "embedding.encoder.", 1)
+                if key.startswith("embedding.block") or key.startswith("embedding.lstm")
+                else key
+            ): value
+            for key, value in state.items()
+        }
+    model.load_state_dict(state)
     model.eval()
     print(f"[apply] loaded checkpoint {path} (method={method}, ctor={ckpt['ctor']})")
     return model
@@ -177,63 +197,76 @@ def load_checkpoint(path, device):
 
 
 def _band(samples):
-    """median + 95% band over axis 0. samples: (n_post, N_DYN). Returns (med, lo, hi)."""
+    """Median and central 90% interval over posterior draws."""
     return (np.quantile(samples, 0.5, axis=0),
-            np.quantile(samples, 0.025, axis=0),
-            np.quantile(samples, 0.975, axis=0))
+            np.quantile(samples, 0.05, axis=0),
+            np.quantile(samples, 0.95, axis=0))
 
 
-def _plot_band(ax, samples, color, label, ylabel, *, hline=None):
+def _latent_dates(window_start, n):
+    start = pd.Timestamp(window_start) - pd.Timedelta(days=K_m - 1)
+    return pd.date_range(start, periods=n, freq="D")
+
+
+def _plot_band(ax, dates, samples, label, ylabel):
     med, lo, hi = _band(samples)
-    x = np.arange(samples.shape[1])
-    ax.fill_between(x, lo, hi, alpha=0.25, color=color)
-    ax.plot(x, med, color=color, lw=2, label=label)
-    if hline is not None:
-        ax.axhline(hline, color="black", lw=0.8, ls="--")
-    ax.set_xlabel("paper day index")
+    ax.fill_between(
+        dates, lo, hi, alpha=0.18, color=BAYESFLOW_COLOR, linewidth=0,
+        label="90% posterior interval",
+    )
+    ax.plot(dates, med, color=BAYESFLOW_COLOR, lw=1.6, label=label)
     ax.set_ylabel(ylabel)
+    format_date_axis(ax)
 
 
 def plot_country(country, R_s, I_s, window_start, method_label, plots_dir):
-    fig, axes = plt.subplots(1, 2, figsize=(13, 4.5))
-    _plot_band(axes[0], R_s, "steelblue", "posterior", r"$R_e(t)$", hline=1.0)
-    axes[0].set_title(f"{country} — $R_e(t)$  (window {window_start}, {method_label})")
-    _plot_band(axes[1], I_s, "darkorange", "posterior", "infections $I(t)$")
-    axes[1].set_title(f"{country} — infections $I(t)$")
-    for ax in axes:
-        ax.legend(fontsize=8)
+    del method_label
+    dates = _latent_dates(window_start, R_s.shape[1])
+    fig, axes = plt.subplots(2, 1, figsize=SQUARE_FIGSIZE, sharex=True)
+    _plot_band(axes[0], dates, R_s, "posterior median", r"$R_{e,t}$")
+    _plot_band(axes[1], dates, I_s, "posterior median", "infections")
+    axes[0].legend(loc="upper left")
+    axes[-1].set_xlabel("date")
+    fig.suptitle(country)
     fig.tight_layout()
-    savefig(fig, plots_dir / f"{country}.png")
-    plt.close(fig)
+    save_pdf(fig, plots_dir / country, preserve_page_size=True)
 
 
 def plot_grid(median_R, window_start, plots_dir):
     countries = sorted(median_R)
     n = len(countries)
-    side = int(np.ceil(np.sqrt(n)))
-    fig, axes = plt.subplots(side, side, figsize=(3.2 * side, 2.4 * side), squeeze=False)
-    x = np.arange(N_DYN)
+    ncols = 2
+    nrows = int(np.ceil(n / ncols))
+    fig, axes = plt.subplots(
+        nrows, ncols, figsize=(7.2, 1.58 * nrows),
+        sharex=True, sharey=True, squeeze=False,
+    )
+    dates = _latent_dates(window_start, N_DYN)
     for k, country in enumerate(countries):
-        ax = axes[k // side, k % side]
-        ax.plot(x, median_R[country], color="steelblue", lw=1.5)
-        ax.axhline(1.0, color="black", lw=0.6, ls="--")
-        ax.set_title(country, fontsize=8)
-        ax.tick_params(labelsize=6)
-    for k in range(n, side * side):
-        axes[k // side, k % side].axis("off")
-    fig.suptitle(f"Median $R_e(t)$ across countries (window {window_start})", fontsize=12)
-    fig.tight_layout(rect=(0, 0, 1, 0.98))
-    savefig(fig, plots_dir / "grid_R_median.png")
-    plt.close(fig)
+        ax = axes[k // ncols, k % ncols]
+        ax.plot(dates, median_R[country], color=BAYESFLOW_COLOR, lw=1.35)
+        ax.set_title(country, loc="left")
+        if k % ncols == 0:
+            ax.set_ylabel(r"$R_{e,t}$")
+        format_date_axis(ax)
+    for k in range(n, nrows * ncols):
+        axes[k // ncols, k % ncols].axis("off")
+    fig.tight_layout()
+    save_pdf(fig, plots_dir / "grid_R_median")
 
 
-def save_posterior_csv(country, R_s, I_s, posterior_dir):
+def save_posterior_csv(country, R_s, I_s, window_start, posterior_dir):
     r_med, r_lo, r_hi = _band(R_s)
     i_med, i_lo, i_hi = _band(I_s)
     pd.DataFrame({
         "day": np.arange(N_DYN),
+        "date": _latent_dates(window_start, N_DYN),
         "R_q05": r_lo, "R_q50": r_med, "R_q95": r_hi,
         "I_q05": i_lo, "I_q50": i_med, "I_q95": i_hi,
+        "lower_quantile": 0.05,
+        "center_quantile": 0.50,
+        "upper_quantile": 0.95,
+        "central_coverage": 0.90,
     }).to_csv(posterior_dir / f"{country}.csv", index=False)
 
 
@@ -269,7 +302,9 @@ def apply_to_countries(model, args, device, run_dir):
             R_s = torch.exp(L_s).cpu().numpy()
             I_s = I_s.cpu().numpy()
             plot_country(country, R_s, I_s, window_start, method_label, plots_dir)
-            save_posterior_csv(country, R_s, I_s, posterior_dir)
+            save_posterior_csv(
+                country, R_s, I_s, window_start, posterior_dir
+            )
             median_R[country] = np.quantile(R_s, 0.5, axis=0)
             print(f"[apply]   {country}: ok ({method_label})")
         except Exception as exc:  # noqa: BLE001 - one bad country shouldn't kill the run
@@ -286,6 +321,7 @@ def apply_to_countries(model, args, device, run_dir):
 
 def main():
     args = parse_args()
+    apply_publication_style()
     device = resolve_device(args.device)
     seed_all(args.seed)
     if args.results_dir:
