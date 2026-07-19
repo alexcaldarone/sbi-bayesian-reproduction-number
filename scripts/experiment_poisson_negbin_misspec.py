@@ -19,7 +19,6 @@ import sys
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.dates as mdates  # noqa: E402
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
@@ -41,6 +40,16 @@ from sbi_bayesianreproductionnumber.evaluation.paper_metrics import (  # noqa: E
     sliced_wasserstein,
     trajectory_metrics,
 )
+from sbi_bayesianreproductionnumber.evaluation.publication import (  # noqa: E402
+    BAYESFLOW_COLOR,
+    CFM_COLOR,
+    MCMC_COLOR,
+    TWO_PANEL_FIGSIZE,
+    TRUTH_COLOR,
+    apply_publication_style,
+    format_date_axis,
+    save_pdf,
+)
 from sbi_bayesianreproductionnumber.simulator.constants import (  # noqa: E402
     K_m,
     LAM_NUMERIC_CAP,
@@ -51,14 +60,35 @@ from sbi_bayesianreproductionnumber.simulator.latent_process import prior_mean_c
 
 
 METHOD_LABELS = {
-    "bayesflow": "BayesFlow CNN–LSTM + MAF",
-    "flow_matching": "Flow matching",
+    "bayesflow": "BayesFlow CNN-LSTM + MAF",
+    "flow_matching": "Conditional flow matching",
     "mcmc_ar1_poisson": "MCMC, assumed Poisson",
     "mcmc_ar1_oracle": "MCMC, oracle NegBin",
     "mcmc_rw_poisson": "RW MCMC, assumed Poisson",
     "mcmc_rw_oracle": "RW MCMC, oracle NegBin",
 }
-COLORS = dict(zip(METHOD_LABELS, ("#1f77b4", "#d95f02", "#2ca02c", "#9467bd", "#8c564b", "#e377c2")))
+COLORS = {
+    "bayesflow": BAYESFLOW_COLOR,
+    "flow_matching": CFM_COLOR,
+    "mcmc_ar1_poisson": MCMC_COLOR,
+    "mcmc_ar1_oracle": MCMC_COLOR,
+    "mcmc_rw_poisson": MCMC_COLOR,
+    "mcmc_rw_oracle": MCMC_COLOR,
+}
+LINESTYLES = {
+    "bayesflow": "-",
+    "flow_matching": "-",
+    "mcmc_ar1_poisson": "-",
+    "mcmc_ar1_oracle": "--",
+    "mcmc_rw_poisson": ":",
+    "mcmc_rw_oracle": "-.",
+}
+EXAMPLE_LABELS = {
+    "bayesflow": "BayesFlow",
+    "flow_matching": "CFM",
+    "mcmc_ar1_poisson": "MCMC (Poisson)",
+    "mcmc_ar1_oracle": "MCMC (oracle NegBin)",
+}
 
 
 @dataclass(frozen=True)
@@ -205,7 +235,13 @@ def sample_neural(args) -> None:
             np.savez_compressed(out / f"{setting.slug}.npz", L=L, I=I)
 
 
-def _load_method(args, method: str, setting: str) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def _load_method(
+    args,
+    method: str,
+    setting: str,
+    *,
+    converged_only: bool = True,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     if method in {"bayesflow", "flow_matching"}:
         path = args.output_dir / "posterior" / method / f"{setting}.npz"
         if not path.exists():
@@ -218,7 +254,7 @@ def _load_method(args, method: str, setting: str) -> tuple[np.ndarray, np.ndarra
         if not (path / "completed.flag").exists():
             continue
         posterior = load_mcmc_posterior(path)
-        if posterior.converged:
+        if posterior.converged or not converged_only:
             L.append(posterior.L)
             I.append(posterior.I)
             indices.append(index)
@@ -229,7 +265,6 @@ def _load_method(args, method: str, setting: str) -> tuple[np.ndarray, np.ndarra
 
 def summarize(args) -> None:
     metric_rows: list[dict] = []
-    diagnostic_rows: list[dict] = []
     for setting in args.settings:
         truths = [np.load(_dataset_path(args.output_dir, setting.slug, i))
                   for i in range(args.n_datasets)]
@@ -293,28 +328,20 @@ def summarize(args) -> None:
                                     "n_datasets": len(shared),
                                     **posterior_agreement(candidate, reference)})
 
-        plot_examples(args, setting, truths[0], available)
-        for method in ("mcmc_ar1_poisson", "mcmc_ar1_oracle", "mcmc_rw_poisson", "mcmc_rw_oracle"):
-            records = []
-            for index in range(args.n_datasets):
-                path = args.output_dir / "mcmc" / method / setting.slug / f"dataset_{index:03d}/metadata.json"
-                if path.exists():
-                    records.append(json.loads(path.read_text()))
-            if records:
-                diagnostic_rows.append({
-                    "setting": setting.slug, "method": method,
-                    "n_completed": len(records),
-                    "n_converged": sum(bool(row["converged"]) for row in records),
-                    "convergence_failure_rate": np.mean([not bool(row["converged"]) for row in records]),
-                    "max_rhat_median": np.median([float(row["max_rhat"]) for row in records]),
-                    "min_ess_median": np.median([float(row["min_ess"]) for row in records]),
-                    "wall_seconds_median": np.median([float(row["wall_seconds"]) for row in records]),
-                })
+        plot_available = dict(available)
+        for method in ("mcmc_ar1_poisson", "mcmc_ar1_oracle"):
+            if method in plot_available:
+                continue
+            L, I, indices = _load_method(
+                args, method, setting.slug, converged_only=False
+            )
+            if len(indices):
+                plot_available[method] = (L, I, indices)
+        plot_examples(args, setting, truths, plot_available)
     tables = args.output_dir / "tables"
     tables.mkdir(parents=True, exist_ok=True)
     metrics = pd.DataFrame(metric_rows)
     metrics.to_csv(tables / "misspecification_metrics.csv", index=False)
-    pd.DataFrame(diagnostic_rows).to_csv(tables / "mcmc_diagnostics.csv", index=False)
     plot_metric_curves(args, metrics)
 
 
@@ -322,36 +349,59 @@ def _dates(args) -> pd.DatetimeIndex:
     return pd.date_range(args.start_date - pd.Timedelta(days=K_m - 1), periods=N_DYN, freq="D")
 
 
-def plot_examples(args, setting: Setting, truth, methods) -> None:
+def plot_examples(args, setting: Setting, truths, methods) -> None:
     if not methods:
         return
+    plot_methods = [
+        method for method in (
+            "bayesflow",
+            "flow_matching",
+            "mcmc_ar1_poisson",
+            "mcmc_ar1_oracle",
+        )
+        if method in methods
+    ]
+    shared = set(range(args.n_datasets))
+    for method in plot_methods:
+        shared.intersection_update(methods[method][2].tolist())
+    if not shared:
+        raise ValueError(
+            f"{setting.slug} has no dataset shared by all principal methods"
+        )
+    dataset_index = min(shared)
+    truth = truths[dataset_index]
     dates = _dates(args)
-    fig, axes = plt.subplots(1, 2, figsize=(10.4, 5.2))
+    fig, axes = plt.subplots(1, 2, figsize=TWO_PANEL_FIGSIZE)
     for ax, target in zip(axes, ("R", "I")):
         truth_values = np.exp(truth["L"]) if target == "R" else truth["I"]
-        ax.plot(dates, truth_values, color="black", lw=1.4, label="simulated truth")
-        for method, (L, I, indices) in methods.items():
-            position = np.flatnonzero(indices == 0)
-            if not len(position):
-                continue
+        ax.plot(
+            dates, truth_values, color=TRUTH_COLOR, lw=1.4,
+            label="simulated truth",
+        )
+        for method in plot_methods:
+            L, I, indices = methods[method]
+            position = np.flatnonzero(indices == dataset_index)
             samples = np.exp(L[position[0]]) if target == "R" else I[position[0]]
             q05, q50, q95 = np.quantile(samples, [0.05, 0.5, 0.95], axis=0)
-            ax.fill_between(dates, q05, q95, color=COLORS[method], alpha=0.09)
-            ax.plot(dates, q50, color=COLORS[method], lw=1.25, label=METHOD_LABELS[method])
+            ax.fill_between(
+                dates, q05, q95, color=COLORS[method],
+                alpha=0.11 if method in {"bayesflow", "flow_matching"} else 0.045,
+                linewidth=0,
+            )
+            ax.plot(
+                dates, q50, color=COLORS[method], lw=1.35,
+                ls=LINESTYLES[method], label=EXAMPLE_LABELS[method],
+            )
         ax.set_ylabel(r"$R_{e,t}$" if target == "R" else "infections")
         ax.set_xlabel("date")
-        locator = mdates.AutoDateLocator(minticks=3, maxticks=6)
-        ax.xaxis.set_major_locator(locator)
-        ax.xaxis.set_major_formatter(mdates.ConciseDateFormatter(locator))
+        format_date_axis(ax)
         ax.set_box_aspect(1)
-    axes[0].legend(fontsize=6.5)
+    axes[0].legend(ncol=1, loc="upper left")
     fig.suptitle(setting.label)
     fig.tight_layout()
     out = args.output_dir / "figures/examples"
     out.mkdir(parents=True, exist_ok=True)
-    fig.savefig(out / f"{setting.slug}.pdf", bbox_inches="tight")
-    fig.savefig(out / f"{setting.slug}.png", bbox_inches="tight")
-    plt.close(fig)
+    save_pdf(fig, out / setting.slug)
 
 
 def plot_metric_curves(args, frame: pd.DataFrame) -> None:
@@ -371,24 +421,25 @@ def plot_metric_curves(args, frame: pd.DataFrame) -> None:
             for col, metric in enumerate(("rmse", "coverage90")):
                 values = [target_block.loc[item, metric] if item in target_block.index else np.nan
                           for item in order]
-                axes[row, col].plot(x, values, marker="o", lw=1.3,
-                                    color=COLORS[method], label=METHOD_LABELS[method])
+                axes[row, col].plot(
+                    x, values, marker="o", lw=1.3,
+                    ls=LINESTYLES[method], color=COLORS[method],
+                    label=METHOD_LABELS[method],
+                )
     axes[0, 0].set_title(r"$R$: median RMSE")
     axes[0, 1].set_title(r"$R$: 90% coverage")
     axes[1, 0].set_title(r"$\log(1+I)$: median RMSE")
     axes[1, 1].set_title(r"$\log(1+I)$: 90% coverage")
     for ax in axes[:, 1]:
-        ax.axhline(0.9, color="black", lw=0.8, alpha=0.5)
+        ax.axhline(0.9, color=TRUTH_COLOR, lw=0.8, alpha=0.5)
         ax.set_ylim(0, 1)
     for ax in axes[-1]:
         ax.set_xticks(x, labels, rotation=25, ha="right")
-    axes[0, 0].legend(fontsize=6.5)
+    axes[0, 0].legend(ncol=2, loc="upper left")
     fig.tight_layout()
     out = args.output_dir / "figures"
     out.mkdir(parents=True, exist_ok=True)
-    fig.savefig(out / "misspecification_summary.pdf", bbox_inches="tight")
-    fig.savefig(out / "misspecification_summary.png", bbox_inches="tight")
-    plt.close(fig)
+    save_pdf(fig, out / "misspecification_summary")
 
 
 def parse_args() -> argparse.Namespace:
@@ -428,6 +479,7 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> None:
     args = parse_args()
+    apply_publication_style()
     if args.stage in {"prepare", "all"}:
         prepare(args)
     if args.stage in {"neural", "all"}:
