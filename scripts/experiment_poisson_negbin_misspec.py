@@ -357,7 +357,6 @@ def plot_examples(args, setting: Setting, truths, methods) -> None:
             "bayesflow",
             "flow_matching",
             "mcmc_ar1_poisson",
-            "mcmc_ar1_oracle",
         )
         if method in methods
     ]
@@ -407,7 +406,10 @@ def plot_examples(args, setting: Setting, truths, methods) -> None:
 def plot_metric_curves(args, frame: pd.DataFrame) -> None:
     if frame.empty:
         return
-    direct = frame[frame["target"].isin(["R", "log1pI"])]
+    direct = frame[
+        frame["target"].isin(["R", "log1pI"])
+        & (frame["method"] != "mcmc_ar1_oracle")
+    ]
     order = [setting.slug for setting in args.settings]
     x = np.arange(len(order))
     labels = [setting.label.replace("NegBin ", "") for setting in args.settings]
