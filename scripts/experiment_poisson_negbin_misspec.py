@@ -412,12 +412,21 @@ def _dates(args) -> pd.DatetimeIndex:
 def plot_examples(args, setting: Setting, truth, methods) -> None:
     if not methods:
         return
+    plot_methods = [
+        method for method in (
+            "bayesflow",
+            "flow_matching",
+            "mcmc_ar1_poisson",
+        )
+        if method in methods
+    ]
     dates = _dates(args)
     fig, axes = plt.subplots(1, 2, figsize=(10.4, 5.2))
     for ax, target in zip(axes, ("R", "I")):
         truth_values = np.exp(truth["L"]) if target == "R" else truth["I"]
         ax.plot(dates, truth_values, color="black", lw=1.4, label="simulated truth")
-        for method, (L, I, indices) in methods.items():
+        for method in plot_methods:
+            L, I, indices = methods[method]
             position = np.flatnonzero(indices == 0)
             if not len(position):
                 continue
@@ -454,7 +463,10 @@ def plot_examples(args, setting: Setting, truth, methods) -> None:
 def plot_metric_curves(args, frame: pd.DataFrame) -> None:
     if frame.empty:
         return
-    direct = frame[frame["target"].isin(["R", "log1pI"])]
+    direct = frame[
+        frame["target"].isin(["R", "log1pI"])
+        & (frame["method"] != "mcmc_ar1_oracle")
+    ]
     order = [setting.slug for setting in args.settings]
     x = np.arange(len(order))
     labels = [setting.label.replace("NegBin ", "") for setting in args.settings]
