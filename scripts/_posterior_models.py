@@ -102,6 +102,17 @@ def load_model(kind: str, ckpt_path: str, device: str = "cpu", *,
                 posterior = pickle.load(f)
         finally:
             torch.load = original_torch_load
+        # Transformer-summary checkpoints created before geometry was made
+        # configurable do not carry these three plain-Python attributes.  Their
+        # values are nevertheless fixed by the serialized positional embeddings,
+        # so restoring them changes no weights or computations.
+        embedding = getattr(getattr(posterior, "posterior_estimator", None), "net", None)
+        embedding = getattr(embedding, "_embedding_net", None)
+        per_step = getattr(embedding, "per_step", None)
+        if per_step is not None and not hasattr(per_step, "observation_length"):
+            per_step.observation_length = int(per_step.d_pos_embedding.num_embeddings)
+            per_step.n_dyn = int(per_step.latent_pos_embedding.num_embeddings)
+            per_step.k_m = per_step.n_dyn - per_step.observation_length + 1
         sidecar_path = Path(ckpt_path).with_suffix(".json")
         sidecar = json.loads(sidecar_path.read_text()) if sidecar_path.exists() else {}
         return LoadedModel(
