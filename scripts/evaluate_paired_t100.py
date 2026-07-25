@@ -41,7 +41,7 @@ from sbi_bayesianreproductionnumber.simulator.latent_process import prior_mean_c
 MODEL_COLORS = {
     "BayesFlow CNN-LSTM + MAF": "#1f77b4",
     "Direct conditional flow matching": "#d95f02",
-    "BayesFlow transformer without delay bias + MAF": "#9467bd",
+    "BayesFlow Transformer + MAF": "#9467bd",
 }
 CHANNELS = ("L", "R", "log1p_I")
 
@@ -67,6 +67,24 @@ def _repair_legacy_embedding(posterior: object) -> None:
             module, "use_latent_self_attention"
         ):
             module.use_latent_self_attention = False
+        if name == "TransformerEpidemicEmbeddingPerStep":
+            # Older pickles predate the explicit sequence-length attributes and
+            # used non-persistent positional buffers. Recover their dimensions
+            # from the learned embedding tables so the frozen checkpoint can be
+            # evaluated by the current implementation.
+            if not hasattr(module, "observation_length"):
+                module.observation_length = int(module.d_pos_embedding.num_embeddings)
+            if not hasattr(module, "n_dyn"):
+                module.n_dyn = int(module.latent_pos_embedding.num_embeddings)
+            if not hasattr(module, "k_m"):
+                module.k_m = module.n_dyn - module.observation_length + 1
+            for buffer_name, value in (
+                ("_d_time", torch.arange(module.observation_length)),
+                ("_latent_index", torch.arange(module.n_dyn)),
+                ("_delay_bias", module._build_delay_bias(-5.0)),
+            ):
+                if not hasattr(module, buffer_name):
+                    module.register_buffer(buffer_name, value, persistent=False)
         if name == "TransformerEpidemicEmbedding":
             if not hasattr(module, "num_summary_tokens"):
                 module.num_summary_tokens = 1
@@ -300,11 +318,30 @@ def run(args: argparse.Namespace) -> Path:
         raise ValueError("this primary paired evaluator is intentionally fixed at T=100")
     seed_all(args.seed)
     device = resolve_device(args.device)
-    bayesflow, bayesflow_checkpoint = _load_bayesflow(args.bayesflow_run, device)
-    flow, flow_checkpoint = _load_flow(args.flow_matching_run, device)
+    requested = {item.strip() for item in args.models.split(",") if item.strip()}
+    allowed = {"bayesflow", "flow_matching", "transformer"}
+    unknown = requested.difference(allowed)
+    if not requested or unknown:
+        raise ValueError(
+            f"--models must be a comma-separated subset of {sorted(allowed)}; "
+            f"got {sorted(requested)}"
+        )
+
+    bayesflow = None
+    bayesflow_checkpoint = None
+    if "bayesflow" in requested:
+        bayesflow, bayesflow_checkpoint = _load_bayesflow(args.bayesflow_run, device)
+    flow = None
+    flow_checkpoint = None
+    if "flow_matching" in requested:
+        flow, flow_checkpoint = _load_flow(args.flow_matching_run, device)
     transformer = None
     transformer_checkpoint = None
-    if args.bayesflow_transformer_run:
+    if "transformer" in requested:
+        if not args.bayesflow_transformer_run:
+            raise ValueError(
+                "--bayesflow-transformer-run is required when --models includes transformer"
+            )
         transformer, transformer_checkpoint = _load_bayesflow(
             args.bayesflow_transformer_run, device
         )
@@ -319,33 +356,36 @@ def run(args: argparse.Namespace) -> Path:
     (out_dir / "figures").mkdir(exist_ok=True)
 
     accum = defaultdict(lambda: defaultdict(list))
-    active_models = [
-        "BayesFlow CNN-LSTM + MAF",
-        "Direct conditional flow matching",
-    ]
+    active_models = []
+    if bayesflow is not None:
+        active_models.append("BayesFlow CNN-LSTM + MAF")
+    if flow is not None:
+        active_models.append("Direct conditional flow matching")
     if transformer is not None:
-        active_models.append("BayesFlow transformer without delay bias + MAF")
+        active_models.append("BayesFlow Transformer + MAF")
     examples: dict[str, list[dict[str, np.ndarray]]] = {
         model: [] for model in active_models
     }
     for case in range(args.n_test):
         model_samples = {}
-        torch.manual_seed(args.posterior_seed + case)
-        model_samples["BayesFlow CNN-LSTM + MAF"] = _sample_bayesflow(
-            bayesflow, D[case], args.n_post, device
-        )
-        torch.manual_seed(args.posterior_seed + 100_000 + case)
-        model_samples["Direct conditional flow matching"] = _sample_flow(
-            flow,
-            D[case],
-            args.n_post,
-            args.n_ode_steps,
-            args.sample_batch,
-            device,
-        )
+        if bayesflow is not None:
+            torch.manual_seed(args.posterior_seed + case)
+            model_samples["BayesFlow CNN-LSTM + MAF"] = _sample_bayesflow(
+                bayesflow, D[case], args.n_post, device
+            )
+        if flow is not None:
+            torch.manual_seed(args.posterior_seed + 100_000 + case)
+            model_samples["Direct conditional flow matching"] = _sample_flow(
+                flow,
+                D[case],
+                args.n_post,
+                args.n_ode_steps,
+                args.sample_batch,
+                device,
+            )
         if transformer is not None:
             torch.manual_seed(args.posterior_seed + 200_000 + case)
-            model_samples["BayesFlow transformer without delay bias + MAF"] = (
+            model_samples["BayesFlow Transformer + MAF"] = (
                 _sample_bayesflow(transformer, D[case], args.n_post, device)
             )
         for model, (L_samples, I_samples) in model_samples.items():
@@ -363,6 +403,14 @@ def run(args: argparse.Namespace) -> Path:
         print(f"paired posterior {case + 1}/{args.n_test}")
 
     summary, daily = _aggregate(accum, args.n_post)
+    if args.base_summary:
+        base = pd.read_csv(args.base_summary)
+        replacement_keys = set(zip(summary["model"], summary["channel"]))
+        keep = [
+            (model, channel) not in replacement_keys
+            for model, channel in zip(base["model"], base["channel"])
+        ]
+        summary = pd.concat([base.loc[keep], summary], ignore_index=True)
     summary.to_csv(out_dir / "paired_t100_summary.csv", index=False)
     daily.to_csv(out_dir / "paired_t100_per_day.csv", index=False)
     np.savez_compressed(
@@ -402,8 +450,20 @@ def main() -> None:
     parser.add_argument(
         "--bayesflow-transformer-run",
         default="",
-        help=("optional completed no-delay-bias transformer BayesFlow run; when supplied, "
+        help=("optional completed Transformer BayesFlow run; when supplied, "
               "it is evaluated on the same paired test set and added to the table"),
+    )
+    parser.add_argument(
+        "--models",
+        default="bayesflow,flow_matching",
+        help=("comma-separated models to evaluate: bayesflow, flow_matching, "
+              "transformer; use transformer alone to avoid recomputing existing rows"),
+    )
+    parser.add_argument(
+        "--base-summary",
+        default="",
+        help=("optional existing paired_t100_summary.csv whose non-overlapping rows "
+              "are retained in the output table"),
     )
     parser.add_argument("--T", type=int, default=100)
     parser.add_argument("--n-test", type=int, default=200)
