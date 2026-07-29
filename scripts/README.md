@@ -148,6 +148,50 @@ All three Python entry points provide `--smoke`. The simulator and evaluation
 screen the requested length grid and write their full configuration alongside
 metrics, checkpoints, source-window metadata, and plots.
 
+### Fixed-horizon scaling experiment
+
+This workflow trains separate fixed-horizon \textit{BayesFlow} CNN--BiLSTM--MAF
+and conditional flow-matching (CFM) posteriors at
+`T=100,200,308,400,500`. It is independent of the rolling-window workflow.
+Every method and training seed at a given horizon reads the same frozen train,
+validation, and test tensors.
+
+```bash
+mkdir -p logs
+
+# Submit simulation, 30 neural training jobs, 30 evaluations, and aggregation.
+bash scripts/submit_horizon_scaling.sh
+```
+
+The deterministic outputs are written below
+`data/simulated/horizon_scaling/Txxxx` and
+`results/horizon_scaling/{models,evaluation,summary}`. Completed tasks are
+resumable through their `completed.flag` files. The summary directory contains
+per-epidemic metrics, seed-aware bootstrap standard errors, timing tables, and
+paper-ready PDF/PNG figures.
+
+After a rolling-window evaluation has completed, its marginal curve can be
+added to the optional direct-versus-rolling Swiss figure by rerunning only the
+summary job:
+
+```bash
+sbatch scripts/summarize_horizon_scaling.sh \
+  --rolling-marginal "BayesFlow=results/rolling_window_evaluation/<run>/swiss_discrete_nf_marginals.csv" \
+  --rolling-marginal "CFM=results/rolling_window_evaluation/<run>/swiss_flow_matching_marginals.csv"
+```
+
+Run the optional `T=1000` stress test separately after the default grid has
+completed:
+
+```bash
+HORIZONS=1000 bash scripts/submit_horizon_scaling.sh
+```
+
+A local end-to-end smoke run can be assembled from the individual Python
+entry points using `--smoke`; the flag reduces network size, epochs, posterior
+draws, timing repetitions, and split sizes while preserving all output paths
+and checkpoint reload steps.
+
 ### Diagnostics / experiments
 `prior_predictive_check.py`, `sbc_*`, `experiment_*`, `train_sbi_ou.py`, and
 `real_data_based_epidemic.py` are standalone research/diagnostic scripts.

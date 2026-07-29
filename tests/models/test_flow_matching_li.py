@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from unittest.mock import patch
+
 import torch
 
 from sbi_bayesianreproductionnumber.models.sbi import LIFlowMatchingPosterior
@@ -76,3 +78,29 @@ def test_flow_matching_standardizer_ignores_padded_tokens():
     valid = theta[theta_mask]
     assert torch.allclose(model.theta_mean, valid.mean(dim=0))
     assert torch.allclose(model.theta_std, valid.std(dim=0, unbiased=False).clamp_min(1e-4))
+
+
+def test_cached_vector_field_matches_public_vector_field():
+    model = _model().eval()
+    D = (torch.rand(2, 12) * 10).float()
+    d_mask = torch.ones_like(D, dtype=torch.bool)
+    n_dyn = D.shape[1] + K_m - 1
+    theta_mask = torch.ones(2, n_dyn, dtype=torch.bool)
+    z = torch.randn(2, n_dyn, 2)
+    s = torch.tensor([0.2, 0.8])
+
+    direct = model.vector_field(s, z, D, theta_mask, d_mask)
+    encoded = model.encode_d(D, d_mask)
+    cached = model._vector_field_from_encoded(
+        s, z, encoded, theta_mask, d_mask, model._lengths(d_mask)
+    )
+    assert torch.allclose(direct, cached, atol=1e-6, rtol=1e-6)
+
+
+def test_sampling_encodes_detection_once_across_steps_and_chunks():
+    model = _model().eval()
+    D = torch.rand(12) * 10
+    with patch.object(model, "encode_d", wraps=model.encode_d) as encode:
+        L, I = model.sample(D, n_samples=5, n_steps=3, max_batch=2)
+    assert encode.call_count == 1
+    assert L.shape == I.shape == (5, 12 + K_m - 1)

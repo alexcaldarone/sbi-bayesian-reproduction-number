@@ -134,14 +134,36 @@ class LIFlowMatchingPosterior(nn.Module):
         z = z.float()
         theta_mask = self._as_batch(theta_mask).to(device=z.device, dtype=torch.bool)
         d_mask = self._as_batch(d_mask).to(device=D.device, dtype=torch.bool)
+        d_encoded = self.encode_d(D, d_mask)
+        d_lengths = self._lengths(d_mask).to(z.dtype)
+        return self._vector_field_from_encoded(
+            s, z, d_encoded, theta_mask, d_mask, d_lengths
+        )
+
+    def _vector_field_from_encoded(
+        self,
+        s: torch.Tensor,
+        z: torch.Tensor,
+        d_encoded: torch.Tensor,
+        theta_mask: torch.Tensor,
+        d_mask: torch.Tensor,
+        d_lengths: torch.Tensor,
+    ) -> torch.Tensor:
+        """Predict velocity using a precomputed detection representation."""
+        z = z.float()
+        theta_mask = self._as_batch(theta_mask).to(device=z.device, dtype=torch.bool)
+        d_mask = self._as_batch(d_mask).to(device=z.device, dtype=torch.bool)
+        d_encoded = self._as_batch(d_encoded).to(device=z.device, dtype=z.dtype)
+        d_lengths = d_lengths.to(device=z.device, dtype=z.dtype).reshape(-1)
         batch, n_max, _ = z.shape
 
         if s.dim() == 0:
             s = s.expand(batch)
         s = s.to(device=z.device, dtype=z.dtype).view(batch)
-
-        d_encoded = self.encode_d(D, d_mask)
-        d_lengths = self._lengths(d_mask).to(z.dtype)
+        if d_encoded.shape[0] != batch or d_mask.shape[0] != batch:
+            raise ValueError("encoded detections and masks must match the latent batch")
+        if d_lengths.numel() != batch:
+            raise ValueError("one detection length is required per latent batch element")
         latent_idx = torch.arange(n_max, device=z.device, dtype=z.dtype)
         latent_day = latent_idx.unsqueeze(0) - float(self.k_m - 1)
         latent_time = latent_day / (d_lengths[:, None] - 1.0).clamp_min(1.0)
@@ -191,32 +213,58 @@ class LIFlowMatchingPosterior(nn.Module):
         D = self._as_batch(D).float()
         if D.shape[0] != 1:
             raise ValueError("sample() expects a single observation D")
+        d_mask = torch.ones_like(D, dtype=torch.bool)
+        # D is fixed throughout the ODE and across posterior-draw chunks.  Cache
+        # its Transformer representation once rather than recomputing it at
+        # every Euler step.
+        d_encoded = self.encode_d(D, d_mask)
+        d_lengths = self._lengths(d_mask).to(D.dtype)
         if max_batch is None or max_batch >= n_samples:
-            return self._sample_chunk(D, n_samples, n_steps)
+            return self._sample_chunk(
+                D, n_samples, n_steps, d_encoded, d_mask, d_lengths
+            )
         L_parts, I_parts = [], []
         remaining = n_samples
         while remaining > 0:
             n = min(max_batch, remaining)
-            L_c, I_c = self._sample_chunk(D, n, n_steps)
+            L_c, I_c = self._sample_chunk(
+                D, n, n_steps, d_encoded, d_mask, d_lengths
+            )
             L_parts.append(L_c)
             I_parts.append(I_c)
             remaining -= n
         return torch.cat(L_parts, dim=0), torch.cat(I_parts, dim=0)
 
     @torch.no_grad()
-    def _sample_chunk(self, D: torch.Tensor, n_samples: int, n_steps: int
-                      ) -> tuple[torch.Tensor, torch.Tensor]:
+    def _sample_chunk(
+        self,
+        D: torch.Tensor,
+        n_samples: int,
+        n_steps: int,
+        d_encoded: torch.Tensor | None = None,
+        d_mask_single: torch.Tensor | None = None,
+        d_lengths_single: torch.Tensor | None = None,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
         """Integrate ``n_samples`` draws for a single observation ``D`` (shape ``(1, T)``)."""
         valid_t = int(D.shape[1])
         n_dyn = valid_t + self.k_m - 1
-        D_rep = D.expand(n_samples, -1).contiguous()
-        d_mask = torch.ones(n_samples, valid_t, dtype=torch.bool, device=D.device)
+        if d_mask_single is None:
+            d_mask_single = torch.ones_like(D, dtype=torch.bool)
+        if d_encoded is None:
+            d_encoded = self.encode_d(D, d_mask_single)
+        if d_lengths_single is None:
+            d_lengths_single = self._lengths(d_mask_single).to(D.dtype)
+        encoded_rep = d_encoded.expand(n_samples, -1, -1)
+        d_mask = d_mask_single.expand(n_samples, -1)
+        d_lengths = d_lengths_single.expand(n_samples)
         theta_mask = torch.ones(n_samples, n_dyn, dtype=torch.bool, device=D.device)
         z = torch.randn(n_samples, n_dyn, 2, device=D.device, dtype=D.dtype)
         dt = 1.0 / float(n_steps)
         for k in range(n_steps):
             s = torch.full((n_samples,), k * dt, device=D.device, dtype=D.dtype)
-            z = z + dt * self.vector_field(s, z, D_rep, theta_mask, d_mask)
+            z = z + dt * self._vector_field_from_encoded(
+                s, z, encoded_rep, theta_mask, d_mask, d_lengths
+            )
         theta = self._unstandardize(z)
         L = theta[..., 0]
         I = torch.expm1(theta[..., 1]).clamp(min=0.0)
