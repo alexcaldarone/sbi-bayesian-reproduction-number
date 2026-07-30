@@ -83,6 +83,38 @@ PYTHONPATH=src python scripts/compare_models.py \
 End-to-end `LIFlow` pipeline on the ECDC EU data: simulate (OU latent) → train → apply per
 country → plot. See its `--help`.
 
+### Three-method EU posterior comparison
+
+`evaluate_eu_mcmc_bayesflow.py --stage three` reuses the stored EU detections,
+BayesFlow posterior draws, and matched MCMC fits, then samples the frozen
+conditional flow-matching model and produces a new three-method comparison.
+The original two-method artifacts under `results/eu_mcmc_bayesflow/` are read
+only; new caches, plots, and metrics are written to
+`results/eu_mcmc_bayesflow_cfm_mcmc/`.
+
+Run locally (use `cuda` instead of `cpu` when available):
+
+```bash
+.venv/bin/python scripts/evaluate_eu_mcmc_bayesflow.py \
+  --stage three \
+  --source-dir results/eu_mcmc_bayesflow \
+  --three-method-output-dir results/eu_mcmc_bayesflow_cfm_mcmc \
+  --mcmc-dir-name mcmc_main_settings \
+  --n-post 1000 --n-ode-steps 100 --sample-batch 16 \
+  --device cpu \
+  --include-nonconverged-mcmc
+```
+
+Run the same evaluation on one Slurm GPU:
+
+```bash
+sbatch scripts/evaluate_eu_cfm_comparison.sh
+```
+
+Completed country caches are reused automatically. Pass
+`--overwrite-flow-matching` only when the conditional flow-matching draws
+should be regenerated.
+
 ### Neural Kunsch--Sigrist rolling windows
 
 The rolling workflow trains fixed-width posteriors on crops from long parent
