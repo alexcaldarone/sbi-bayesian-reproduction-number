@@ -207,7 +207,6 @@ def plot_examples(out_dir: Path, L_test: torch.Tensor, I_test: torch.Tensor,
         ax.fill_between(x_latent, lo, hi, color="steelblue", alpha=0.25)
         ax.plot(x_latent, med, color="steelblue", lw=2, label="posterior median")
         ax.plot(x_latent, np.exp(L_true[i]), color="black", lw=1.5, label="true R")
-        ax.axhline(1.0, color="gray", ls="--", lw=1)
         ax.set_ylabel("R")
         ax.set_title(f"{title_prefix} R example {i}")
         ax.legend(fontsize=8)

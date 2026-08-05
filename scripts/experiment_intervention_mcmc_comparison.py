@@ -233,15 +233,16 @@ def _load_method(args, method: str, scenario: str) -> tuple[np.ndarray, np.ndarr
         if not posterior_path.exists():
             return np.empty((0, 0, N_DYN)), np.empty((0, 0, N_DYN)), np.array([], dtype=int)
         loaded = np.load(posterior_path)
-        indices = np.arange(args.n_datasets)
-        return loaded["L"], loaded["I"], indices
+        n_available = min(args.n_datasets, loaded["L"].shape[0], loaded["I"].shape[0])
+        indices = np.arange(n_available)
+        return loaded["L"][:n_available], loaded["I"][:n_available], indices
     L, I, indices = [], [], []
     for index in range(args.n_datasets):
         path = args.output_dir / "mcmc" / method / scenario / f"dataset_{index:03d}"
         if not (path / "completed.flag").exists():
             continue
         posterior = load_mcmc_posterior(path)
-        if posterior.converged:
+        if posterior.converged or args.include_nonconverged_mcmc:
             L.append(posterior.L)
             I.append(posterior.I)
             indices.append(index)
@@ -431,7 +432,17 @@ def plot_recovery(args, scenario: str, truth, methods) -> None:
             q05, q50, q95 = np.quantile(samples, [0.05, 0.5, 0.95], axis=0)
             color = COLORS[method]
             ax.fill_between(dates, q05, q95, color=color, alpha=0.10)
-            ax.plot(dates, q50, color=color, lw=1.4, label=METHOD_LABELS[method])
+            label = METHOD_LABELS[method]
+            if method.startswith("mcmc_"):
+                metadata_path = (
+                    args.output_dir / "mcmc" / method / scenario
+                    / "dataset_000" / "metadata.json"
+                )
+                if metadata_path.exists():
+                    metadata = json.loads(metadata_path.read_text())
+                    if not bool(metadata.get("converged", False)):
+                        label += " (diagnostics failed)"
+            ax.plot(dates, q50, color=color, lw=1.4, label=label)
         ax.set_ylabel(r"$R_{e,t}$" if target == "R" else "infections")
         ax.set_xlabel("date")
         locator = mdates.AutoDateLocator(minticks=4, maxticks=7)
@@ -466,6 +477,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--start-date", type=date.fromisoformat, default=date(2020, 8, 31))
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--seed", type=int, default=20260715)
+    parser.add_argument(
+        "--include-nonconverged-mcmc",
+        action="store_true",
+        help=(
+            "include completed MCMC fits that failed R-hat/ESS gates in diagnostic "
+            "metrics and plots; disabled by default for paper summaries"
+        ),
+    )
     parser.add_argument("--smoke", action="store_true")
     args = parser.parse_args()
     args.scenarios = [value.strip() for value in args.scenarios.split(",") if value.strip()]

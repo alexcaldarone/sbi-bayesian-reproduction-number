@@ -248,7 +248,7 @@ def _load_method(args, method: str, setting: str) -> tuple[np.ndarray, np.ndarra
         if not (path / "completed.flag").exists():
             continue
         posterior = load_mcmc_posterior(path)
-        if posterior.converged:
+        if posterior.converged or args.include_nonconverged_mcmc:
             L.append(posterior.L)
             I.append(posterior.I)
             indices.append(index)
@@ -424,7 +424,17 @@ def plot_examples(args, setting: Setting, truth, methods) -> None:
             samples = np.exp(L[position[0]]) if target == "R" else I[position[0]]
             q05, q50, q95 = np.quantile(samples, [0.05, 0.5, 0.95], axis=0)
             ax.fill_between(dates, q05, q95, color=COLORS[method], alpha=0.09)
-            ax.plot(dates, q50, color=COLORS[method], lw=1.25, label=METHOD_LABELS[method])
+            label = METHOD_LABELS[method]
+            if method.startswith("mcmc_"):
+                metadata_path = (
+                    args.output_dir / "mcmc" / method / setting.slug
+                    / "dataset_000" / "metadata.json"
+                )
+                if metadata_path.exists():
+                    metadata = json.loads(metadata_path.read_text())
+                    if not bool(metadata.get("converged", False)):
+                        label += " (diagnostics failed)"
+            ax.plot(dates, q50, color=COLORS[method], lw=1.25, label=label)
         ax.set_ylabel(r"$R_{e,t}$" if target == "R" else "infections")
         ax.set_xlabel("date")
         locator = mdates.AutoDateLocator(minticks=3, maxticks=6)
@@ -498,6 +508,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--max-attempts", type=int, default=50)
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--seed", type=int, default=1207)
+    parser.add_argument(
+        "--include-nonconverged-mcmc",
+        action="store_true",
+        help=(
+            "include completed MCMC fits that failed R-hat/ESS gates in diagnostic "
+            "metrics and plots; disabled by default for paper summaries"
+        ),
+    )
     parser.add_argument("--smoke", action="store_true")
     args = parser.parse_args()
     gammas = [float(value) for value in args.gammas.split(",") if value.strip()]
