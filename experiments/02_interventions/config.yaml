@@ -32,6 +32,5 @@ table_cache: cache/intervention_metrics.csv
 commands:
   train: []
   evaluate:
-    - uv run python experiments/02_interventions/run.py prepare
     - Rscript scripts/run_mcmc_reference.R --manifest artifacts/intervention_manifest.csv
 outputs: [intervention_O4_method_comparison.pdf, intervention_results.csv]

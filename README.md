@@ -54,7 +54,7 @@ Each recipe also exposes `prepare`, `train`, `evaluate`, `summarize`, and `rende
 
 Full neural checkpoints and MCMC chains are intentionally not committed. The exact commands and logical inputs for a scientific rerun are recorded in each resolved `config.yaml`; `scripts/fetch_artifacts.py` is ready for a later DOI/URL-backed release. Compact result caches are covered by `experiments/cache_checksums.sha256` and their origins are recorded in `experiments/cache_provenance.yaml`.
 
-Reusable commands are documented in `scripts/README.md`. Data provenance is in `DATA_SOURCES.md`; third-party MCMC provenance and licensing notes are in `THIRD_PARTY_NOTICES.md`.
+Reusable commands are documented in `scripts/README.md`. Dataset paths, preprocessing settings, seeds, and logical artifact identifiers are recorded directly in the corresponding experiment configurations.
 
 ## Development
 
@@ -66,6 +66,6 @@ bash -n scripts/simulate.sh experiments/*/run_slurm.sh
 
 The test suite covers the simulator, both supported neural constructions, AR(1) scalar targets, metadata compatibility, legacy loading, metrics, MCMC formulas and all experiment smoke workflows.
 
-## Citation and license
+## License
 
-Citation metadata is provided in `CITATION.cff`. Original project code is MIT-licensed; the vendored MCMC files have separate attribution and licensing status described in `THIRD_PARTY_NOTICES.md`.
+The project code is MIT-licensed; see `LICENSE`.

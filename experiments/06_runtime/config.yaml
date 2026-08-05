@@ -18,6 +18,5 @@ artifacts: [bayesflow_cnn_t100, bayesflow_transformer_t100, cfm_t100, runtime_mc
 table_cache: cache/inference_summary.csv
 commands:
   train: []
-  evaluate:
-    - uv run python experiments/06_runtime/run.py evaluate
+  evaluate: []
 outputs: [computational_cost.csv]

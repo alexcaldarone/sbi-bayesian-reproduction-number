@@ -279,6 +279,8 @@ experiments/*/outputs/
 experiments/*/.smoke/
 .claude/notes/
 neurips_workshop_paper/
+/AGENTS.md
+/CLAUDE.md
 
 # platform and cluster intermediates
 .DS_Store

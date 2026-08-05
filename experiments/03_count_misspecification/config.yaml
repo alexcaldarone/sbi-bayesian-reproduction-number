@@ -19,6 +19,5 @@ table_cache: cache/misspecification_metrics.csv
 commands:
   train: []
   evaluate:
-    - uv run python experiments/03_count_misspecification/run.py prepare
     - Rscript scripts/run_mcmc_reference.R --manifest artifacts/count_misspecification_manifest.csv
 outputs: [gamma_100.pdf, gamma_10.pdf, misspecification_results.csv]

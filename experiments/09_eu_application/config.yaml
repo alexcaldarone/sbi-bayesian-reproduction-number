@@ -56,6 +56,5 @@ table_cache: cache/eu_comparison.csv
 pdf_pages: 3
 commands:
   train: []
-  evaluate:
-    - uv run python experiments/09_eu_application/run.py evaluate
+  evaluate: []
 outputs: [europe_R_bayesflow_cfm_mcmc.pdf, eu_posterior_summary.csv]

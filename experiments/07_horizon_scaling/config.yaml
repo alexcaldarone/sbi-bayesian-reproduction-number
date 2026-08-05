@@ -20,5 +20,6 @@ commands:
     - uv run python scripts/train_bayesflow.py --dataset artifacts/horizon_train.npz --config experiments/07_horizon_scaling/config.yaml --output artifacts/horizon_bayesflow.pkl
     - uv run python scripts/train_cfm.py --dataset artifacts/horizon_train.npz --config experiments/07_horizon_scaling/config.yaml --output artifacts/horizon_cfm.pt
   evaluate:
-    - uv run python experiments/07_horizon_scaling/run.py evaluate
+    - uv run python scripts/evaluate.py --checkpoint artifacts/horizon_bayesflow.pkl --dataset artifacts/horizon_test.npz --output outputs/horizon_bayesflow.json --n-samples 1000
+    - uv run python scripts/evaluate.py --checkpoint artifacts/horizon_cfm.pt --dataset artifacts/horizon_test.npz --output outputs/horizon_cfm.json --n-samples 1000 --n-steps 100
 outputs: [swiss_T0308_direct_vs_rolling_by_method_with_mcmc.pdf, accuracy_vs_horizon_regular.pdf, compute_vs_horizon.pdf, posterior_recovery_by_horizon.pdf]

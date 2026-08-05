@@ -24,6 +24,18 @@ def test_manifest_covers_nine_numbered_recipes_and_outputs():
         assert set(item["results"]) <= set(config["paper_results"])
 
 
+def test_each_experiment_has_an_explicit_self_contained_entry_point():
+    assert not (ROOT / "experiments/_runner.py").exists()
+    assert not (ROOT / "experiments/_renderers.py").exists()
+    for path in sorted((ROOT / "experiments").glob("[0-9][0-9]_*/run.py")):
+        source = path.read_text()
+        for function in ("prepare", "train", "evaluate", "summarize", "render", "main"):
+            assert f"def {function}(" in source, f"{path} hides its {function} stage"
+        assert "run_experiment" not in source
+        assert "sys.path" not in source
+        assert "from experiments" not in source
+
+
 def test_compact_cache_checksums_and_slurm_contracts():
     checksum_file = ROOT / "experiments/cache_checksums.sha256"
     for line in checksum_file.read_text().splitlines():
