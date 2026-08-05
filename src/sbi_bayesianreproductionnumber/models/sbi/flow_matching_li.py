@@ -44,6 +44,15 @@ class LIFlowMatchingPosterior(nn.Module):
             raise ValueError(f"d_model={d_model} must be divisible by n_heads={n_heads}")
         self.d_model = d_model
         self.k_m = k_m
+        self.constructor = {
+            "d_model": d_model,
+            "n_heads": n_heads,
+            "n_encoder_layers": n_encoder_layers,
+            "n_vector_layers": n_vector_layers,
+            "dim_feedforward": dim_feedforward,
+            "dropout": dropout,
+            "k_m": k_m,
+        }
 
         self.d_value_proj = nn.Linear(3, d_model)
         d_layer = nn.TransformerEncoderLayer(

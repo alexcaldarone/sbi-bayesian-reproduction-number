@@ -1,0 +1,34 @@
+experiment: 05_long_period_rolling
+title: Long-period rolling Swiss analysis
+paper_results: [tab:rolling-simulation, fig:long-period-swiss]
+seeds: {simulation: 20260720, training: 20260721, evaluation: 20260722, posterior: 20260723}
+simulator:
+  observation_length: 42
+  k_m: 28
+  k_w: 12
+  lam0: 300.0
+  latent: ou
+  phi: 0.95
+  sigma: 0.08
+  mean_kind: smooth
+  observation: poisson
+evaluation:
+  n_cases: 200
+  posterior_draws: 1000
+  interval_level: 0.90
+  window: 42
+  stride: 1
+  retained_days: 21
+  swiss_start_date: 2020-08-31
+  swiss_end_date: 2021-07-04
+  preprocessing: {method: stl_log1p, period: 7, preserve_total: true}
+smoke: {n_cases: 2, posterior_draws: 8}
+artifacts: [rolling_bayesflow_w42, rolling_cfm_w42, swiss_long_detections]
+table_cache: cache/rolling_summary.csv
+commands:
+  train:
+    - uv run python scripts/train_bayesflow.py --dataset artifacts/rolling_w42_train.npz --config experiments/05_long_period_rolling/config.yaml --output artifacts/rolling_bayesflow_w42.pkl --artifact-id rolling_bayesflow_w42
+    - uv run python scripts/train_cfm.py --dataset artifacts/rolling_w42_train.npz --config experiments/05_long_period_rolling/config.yaml --output artifacts/rolling_cfm_w42.pt --artifact-id rolling_cfm_w42
+  evaluate:
+    - uv run python experiments/05_long_period_rolling/run.py evaluate
+outputs: [long_period_posterior_comparison_W42.pdf, rolling_simulation.csv]

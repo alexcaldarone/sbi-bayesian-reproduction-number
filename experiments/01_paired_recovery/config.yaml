@@ -1,0 +1,62 @@
+experiment: 01_paired_recovery
+title: Paired T=100 posterior recovery
+paper_results: [tab:paired-t100, fig:bayesflow-simulated-recovery]
+seeds: {simulation: 1207, training: 6837651, evaluation: 1210, posterior: 1211}
+simulator: &baseline
+  observation_length: 100
+  k_m: 28
+  k_w: 12
+  lam0: 300.0
+  latent: ou
+  phi: 0.95
+  sigma: 0.08
+  mean_kind: smooth
+  observation: poisson
+n_simulations: 100000
+bayesflow_training:
+  cnn_lstm:
+    architecture: cnn_lstm
+    density_estimator: maf
+    summary_dim: 128
+    hidden_features: 128
+    num_transforms: 8
+    batch_size: 256
+    learning_rate: 0.0001
+    max_num_epochs: 2147483647
+    stop_after_epochs: 30
+    device: cuda
+  transformer:
+    architecture: transformer
+    density_estimator: maf
+    summary_dim: 128
+    hidden_features: 128
+    num_transforms: 8
+    batch_size: 256
+    learning_rate: 0.0001
+    max_num_epochs: 100
+    stop_after_epochs: 20
+    device: cuda
+cfm_training:
+  d_model: 128
+  n_heads: 4
+  n_encoder_layers: 2
+  n_vector_layers: 3
+  dim_feedforward: 256
+  dropout: 0.1
+  epochs: 100
+  batch_size: 128
+  learning_rate: 0.0001
+  device: cuda
+cfm_training_lengths: {minimum: 60, maximum: 180, sampling: uniform_integer}
+evaluation: {n_cases: 200, posterior_draws: 2000, interval_level: 0.90}
+smoke: {n_cases: 2, posterior_draws: 8}
+artifacts: [bayesflow_cnn_t100, bayesflow_transformer_t100, cfm_t100]
+table_cache: cache/paired_t100_summary.csv
+commands:
+  train:
+    - uv run python scripts/train_bayesflow.py --dataset artifacts/paired_train.npz --config experiments/01_paired_recovery/config.yaml --output artifacts/bayesflow_cnn_t100.pkl --artifact-id bayesflow_cnn_t100
+    - uv run python scripts/train_bayesflow.py --architecture transformer --dataset artifacts/paired_train.npz --config experiments/01_paired_recovery/config.yaml --output artifacts/bayesflow_transformer_t100.pkl --artifact-id bayesflow_transformer_t100
+    - uv run python scripts/train_cfm.py --dataset artifacts/paired_train.npz --config experiments/01_paired_recovery/config.yaml --output artifacts/cfm_t100.pt --artifact-id cfm_t100
+  evaluate:
+    - uv run python scripts/evaluate.py --checkpoint artifacts/bayesflow_cnn_t100.pkl --dataset artifacts/paired_test.npz --output outputs/paired_cnn.json --n-samples 2000
+outputs: [simulated_recovery_all_methods.pdf, paired_t100_metrics.csv]

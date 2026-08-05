@@ -1,0 +1,7 @@
+model,channel,n_test,n_post,T,rmse_median,crps,coverage90,coverage95,width90,width95,rank_ks
+BayesFlow CNN-LSTM + MAF,L,200,2000,100,0.101,0.055,0.897,0.947,0.317,,0.0037
+BayesFlow CNN-LSTM + MAF,log1p_I,200,2000,100,0.136,0.065,0.904,0.950,0.379,,0.0122
+BayesFlow Transformer + MAF,L,200,2000,100,0.120,0.066,0.898,0.947,0.386,,0.0091
+BayesFlow Transformer + MAF,log1p_I,200,2000,100,0.163,0.083,0.912,0.957,0.502,,0.0788
+Conditional flow matching,L,200,2000,100,0.095,0.051,0.885,0.940,0.288,,0.0162
+Conditional flow matching,log1p_I,200,2000,100,0.133,0.063,0.894,0.943,0.353,,0.0245

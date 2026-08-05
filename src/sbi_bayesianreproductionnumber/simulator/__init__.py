@@ -9,8 +9,7 @@ from .epidemic import (
     simulate_L_D,
     w,
 )
-from .io import load_simulated_dataset
-from .kernels import get_delay_distribution, get_infectivity_profile
+from .kernels import get_delay_distribution, get_delay_probabilities, get_infectivity_profile
 
 __all__ = [
     "K_m",
@@ -20,10 +19,10 @@ __all__ = [
     "T",
     "compute_lam0_seed",
     "get_delay_distribution",
+    "get_delay_probabilities",
     "get_infectivity_profile",
     "load_ch_window",
     "load_ch_range",
-    "load_simulated_dataset",
     "m",
     "simulate_D",
     "simulate_L_D",

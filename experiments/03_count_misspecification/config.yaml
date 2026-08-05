@@ -1,0 +1,24 @@
+experiment: 03_count_misspecification
+title: Poisson to negative-binomial misspecification
+paper_results: [tab:misspecification-results, fig:misspecification-gamma100, fig:misspecification-gamma10]
+seeds: {simulation: 1207, training: 6837651, evaluation: 1208, posterior: 1209}
+simulator:
+  observation_length: 100
+  k_m: 28
+  k_w: 12
+  lam0: 300.0
+  latent: ou
+  phi: 0.95
+  sigma: 0.08
+  mean_kind: smooth
+  observation: poisson
+evaluation: {n_cases: 25, posterior_draws: 500, interval_level: 0.90, gamma_grid: [1000, 300, 100, 30, 10]}
+smoke: {n_cases: 2, posterior_draws: 8}
+artifacts: [bayesflow_cnn_t100, cfm_t100, count_misspecification_mcmc_cache]
+table_cache: cache/misspecification_metrics.csv
+commands:
+  train: []
+  evaluate:
+    - uv run python experiments/03_count_misspecification/run.py prepare
+    - Rscript scripts/run_mcmc_reference.R --manifest artifacts/count_misspecification_manifest.csv
+outputs: [gamma_100.pdf, gamma_10.pdf, misspecification_results.csv]

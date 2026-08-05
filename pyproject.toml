@@ -1,32 +1,24 @@
 [project]
 name = "sbi-bayesian-reproduction-number"
-version = "0.1.0"
-description = "Paper-faithful SBI for the Künsch & Sigrist reproduction-number model"
+version = "0.2.0"
+description = "Paper-faithful simulation-based inference for epidemic reproduction numbers"
 readme = "README.md"
-requires-python = ">=3.13"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12,<3.14"
 dependencies = [
-    "arviz==0.22.0",
-    "ipykernel>=7.2.0",
-    "ipywidgets>=8.1.8",
-    "jupyter>=1.1.1",
-    "lampe>=0.9.0",
-    "matplotlib>=3.10.8",
-    "numpy>=2.4.3",
-    "pandas>=3.0.1",
-    "plotly>=6.6.0",
-    "pytest>=8.0.0",
-    "pyro-ppl>=1.9.1",
-    "pyyaml>=6.0.3",
-    "sbi>=0.22.0",
-    "scipy>=1.17.1",
-    "seaborn>=0.13.2",
-    "statsmodels>=0.14.0",
-    "torch>=2.11.0",
-    "tqdm>=4.67.3",
-    "nvidia-cudnn-cu12>=9.23.0.39",
-    "nvidia-cusparse-cu12>=12.5.10.65",
-    "nvidia-cusparselt-cu12>=0.8.1",
+    "matplotlib>=3.9",
+    "numpy>=2.0",
+    "pandas>=2.2",
+    "pyyaml>=6.0",
+    "sbi>=0.22",
+    "scipy>=1.13",
+    "statsmodels>=0.14",
+    "torch>=2.4",
 ]
+
+[project.urls]
+Repository = "https://github.com/alexcaldarone/sbi-bayesian-reproduction-number"
 
 [build-system]
 requires = ["setuptools>=68"]
@@ -35,19 +27,30 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = [
+    {index = "pytorch-cpu", marker = "sys_platform == 'linux' or sys_platform == 'win32'"},
+]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra -q"
 
 [dependency-groups]
 dev = [
+    "ipykernel>=6.29",
+    "jupyter>=1.1",
     "pyright>=1.1.410",
+    "pytest>=8.0",
 ]
 
 [tool.pyright]
 include = ["src"]
-# Silenced: pandas/numpy stub noise (unions like DataFrame | Series, .isin(set),
-# .values chains, overload mismatches). Re-enable incrementally as code gets annotated.
 reportAttributeAccessIssue = "none"
 reportArgumentType = "none"
 reportCallIssue = "none"
@@ -55,9 +58,7 @@ reportIndexIssue = "none"
 reportOperatorIssue = "none"
 reportReturnType = "none"
 reportAssignmentType = "none"
-# Downgraded to warning: latent None-access bugs (e.g. clients used before connect()).
-# Visible in CI output but non-blocking — triage and promote back to error over time.
 reportOptionalMemberAccess = "warning"
 reportOptionalSubscript = "warning"
 reportGeneralTypeIssues = "warning"
-reportPossiblyUnboundVariable = "warning" # not optimal, but flagged errors wont break at runtime
+reportPossiblyUnboundVariable = "warning"

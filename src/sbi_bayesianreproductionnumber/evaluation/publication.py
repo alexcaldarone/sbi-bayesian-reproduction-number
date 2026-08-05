@@ -11,6 +11,8 @@ from pathlib import Path
 
 import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
+from matplotlib.axes import Axes
+from matplotlib.figure import Figure
 
 
 # Color-blind-safe Okabe-Ito colors. These identities are stable throughout the
@@ -81,7 +83,7 @@ def apply_publication_style() -> None:
     )
 
 
-def format_date_axis(ax: plt.Axes, *, min_ticks: int = 3, max_ticks: int = 6) -> None:
+def format_date_axis(ax: Axes, *, min_ticks: int = 3, max_ticks: int = 6) -> None:
     """Use concise calendar labels with the same density in every time-series plot."""
     locator = mdates.AutoDateLocator(minticks=min_ticks, maxticks=max_ticks)
     ax.xaxis.set_major_locator(locator)
@@ -90,7 +92,7 @@ def format_date_axis(ax: plt.Axes, *, min_ticks: int = 3, max_ticks: int = 6) ->
 
 
 def save_pdf(
-    fig: plt.Figure,
+    fig: Figure,
     path: str | Path,
     *,
     preserve_page_size: bool = False,

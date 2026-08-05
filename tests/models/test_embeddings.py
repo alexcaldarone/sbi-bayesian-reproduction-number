@@ -4,7 +4,6 @@ import torch
 
 from sbi_bayesianreproductionnumber.models.sbi import (
     EpidemicEmbedding,
-    EpidemicEmbeddingPerStep,
     InceptionBlock1d,
     TransformerEpidemicEmbeddingPerStep
 )
@@ -51,17 +50,6 @@ def test_epidemic_embedding_bidirectional_doubles_lstm_out_dim():
     assert bi.lstm_out_dim == 2 * 16
     assert uni.lstm_out_dim == 16
 
-
-def test_epidemic_embedding_per_step_shape_and_padding():
-    emb = EpidemicEmbeddingPerStep(lstm_hidden=8, lstm_layers=1).eval()
-    with torch.no_grad():
-        out = emb(torch.rand(2, T) * 10)
-    assert out.shape == (2, N_DYN, emb.feature_dim)
-    assert emb.feature_dim == 2 * 8
-    # T < N_DYN: the padded tail repeats the last real timestep (index T-1)
-    last_real = out[:, T - 1, :]
-    assert torch.equal(out[:, T, :], last_real)
-    assert torch.equal(out[:, N_DYN - 1, :], last_real)
 
 def test_transformer_epidemic_embedding_per_step_shape_and_1d():
     emb = TransformerEpidemicEmbeddingPerStep(

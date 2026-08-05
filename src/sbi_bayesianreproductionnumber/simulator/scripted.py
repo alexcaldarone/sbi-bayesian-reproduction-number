@@ -13,7 +13,7 @@ import torch
 from .constants import K_m as _K_m_DEFAULT
 from .constants import K_w as _K_w_DEFAULT
 from .constants import LAM_NUMERIC_CAP, N_DYN as _N_DYN_DEFAULT, T as _T_DEFAULT
-from .kernels import get_delay_distribution, get_infectivity_profile
+from .kernels import get_delay_probabilities, get_infectivity_profile
 
 
 def make_observed_R_curve(kind: str, T: int = _T_DEFAULT, **params) -> np.ndarray:
@@ -211,9 +211,7 @@ def simulate_scripted_L_I_D_batch(
 
     rng = np.random.default_rng(seed)
     w_np = get_infectivity_profile(K_w).numpy()
-    m = get_delay_distribution(K_m).numpy()
-    delay_probs = np.concatenate([m, [max(1.0 - float(m.sum()), 0.0)]])
-    delay_probs = delay_probs / delay_probs.sum()
+    delay_probs = get_delay_probabilities(K_m)
 
     L = np.log(R_latent).astype(np.float32)
     L_list, I_list, D_list = [], [], []

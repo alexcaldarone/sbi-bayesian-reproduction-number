@@ -274,8 +274,16 @@ _archive/
 sbi-logs/
 old_plots/
 results/
+artifacts/
+experiments/*/outputs/
+experiments/*/.smoke/
 .claude/notes/
 neurips_workshop_paper/
+
+# platform and cluster intermediates
+.DS_Store
+logs/
+slurm-*.out
 
 # IRE
 .ire/cache/

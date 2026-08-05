@@ -1,0 +1,23 @@
+experiment: 06_runtime
+title: Computational cost benchmark
+paper_results: [tab:computational-cost]
+seeds: {simulation: 20260724, training: 20260725, evaluation: 20260726, posterior: 20260727}
+simulator:
+  observation_length: 100
+  k_m: 28
+  k_w: 12
+  lam0: 300.0
+  latent: ou
+  phi: 0.95
+  sigma: 0.08
+  mean_kind: smooth
+  observation: poisson
+evaluation: {n_cases: 10, posterior_draws: 1000, interval_level: 0.90, repeats: 5}
+smoke: {n_cases: 1, posterior_draws: 4}
+artifacts: [bayesflow_cnn_t100, bayesflow_transformer_t100, cfm_t100, runtime_mcmc_cache]
+table_cache: cache/inference_summary.csv
+commands:
+  train: []
+  evaluate:
+    - uv run python experiments/06_runtime/run.py evaluate
+outputs: [computational_cost.csv]

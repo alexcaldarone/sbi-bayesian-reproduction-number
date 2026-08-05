@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from sbi_bayesianreproductionnumber.evaluation.paper_metrics import (
+from sbi_bayesianreproductionnumber.evaluation.metrics import (
     posterior_agreement,
     sliced_wasserstein,
     trajectory_metrics,

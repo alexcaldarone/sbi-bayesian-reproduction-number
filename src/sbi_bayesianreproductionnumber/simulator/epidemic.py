@@ -13,7 +13,7 @@ import torch
 from .constants import K_m as _K_m_DEFAULT
 from .constants import K_w as _K_w_DEFAULT
 from .constants import LAM_NUMERIC_CAP, T as _T_DEFAULT
-from .kernels import get_delay_distribution, get_infectivity_profile
+from .kernels import get_delay_distribution, get_delay_probabilities, get_infectivity_profile
 from .latent_process import sample_log_R_path
 
 # Compute kernels once at import time at the paper's defaults.
@@ -22,8 +22,9 @@ m = get_delay_distribution(_K_m_DEFAULT)
 
 # Cached NumPy versions for the hot loop.
 _w_np = w.numpy()
-_delay_probs_np = np.concatenate([m.numpy(), [max(1.0 - float(m.sum()), 0.0)]])
-_delay_probs_np = _delay_probs_np / _delay_probs_np.sum()
+
+
+_delay_probs_np = get_delay_probabilities(_K_m_DEFAULT)
 
 
 def simulate_epidemic_np(theta, lam0_seed, T=_T_DEFAULT, K_w=_K_w_DEFAULT, K_m=_K_m_DEFAULT,
@@ -47,6 +48,11 @@ def simulate_epidemic_np(theta, lam0_seed, T=_T_DEFAULT, K_w=_K_w_DEFAULT, K_m=_
     if rng is None:
         rng = np.random
     n_dyn = T + K_m - 1
+    w_np = _w_np if K_w == _K_w_DEFAULT else get_infectivity_profile(K_w).numpy()
+    if K_m == _K_m_DEFAULT:
+        delay_probs = _delay_probs_np
+    else:
+        delay_probs = get_delay_probabilities(K_m)
 
     I = np.zeros(K_w + n_dyn)
     D = np.zeros(T)
@@ -64,7 +70,7 @@ def simulate_epidemic_np(theta, lam0_seed, T=_T_DEFAULT, K_w=_K_w_DEFAULT, K_m=_
     R_e = np.exp(L)
 
     for i in range(n_dyn):
-        lam = R_e[i] * float(np.dot(_w_np, I[i:i + K_w][::-1]))
+        lam = R_e[i] * float(np.dot(w_np, I[i:i + K_w][::-1]))
         lam = min(max(lam, 0.0), LAM_NUMERIC_CAP)
         if observation == "poisson":
             I[K_w + i] = rng.poisson(lam)
@@ -83,12 +89,11 @@ def simulate_epidemic_np(theta, lam0_seed, T=_T_DEFAULT, K_w=_K_w_DEFAULT, K_m=_
         n_inf = int(I[K_w + i])
         if n_inf == 0:
             continue
-        counts = rng.multinomial(n_inf, _delay_probs_np)
+        counts = rng.multinomial(n_inf, delay_probs)
         for k in range(K_m):
             t_zero = i + 1 - K_m + k
             if 0 <= t_zero < T:
                 D[t_zero] += counts[k]
-        # counts[K_m] = never-detected, discarded
 
     return R_e, I, D
 
@@ -107,9 +112,7 @@ def simulate_epidemic_given_L_np(
     if observation == "negbin" and (gamma is None or gamma <= 0):
         raise ValueError("positive gamma required for observation='negbin'")
     w_np = get_infectivity_profile(K_w).numpy()
-    delay = get_delay_distribution(K_m).numpy()
-    delay_probs = np.r_[delay, max(1.0 - float(delay.sum()), 0.0)]
-    delay_probs /= delay_probs.sum()
+    delay_probs = get_delay_probabilities(K_m)
     I = np.zeros(K_w + n_dyn)
     D = np.zeros(T)
     I[:K_w] = rng.poisson(lam0_seed, K_w)

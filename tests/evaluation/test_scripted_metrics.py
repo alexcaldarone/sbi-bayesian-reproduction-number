@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from sbi_bayesianreproductionnumber.evaluation.scripted_metrics import (
+from sbi_bayesianreproductionnumber.evaluation.metrics import (
     break_window_metrics,
     detection_lag,
     peak_attenuation,

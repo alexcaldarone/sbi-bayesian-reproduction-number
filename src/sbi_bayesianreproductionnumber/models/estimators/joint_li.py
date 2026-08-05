@@ -3,10 +3,8 @@
 A real NSF/MAF flow (sbi SNPE) over the flat target [L_0..L_{N_DYN-1}, y_0..y_{N_DYN-1}] with
 y = log1p(I), conditioned on an ``EpidemicEmbedding`` summary of D, under the stationary OU prior.
 
-This is the normalizing-flow counterpart to the autoregressive-Gaussian ``LIFlow`` /
-``TransformerLIFlow``: it models the *same* (L, I) target, but instead of factorising
-p(L, I | D) into per-step diagonal Gaussians it learns one expressive flow over the whole
-254-dim target. See ``training.priors.build_L_y_prior_ou`` for why the y block of the prior is
+It learns one expressive flow over the complete joint target. See
+``training.priors.build_L_y_prior_ou`` for why the y block of the prior is
 a full-support placeholder (I is a function of L, not an independent latent).
 """
 
@@ -31,10 +29,8 @@ from ..sbi.epidemic_embedding import EpidemicEmbedding
 class JointLISequenceEstimator:
     """Joint [L, log1p(I)] | D flow with the stationary OU L-prior.
 
-    Exposes the same ``fit`` / ``sample_posterior`` / ``log_prob`` surface as
-    ``JointSequenceEstimator`` but typed for the (L, I) target, so the OU evaluation pipeline can
-    treat it interchangeably. Not a subclass of ``BaseSequenceEstimator`` (whose signatures are
-    τ²-specific).
+    Exposes a compact ``fit`` / ``sample_posterior`` / ``log_prob`` surface for
+    the joint trajectory target used throughout the paper.
     """
 
     def __init__(self, *, phi: float = 0.9, sigma: float = 0.05,
@@ -142,7 +138,9 @@ class JointLISequenceEstimator:
         :meth:`sample_posterior_sigma` to obtain the sigma posterior.
         """
         self._require_fitted()
-        samples = self.posterior.sample((n,), x=D, show_progress_bars=False)
+        posterior = self.posterior
+        assert posterior is not None
+        samples = posterior.sample((n,), x=D, show_progress_bars=False)
         L = samples[:, :self.n_dyn]
         I = torch.expm1(samples[:, self.n_dyn:2 * self.n_dyn]).clamp(min=0.0)
         return L, I
@@ -152,7 +150,9 @@ class JointLISequenceEstimator:
         if not self.infer_sigma:
             raise RuntimeError("estimator was built with infer_sigma=False")
         self._require_fitted()
-        samples = self.posterior.sample((n,), x=D, show_progress_bars=False)
+        posterior = self.posterior
+        assert posterior is not None
+        samples = posterior.sample((n,), x=D, show_progress_bars=False)
         return torch.exp(samples[:, self.sigma_index])
 
     def sample_posterior_phi(self, n: int, D: torch.Tensor) -> torch.Tensor:
@@ -160,7 +160,9 @@ class JointLISequenceEstimator:
         if not self.infer_phi:
             raise RuntimeError("estimator was built with infer_phi=False")
         self._require_fitted()
-        samples = self.posterior.sample((n,), x=D, show_progress_bars=False)
+        posterior = self.posterior
+        assert posterior is not None
+        samples = posterior.sample((n,), x=D, show_progress_bars=False)
         return samples[:, self.phi_index]
 
     def log_prob(self, L: torch.Tensor, I: torch.Tensor, D: torch.Tensor,
@@ -169,4 +171,6 @@ class JointLISequenceEstimator:
         """Log density of (L, I)[, sigma] under the fitted model given D. Returns (batch,)."""
         self._require_fitted()
         theta = self._pack_theta(L, I, phi, sigma)
-        return self.posterior.log_prob(theta, x=D)
+        posterior = self.posterior
+        assert posterior is not None
+        return posterior.log_prob(theta, x=D)

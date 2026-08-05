@@ -1,0 +1,37 @@
+experiment: 02_interventions
+title: Eight scripted intervention settings
+paper_results: [tab:intervention-results, fig:intervention]
+seeds: {simulation: 20260715, training: 6837651, evaluation: 20260716, posterior: 20260717}
+simulator:
+  observation_length: 100
+  k_m: 28
+  k_w: 12
+  lam0: 300.0
+  latent: ou
+  phi: 0.95
+  sigma: 0.08
+  mean_kind: smooth
+  observation: poisson
+evaluation:
+  n_cases: 25
+  posterior_draws: 500
+  interval_level: 0.90
+  change_day: 50
+  scenarios:
+    O1: {mode: sustained, R_pre: 1.3, R_post: 0.7, ramp: 6}
+    O2: {mode: transient, R_pre: 1.3, R_post: 0.7, ramp: 6, hold: 14, decay: 14}
+    O3: {mode: sustained, R_pre: 1.3, R_post: 0.7, ramp: 3}
+    O4: {mode: sustained, R_pre: 1.3, R_post: 0.7, ramp: 1}
+    O5: {mode: sustained, R_pre: 1.6, R_post: 0.5, ramp: 1}
+    O6: {mode: sustained, R_pre: 2.0, R_post: 0.4, ramp: 1}
+    O7: {mode: sustained, R_pre: 2.5, R_post: 0.35, ramp: 1}
+    O8: {mode: transient, R_pre: 2.0, R_post: 0.5, ramp: 1, hold: 10, decay: 3}
+smoke: {n_cases: 2, posterior_draws: 8}
+artifacts: [bayesflow_cnn_t100, cfm_t100, intervention_mcmc_cache]
+table_cache: cache/intervention_metrics.csv
+commands:
+  train: []
+  evaluate:
+    - uv run python experiments/02_interventions/run.py prepare
+    - Rscript scripts/run_mcmc_reference.R --manifest artifacts/intervention_manifest.csv
+outputs: [intervention_O4_method_comparison.pdf, intervention_results.csv]
