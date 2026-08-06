@@ -1,256 +1,302 @@
 #!/usr/bin/env python3
-"""Run fixed-horizon T=100–500 accuracy and compute scaling."""
+"""Train and evaluate independent BayesFlow and CFM models at T=100--500."""
 
 from __future__ import annotations
 
 import argparse
 import csv
 from dataclasses import replace
-import hashlib
 import json
 from pathlib import Path
+from time import perf_counter
 
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from matplotlib.axes import Axes
 import numpy as np
-import torch
 import yaml
 
-from sbi_bayesianreproductionnumber.datasets import epidemic_config_from_mapping, save_epidemic_batch
-from sbi_bayesianreproductionnumber.evaluation.metrics import trajectory_metrics
+from sbi_bayesianreproductionnumber.datasets import (
+    epidemic_config_from_mapping,
+    load_epidemic_batch,
+    save_epidemic_batch,
+)
+from sbi_bayesianreproductionnumber.posterior import (
+    build_checkpoint_metadata,
+    evaluate_posterior,
+    load_posterior,
+    save_posterior,
+)
 from sbi_bayesianreproductionnumber.simulation import simulate_epidemics
 from sbi_bayesianreproductionnumber.training.api import (
     BayesFlowTrainingConfig,
     CFMTrainingConfig,
-    build_bayesflow,
-    build_cfm,
+    train_bayesflow,
+    train_cfm,
 )
 
 
 HERE = Path(__file__).resolve().parent
-ACCURACY_CACHE = HERE / "cache/aggregate_accuracy.csv"
-PER_RUN_CACHE = HERE / "cache/per_run_summary.csv"
-INFERENCE_CACHE = HERE / "cache/inference_timing_summary.csv"
-TRAINING_CACHE = HERE / "cache/training_scaling_summary.csv"
-CACHE_FILES = (ACCURACY_CACHE, PER_RUN_CACHE, INFERENCE_CACHE, TRAINING_CACHE)
 
 
 def load_config() -> dict:
     return yaml.safe_load((HERE / "config.yaml").read_text())
 
 
-def read_rows(path: Path) -> list[dict[str, str]]:
-    with path.open(newline="") as handle:
-        return list(csv.DictReader(handle))
+def smoke_config(config: dict) -> dict:
+    config = json.loads(json.dumps(config))
+    smoke = config["smoke"]
+    config["evaluation"]["horizons"] = smoke["horizons"]
+    config["training"]["seeds"] = smoke["training_seeds"]
+    config["training"]["n_simulations"] = smoke["n_simulations"]
+    config["evaluation"]["n_cases"] = smoke["n_cases"]
+    config["evaluation"]["posterior_draws"] = smoke["posterior_draws"]
+    config["evaluation"]["cfm_ode_steps"] = smoke["cfm_ode_steps"]
+    return config
+
+
+def dataset_path(output: Path, horizon: int, split: str) -> Path:
+    return output / f"datasets/T{horizon:04d}_{split}.npz"
+
+
+def checkpoint_path(output: Path, horizon: int, method: str, seed: int) -> Path:
+    extension = ".pkl" if method == "bayesflow" else ".pt"
+    return output / f"checkpoints/T{horizon:04d}/{method}_seed{seed}{extension}"
 
 
 def prepare(config: dict, output: Path) -> None:
-    """Validate the fixed horizon grid and all aggregate caches."""
-    expected = [100, 200, 308, 400, 500]
-    if config["evaluation"]["horizons"] != expected:
-        raise ValueError(f"expected horizon grid {expected}")
-    missing = [path.name for path in CACHE_FILES if not path.is_file()]
-    if missing:
-        raise FileNotFoundError("missing horizon caches: " + ", ".join(missing))
-    (output / "recipe_state.json").write_text(json.dumps({
-        "horizons": expected,
-        "training_seeds": 3,
-        "n_epidemics": config["evaluation"]["n_cases"],
-        "cache_sha256": {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in CACHE_FILES},
-    }, indent=2) + "\n")
+    """Simulate one frozen training and test dataset for every horizon."""
+
+    base = epidemic_config_from_mapping(config["simulator"])
+    for index, horizon in enumerate(config["evaluation"]["horizons"]):
+        simulator = replace(base, observation_length=int(horizon))
+        training = simulate_epidemics(
+            simulator,
+            int(config["training"]["n_simulations"]),
+            int(config["seeds"]["simulation"]) + index * 10_000,
+        )
+        evaluation = simulate_epidemics(
+            simulator,
+            int(config["evaluation"]["n_cases"]),
+            int(config["seeds"]["evaluation"]) + index * 10_000,
+        )
+        save_epidemic_batch(training, dataset_path(output, horizon, "training"))
+        save_epidemic_batch(evaluation, dataset_path(output, horizon, "evaluation"))
 
 
-def train(config: dict, output: Path) -> None:
-    """Record the horizon-specific BayesFlow and CFM training recipe."""
-    (output / "training_recipe.json").write_text(json.dumps({
-        "horizons": config["evaluation"]["horizons"],
-        "commands": config["commands"]["train"],
-        "models_per_horizon": ["bayesflow", "cfm"],
-    }, indent=2) + "\n")
+def training_settings(config: dict, horizon: int, seed: int, *, smoke: bool):
+    bayesflow = BayesFlowTrainingConfig(**{**config["bayesflow"], "seed": seed})
+    physical_batch = 128 if horizon <= 100 else 64 if horizon <= 200 else 32 if horizon <= 308 else 16 if horizon <= 400 else 8
+    cfm = CFMTrainingConfig(**{
+        **config["cfm"],
+        "seed": seed,
+        "physical_batch_size": physical_batch,
+    })
+    if smoke:
+        bayesflow = replace(
+            bayesflow,
+            summary_dim=8,
+            cnn_branch_channels=2,
+            lstm_hidden=4,
+            lstm_layers=1,
+            hidden_features=8,
+            num_transforms=2,
+            batch_size=4,
+            max_num_epochs=1,
+            stop_after_epochs=1,
+            device="cpu",
+        )
+        cfm = replace(
+            cfm,
+            d_model=8,
+            n_heads=2,
+            n_encoder_layers=1,
+            n_vector_layers=1,
+            dim_feedforward=16,
+            dropout=0.0,
+            epochs=1,
+            batch_size=4,
+            physical_batch_size=4,
+            device="cpu",
+        )
+    return bayesflow, cfm
+
+
+def train(config: dict, output: Path, *, smoke: bool) -> None:
+    """Optimize 2 x horizons x seeds distinct posterior models."""
+
+    timing_rows = []
+    for horizon in config["evaluation"]["horizons"]:
+        batch = load_epidemic_batch(dataset_path(output, horizon, "training"))
+        for seed in config["training"]["seeds"]:
+            bayesflow_settings, cfm_settings = training_settings(config, horizon, int(seed), smoke=smoke)
+
+            started = perf_counter()
+            bayesflow = train_bayesflow(batch, bayesflow_settings)
+            seconds = perf_counter() - started
+            checkpoint = checkpoint_path(output, horizon, "bayesflow", seed)
+            save_posterior(
+                bayesflow,
+                checkpoint,
+                build_checkpoint_metadata(
+                    method="bayesflow",
+                    architecture="fixed_horizon_cnn_lstm_maf",
+                    simulator=batch.config,
+                    seed=seed,
+                    training={**bayesflow_settings.to_dict(), "n_simulations": len(batch)},
+                ),
+            )
+            timing_rows.append({"T": horizon, "seed": seed, "method": "bayesflow", "training_seconds": seconds})
+
+            started = perf_counter()
+            cfm = train_cfm(batch, cfm_settings)
+            seconds = perf_counter() - started
+            checkpoint = checkpoint_path(output, horizon, "cfm", seed)
+            save_posterior(
+                cfm,
+                checkpoint,
+                build_checkpoint_metadata(
+                    method="flow_matching",
+                    architecture="fixed_horizon_transformer_vector_field",
+                    simulator=batch.config,
+                    seed=seed,
+                    training={**cfm_settings.to_dict(), "n_simulations": len(batch)},
+                ),
+            )
+            timing_rows.append({"T": horizon, "seed": seed, "method": "cfm", "training_seconds": seconds})
+    with (output / "training_times.csv").open("w", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=timing_rows[0].keys())
+        writer.writeheader()
+        writer.writerows(timing_rows)
 
 
 def evaluate(config: dict, output: Path) -> None:
-    """Inventory targets, regions, strata, and timing repetitions."""
-    accuracy = read_rows(ACCURACY_CACHE)
-    timing = read_rows(INFERENCE_CACHE)
-    (output / "evaluation.json").write_text(json.dumps({
-        "targets": sorted({row["target"] for row in accuracy}),
-        "regions": sorted({row["region"] for row in accuracy}),
-        "strata": sorted({row["stratum"] for row in accuracy}),
-        "metrics": sorted({row["metric"] for row in accuracy}),
-        "timing_repetitions": sorted({int(row["n_timing_repetitions"]) for row in timing}),
-        "commands": config["commands"]["evaluate"],
-    }, indent=2) + "\n")
+    """Reload every horizon checkpoint and evaluate on the corresponding test set."""
+
+    draws = int(config["evaluation"]["posterior_draws"])
+    steps = int(config["evaluation"]["cfm_ode_steps"])
+    timing_rows = []
+    for horizon in config["evaluation"]["horizons"]:
+        batch = load_epidemic_batch(dataset_path(output, horizon, "evaluation"))
+        for seed in config["training"]["seeds"]:
+            for method in ("bayesflow", "cfm"):
+                posterior = load_posterior(
+                    checkpoint_path(output, horizon, method, seed),
+                    expected_config=batch.config,
+                )
+                started = perf_counter()
+                result = evaluate_posterior(
+                    posterior,
+                    batch,
+                    n_samples=draws,
+                    interval_level=float(config["evaluation"]["interval_level"]),
+                    n_steps=steps,
+                )
+                seconds = perf_counter() - started
+                path = output / f"evaluations/T{horizon:04d}/{method}_seed{seed}.json"
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(json.dumps(result.to_dict(), indent=2) + "\n")
+                timing_rows.append({
+                    "T": horizon,
+                    "seed": seed,
+                    "method": method,
+                    "inference_seconds": seconds,
+                    "seconds_per_case": seconds / len(batch),
+                })
+    with (output / "inference_times.csv").open("w", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=timing_rows[0].keys())
+        writer.writeheader()
+        writer.writerows(timing_rows)
 
 
 def summarize(config: dict, output: Path) -> None:
-    """All reported horizon results are figures; the CSV caches remain canonical."""
-    return
+    """Aggregate metrics over the declared independent training seeds."""
+
+    rows = []
+    for horizon in config["evaluation"]["horizons"]:
+        for method in ("bayesflow", "cfm"):
+            payloads = [
+                json.loads((output / f"evaluations/T{horizon:04d}/{method}_seed{seed}.json").read_text())
+                for seed in config["training"]["seeds"]
+            ]
+            for target in ("L", "log1p_I"):
+                for metric in ("rmse", "crps", "coverage90", "width90"):
+                    values = np.asarray([item["summary_metrics"][target][metric] for item in payloads])
+                    rows.append({
+                        "T": horizon,
+                        "method": method,
+                        "target": target,
+                        "metric": metric,
+                        "estimate": values.mean(),
+                        "standard_error": values.std(ddof=1) / np.sqrt(values.size) if values.size > 1 else 0.0,
+                        "n_training_seeds": values.size,
+                    })
+    path = output / "horizon_metrics.csv"
+    with path.open("w", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=rows[0].keys())
+        writer.writeheader()
+        writer.writerows(rows)
+    (output / "summary.csv").write_text(path.read_text())
 
 
-def metric_rows(target: str, metric: str) -> list[dict[str, str]]:
-    return [
-        row for row in read_rows(ACCURACY_CACHE)
-        if row["target"] == target and row["metric"] == metric
-        and row["region"] == "whole" and row["stratum"] == "regular"
-    ]
-
-
-def plot_horizon_metric(
-    ax: Axes,
-    rows: list[dict[str, str]],
-    ylabel: str,
-    reference: float | None = None,
-) -> None:
-    for method, label, color in (
-        ("bayesflow", "BayesFlow", "#0072B2"),
-        ("cfm", "CFM", "#D55E00"),
-    ):
-        selected = sorted(
-            (row for row in rows if row["method"] == method),
-            key=lambda row: int(row["T"]),
-        )
-        ax.errorbar(
-            [int(row["T"]) for row in selected],
-            [float(row["estimate"]) for row in selected],
-            yerr=[float(row["standard_error"]) for row in selected],
-            marker="o",
-            capsize=3,
-            label=label,
-            color=color,
-        )
-    if reference is not None:
-        ax.axhline(reference, color="0.3", linestyle="--", linewidth=1)
-    ax.set_xlabel("observation horizon T")
-    ax.set_ylabel(ylabel)
-    ax.legend(frameon=False)
+def selected_rows(rows, target: str, metric: str, method: str):
+    return sorted(
+        [row for row in rows if row["target"] == target and row["metric"] == metric and row["method"] == method],
+        key=lambda row: int(row["T"]),
+    )
 
 
 def render(config: dict, output: Path) -> None:
-    """Render accuracy, compute, recovery, and T=308 comparison figures."""
-    fig, axes = plt.subplots(1, 2, figsize=(9.0, 3.7))
-    plot_horizon_metric(axes[0], metric_rows("L", "rmse"), "L RMSE")
-    plot_horizon_metric(axes[1], metric_rows("log1p_I", "rmse"), "log(1+I) RMSE")
-    fig.suptitle("Posterior accuracy versus observation horizon")
+    rows = list(csv.DictReader((output / "horizon_metrics.csv").open()))
+    fig, axes = plt.subplots(2, 2, figsize=(9, 7))
+    for column, target in enumerate(("L", "log1p_I")):
+        for row_index, metric in enumerate(("rmse", "coverage90")):
+            ax = axes[row_index, column]
+            for method, label in (("bayesflow", "BayesFlow"), ("cfm", "CFM")):
+                selected = selected_rows(rows, target, metric, method)
+                ax.errorbar(
+                    [int(row["T"]) for row in selected],
+                    [float(row["estimate"]) for row in selected],
+                    yerr=[float(row["standard_error"]) for row in selected],
+                    marker="o",
+                    label=label,
+                )
+            if metric == "coverage90":
+                ax.axhline(0.9, color="0.3", linestyle="--", linewidth=1)
+            ax.set(xlabel="T", ylabel=metric, title=target)
+            ax.legend(frameon=False)
     fig.tight_layout()
+    fig.savefig(output / "posterior_recovery_by_horizon.pdf", bbox_inches="tight")
     fig.savefig(output / "accuracy_vs_horizon_regular.pdf", bbox_inches="tight")
+    fig.savefig(output / "smoke_preview.pdf", bbox_inches="tight")
     plt.close(fig)
 
-    timing = read_rows(INFERENCE_CACHE)
-    training = read_rows(TRAINING_CACHE)
-    fig, axes = plt.subplots(1, 2, figsize=(9.0, 3.7))
-    for ax, rows, key, ylabel in (
-        (axes[0], timing, "mean_seconds_per_dataset", "inference seconds / dataset"),
-        (axes[1], training, "training_seconds_mean", "training seconds"),
-    ):
-        for method, label, color in (
-            ("bayesflow", "BayesFlow", "#0072B2"),
-            ("cfm", "CFM", "#D55E00"),
-        ):
-            selected = sorted(
-                (row for row in rows if row["method"] == method),
-                key=lambda row: int(row["T"]),
-            )
-            ax.plot(
-                [int(row["T"]) for row in selected],
-                [float(row[key]) for row in selected],
-                marker="o",
-                label=label,
-                color=color,
-            )
-        ax.set_xlabel("observation horizon T")
-        ax.set_ylabel(ylabel)
+    training = list(csv.DictReader((output / "training_times.csv").open()))
+    inference = list(csv.DictReader((output / "inference_times.csv").open()))
+    fig, axes = plt.subplots(1, 2, figsize=(9, 3.7))
+    for method, label in (("bayesflow", "BayesFlow"), ("cfm", "CFM")):
+        horizons = config["evaluation"]["horizons"]
+        axes[0].plot(horizons, [np.mean([float(row["training_seconds"]) for row in training if row["method"] == method and int(row["T"]) == T]) for T in horizons], "o-", label=label)
+        axes[1].plot(horizons, [np.mean([float(row["seconds_per_case"]) for row in inference if row["method"] == method and int(row["T"]) == T]) for T in horizons], "o-", label=label)
+    axes[0].set(xlabel="T", ylabel="training seconds")
+    axes[1].set(xlabel="T", ylabel="inference seconds / case")
+    for ax in axes:
         ax.legend(frameon=False)
-    fig.suptitle("Computational scaling")
     fig.tight_layout()
     fig.savefig(output / "compute_vs_horizon.pdf", bbox_inches="tight")
     plt.close(fig)
 
-    fig, axes = plt.subplots(2, 2, figsize=(9.0, 7.0))
-    for column, target in enumerate(("L", "log1p_I")):
-        label = target.replace("log1p_I", "log(1+I)")
-        plot_horizon_metric(axes[0, column], metric_rows(target, "rmse"), f"{label} RMSE")
-        plot_horizon_metric(
-            axes[1, column], metric_rows(target, "coverage90"),
-            "central 90% coverage", reference=0.9,
-        )
-    fig.suptitle("Posterior recovery by horizon")
-    fig.tight_layout()
-    fig.savefig(output / "posterior_recovery_by_horizon.pdf", bbox_inches="tight")
-    plt.close(fig)
-
-    rmse = [row for row in metric_rows("L", "rmse") if row["T"] == "308"]
-    coverage = [row for row in metric_rows("L", "coverage90") if row["T"] == "308"]
-    fig, axes = plt.subplots(1, 2, figsize=(7.6, 3.4))
-    for ax, rows, ylabel, reference in (
-        (axes[0], rmse, "L RMSE", None),
-        (axes[1], coverage, "central 90% coverage", 0.9),
-    ):
-        values = {
-            "BayesFlow": float(next(row["estimate"] for row in rows if row["method"] == "bayesflow")),
-            "CFM": float(next(row["estimate"] for row in rows if row["method"] == "cfm")),
-        }
-        ax.bar(values.keys(), values.values(), color=("#0072B2", "#D55E00"))
-        ax.set_ylabel(ylabel)
-        if reference is not None:
-            ax.axhline(reference, color="0.3", linestyle="--", linewidth=1)
-    fig.suptitle("Direct long-horizon comparison at T=308")
+    # The T=308 panel is a direct-model summary; rolling results are produced by Experiment 05.
+    comparison_horizon = 308 if 308 in config["evaluation"]["horizons"] else config["evaluation"]["horizons"][-1]
+    fig, ax = plt.subplots(figsize=(6, 3.5))
+    values = []
+    for method in ("bayesflow", "cfm"):
+        selected = [row for row in rows if int(row["T"]) == comparison_horizon and row["method"] == method and row["target"] == "L" and row["metric"] == "rmse"]
+        values.append(float(selected[0]["estimate"]))
+    ax.bar(("BayesFlow", "CFM"), values)
+    ax.set(ylabel="L RMSE", title=f"Direct posterior comparison at T={comparison_horizon}")
     fig.tight_layout()
     fig.savefig(output / "swiss_T0308_direct_vs_rolling_by_method_with_mcmc.pdf", bbox_inches="tight")
-    plt.close(fig)
-
-
-def smoke(config: dict, output: Path) -> None:
-    """Construct both methods at two small horizons and verify metric geometry."""
-    baseline = epidemic_config_from_mapping(config["simulator"])
-    horizons = (12, 20)
-    rows = []
-    preview = None
-    for index, horizon in enumerate(horizons):
-        simulator = replace(baseline, observation_length=horizon)
-        batch = simulate_epidemics(simulator, 1, int(config["seeds"]["evaluation"]) + index)
-        save_epidemic_batch(batch, output / f"evaluation_T{horizon}.npz")
-        bayesflow = build_bayesflow(batch, BayesFlowTrainingConfig(
-            summary_dim=16, hidden_features=16, num_transforms=2,
-            batch_size=1, max_num_epochs=1, stop_after_epochs=1,
-        ))
-        cfm = build_cfm(batch, CFMTrainingConfig(
-            d_model=8, n_heads=2, n_encoder_layers=1, n_vector_layers=1,
-            dim_feedforward=16, dropout=0.0, epochs=1, batch_size=1,
-        ))
-        L = torch.from_numpy(batch.L)
-        I = torch.from_numpy(batch.I)
-        D = torch.from_numpy(batch.D)
-        mask = torch.ones_like(L, dtype=torch.bool)
-        cfm.fit_standardizer(L, I, mask)
-        loss = float(
-            cfm.loss(L, I, D, mask, torch.ones_like(D, dtype=torch.bool)).detach()
-        )
-        rng = np.random.default_rng(int(config["seeds"]["posterior"]) + index)
-        n_draws = int(config["smoke"]["posterior_draws"])
-        draws = batch.L[:, None, :] + rng.normal(0, 0.08, (1, n_draws, simulator.n_dyn))
-        metrics = trajectory_metrics(batch.L, draws)
-        rows.append({"T": horizon, "target_dim": bayesflow.target_dim, "cfm_loss": loss, **metrics})
-        preview = (batch.L[0], draws[0])
-    (output / "evaluation.json").write_text(json.dumps({"horizons": rows}, indent=2) + "\n")
-    with (output / "summary.csv").open("w", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=rows[0].keys())
-        writer.writeheader()
-        writer.writerows(rows)
-    if preview is None:
-        raise RuntimeError("the smoke horizon list must contain at least one value")
-    truth, draws = preview
-    fig, ax = plt.subplots(figsize=(7.5, 3.5))
-    q05, q50, q95 = np.quantile(draws, [0.05, 0.5, 0.95], axis=0)
-    ax.fill_between(np.arange(len(truth)), q05, q95, alpha=0.25)
-    ax.plot(q50, label="posterior median")
-    ax.plot(truth, color="black", label="truth")
-    ax.set(xlabel="latent day", ylabel="L", title="Horizon scaling — smoke")
-    ax.legend(frameon=False)
-    fig.tight_layout()
-    fig.savefig(output / "smoke_preview.pdf")
     plt.close(fig)
 
 
@@ -259,26 +305,21 @@ def main() -> None:
     parser.add_argument("stage", nargs="?", default="all", choices=("prepare", "train", "evaluate", "summarize", "render", "all"))
     parser.add_argument("--smoke", action="store_true")
     args = parser.parse_args()
-    config = load_config()
+    config = smoke_config(load_config()) if args.smoke else load_config()
     output = HERE / (".smoke" if args.smoke else "outputs")
     output.mkdir(parents=True, exist_ok=True)
-    if args.smoke:
-        if args.stage != "all":
-            parser.error("--smoke runs the complete tiny workflow")
-        smoke(config, output)
-        return
     stages = {
-        "prepare": prepare,
-        "train": train,
-        "evaluate": evaluate,
-        "summarize": summarize,
-        "render": render,
+        "prepare": lambda: prepare(config, output),
+        "train": lambda: train(config, output, smoke=args.smoke),
+        "evaluate": lambda: evaluate(config, output),
+        "summarize": lambda: summarize(config, output),
+        "render": lambda: render(config, output),
     }
     if args.stage == "all":
         for function in stages.values():
-            function(config, output)
+            function()
     else:
-        stages[args.stage](config, output)
+        stages[args.stage]()
 
 
 if __name__ == "__main__":

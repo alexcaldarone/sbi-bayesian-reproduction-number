@@ -1,7 +1,9 @@
 experiment: 08_ar1_parameter_sensitivity
 title: Inferred AR(1) parameter appendix
 paper_results: [fig:estimated-sigma-extension, fig:estimated-phi-extension, fig:estimated-phi-sigma-extension]
-seeds: {simulation: 20260714, training: 20260714, evaluation: 20260715, posterior: 20260716}
+
+seeds: {simulation: 20260714, training: 20260714, evaluation: 20260715}
+
 simulator:
   observation_length: 100
   k_m: 28
@@ -13,15 +15,40 @@ simulator:
   mean_kind: smooth
   observation: poisson
   infer_phi: true
-  phi_range: [0.80, 0.995]
+  phi_range: [0.80, 0.99]
   infer_sigma: true
-  sigma_range: [0.02, 0.20]
-evaluation: {n_cases: 200, posterior_draws: 1000, interval_level: 0.90}
-smoke: {n_cases: 2, posterior_draws: 8}
-artifacts: [bayesflow_infer_sigma, bayesflow_infer_phi, bayesflow_infer_phi_sigma]
-commands:
-  train:
-    - uv run python scripts/train_bayesflow.py --dataset artifacts/ar1_sensitivity_train.npz --config experiments/08_ar1_parameter_sensitivity/config.yaml --output artifacts/bayesflow_infer_phi_sigma.pkl --artifact-id bayesflow_infer_phi_sigma
-  evaluate:
-    - uv run python scripts/evaluate.py --checkpoint artifacts/bayesflow_infer_phi_sigma.pkl --dataset artifacts/ar1_sensitivity_test.npz --output outputs/ar1_joint.json --n-samples 1000
+  sigma_range: [0.03, 0.25]
+
+training: {n_simulations: 100000}
+
+bayesflow:
+  architecture: cnn_lstm
+  density_estimator: maf
+  summary_dim: 128
+  cnn_branch_channels: 32
+  lstm_hidden: 128
+  lstm_layers: 2
+  bidirectional: true
+  hidden_features: 128
+  num_transforms: 8
+  batch_size: 256
+  learning_rate: 0.0001
+  validation_fraction: 0.10
+  max_num_epochs: 2147483647
+  stop_after_epochs: 30
+  clip_max_norm: 5.0
+  device: cuda
+
+evaluation:
+  n_cases: 200
+  posterior_draws: 1000
+  interval_level: 0.90
+  swiss_start_date: 2020-08-31
+
+smoke:
+  observation_length: 12
+  n_simulations: 8
+  n_cases: 2
+  posterior_draws: 4
+
 outputs: [inferred_sigma_extension.pdf, inferred_phi_extension.pdf, inferred_phi_sigma_extension.pdf]

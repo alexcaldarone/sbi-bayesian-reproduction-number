@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from dataclasses import replace
 from pathlib import Path
 
 import yaml
@@ -22,21 +23,27 @@ def main() -> None:
     parser.add_argument("--smoke", action="store_true")
     args = parser.parse_args()
     resolved = yaml.safe_load(args.config.read_text()) or {}
-    values = dict(resolved.get("cfm_training", resolved.get("training", resolved)))
+    values = dict(resolved.get("cfm", resolved.get("cfm_training", resolved)))
     allowed = set(CFMTrainingConfig.__dataclass_fields__)
     settings = CFMTrainingConfig(**{key: value for key, value in values.items() if key in allowed})
     if args.smoke:
-        settings = CFMTrainingConfig(
-            d_model=min(settings.d_model, 16), n_heads=min(settings.n_heads, 2),
-            n_encoder_layers=1, n_vector_layers=1, dim_feedforward=32,
-            dropout=0.0, epochs=1, batch_size=min(settings.batch_size, 8),
-            learning_rate=settings.learning_rate, device=settings.device,
+        settings = replace(
+            settings,
+            d_model=min(settings.d_model, 16),
+            n_heads=min(settings.n_heads, 2),
+            n_encoder_layers=1,
+            n_vector_layers=1,
+            dim_feedforward=32,
+            dropout=0.0,
+            epochs=1,
+            batch_size=min(settings.batch_size, 8),
+            physical_batch_size=None,
         )
     batch = load_epidemic_batch(args.dataset)
     model = train_cfm(batch, settings)
     metadata = build_checkpoint_metadata(
         method="flow_matching", architecture="transformer_vector_field",
-        simulator=batch.config, seed=batch.seed, training=settings.to_dict(),
+        simulator=batch.config, seed=settings.seed, training=settings.to_dict(),
         artifact_id=args.artifact_id,
     )
     save_posterior(model, args.output, metadata)

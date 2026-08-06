@@ -19,11 +19,22 @@ def main() -> None:
     parser.add_argument("--n-samples", type=int, default=1000)
     parser.add_argument("--n-steps", type=int, default=100)
     parser.add_argument("--device", default="cpu")
+    parser.add_argument(
+        "--compatibility",
+        choices=("strict", "geometry", "ood"),
+        default="strict",
+        help="use 'ood' only for an intentional simulator misspecification experiment",
+    )
     parser.add_argument("--include-samples", action="store_true")
     parser.add_argument("--smoke", action="store_true")
     args = parser.parse_args()
     batch = load_epidemic_batch(args.dataset)
-    posterior = load_posterior(args.checkpoint, expected_config=batch.config, device=args.device)
+    posterior = load_posterior(
+        args.checkpoint,
+        expected_config=batch.config,
+        device=args.device,
+        compatibility=args.compatibility,
+    )
     result = evaluate_posterior(
         posterior, batch,
         n_samples=min(args.n_samples, 8) if args.smoke else args.n_samples,

@@ -27,9 +27,9 @@ class EpidemicConfig:
     observation: str = "poisson"
     gamma: float | None = None
     infer_phi: bool = False
-    phi_range: tuple[float, float] = (0.80, 0.995)
+    phi_range: tuple[float, float] = (0.80, 0.99)
     infer_sigma: bool = False
-    sigma_range: tuple[float, float] = (0.02, 0.20)
+    sigma_range: tuple[float, float] = (0.03, 0.25)
 
     @property
     def n_dyn(self) -> int:
@@ -89,6 +89,24 @@ class EpidemicBatch:
 
     def __len__(self) -> int:
         return self.L.shape[0]
+
+
+@dataclass
+class EpidemicTrajectory:
+    """One variable-length simulated epidemic used to train sequence-native CFM."""
+
+    L: np.ndarray
+    I: np.ndarray
+    D: np.ndarray
+
+    def __post_init__(self) -> None:
+        self.L = np.asarray(self.L, dtype=np.float32)
+        self.I = np.asarray(self.I, dtype=np.float32)
+        self.D = np.asarray(self.D, dtype=np.float32)
+        if self.L.ndim != 1 or self.I.shape != self.L.shape or self.D.ndim != 1:
+            raise ValueError("a trajectory must contain one-dimensional aligned L, I, and D")
+        if self.L.size < self.D.size:
+            raise ValueError("the latent trajectory cannot be shorter than the observations")
 
 
 @dataclass

@@ -1,10 +1,12 @@
 # 06 — Computational cost
 
-Rebuilds Table `computational-cost` with one workflow for CNN–LSTM+MAF, Transformer+MAF, CFM and matched MCMC.
+This benchmark times posterior sampling from the exact three checkpoints trained
+in Experiment 01. Model loading, data preprocessing, and an explicit warm-up are
+outside the timed region; CUDA is synchronized around every measured call.
 
 ```bash
+uv run python experiments/01_paired_recovery/run.py all
 uv run python experiments/06_runtime/run.py all
-uv run python experiments/06_runtime/run.py all --smoke
 ```
 
-Training, checkpoint loading and preprocessing are excluded from posterior-sampling timings; CUDA runs must synchronize around the timed region.
+Stages: `prepare`, `evaluate`, `summarize`, `all`.

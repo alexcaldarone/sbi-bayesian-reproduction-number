@@ -1,8 +1,16 @@
 # 04 — Fixed-period Swiss application
 
-Rebuilds Table `swiss-comparison` and the four fixed-period Swiss posterior overlays from logical detection, neural-posterior and MCMC artifacts.
+`prepare` loads and smooths the declared Swiss dates from `data/raw/`.
+`evaluate` draws from the three Experiment 01 posteriors. The neural networks are
+not fitted to Swiss observations. The optional `mcmc` stage directly invokes the
+vendored matched AR(1) reference.
 
 ```bash
+uv run python experiments/01_paired_recovery/run.py all
 uv run python experiments/04_swiss_application/run.py all
-uv run python experiments/04_swiss_application/run.py all --smoke
+uv run python experiments/04_swiss_application/run.py mcmc
+uv run python experiments/04_swiss_application/run.py summarize
+uv run python experiments/04_swiss_application/run.py render
 ```
+
+Stages: `prepare`, `evaluate`, `mcmc`, `summarize`, `render`, `all`.

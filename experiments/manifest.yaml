@@ -1,92 +1,74 @@
-schema_version: '1.0'
+schema_version: '2.0'
 paper_source: sbi-bayesian-reproduction-number-paper@971f4c3
+
 experiments:
   '01':
     directory: experiments/01_paired_recovery
+    trains: [bayesflow_cnn_lstm_t100, bayesflow_transformer_t100, variable_length_cfm]
+    depends_on: []
     results:
       tab:paired-t100: paired_t100_metrics.csv
       fig:bayesflow-simulated-recovery: simulated_recovery_all_methods.pdf
-    inputs: [bayesflow_cnn_t100, bayesflow_transformer_t100, cfm_t100, paired_t100_mcmc_cache]
   '02':
     directory: experiments/02_interventions
+    trains: []
+    depends_on: ['01']
     results:
       tab:intervention-results: intervention_results.csv
       fig:intervention: intervention_O4_method_comparison.pdf
-    inputs: [bayesflow_cnn_t100, cfm_t100, intervention_mcmc_cache]
   '03':
     directory: experiments/03_count_misspecification
+    trains: []
+    depends_on: ['01']
     results:
       tab:misspecification-results: misspecification_results.csv
       fig:misspecification-gamma100: gamma_100.pdf
       fig:misspecification-gamma10: gamma_10.pdf
-    inputs: [bayesflow_cnn_t100, cfm_t100, count_misspecification_mcmc_cache]
   '04':
     directory: experiments/04_swiss_application
+    trains: []
+    depends_on: ['01']
     results:
       tab:swiss-comparison: swiss_comparison.csv
       fig:swiss-r-bayesflow: swiss_R_cnn_lstm_maf_vs_mcmc.pdf
       fig:swiss-i-bayesflow: swiss_I_cnn_lstm_maf_vs_mcmc.pdf
       fig:swiss-r-flowmatching: swiss_R_flow_matching_vs_mcmc.pdf
       fig:swiss-i-flowmatching: swiss_I_flow_matching_vs_mcmc.pdf
-    inputs: [swiss_detections_t100, bayesflow_cnn_t100, cfm_t100, swiss_mcmc_cache]
   '05':
     directory: experiments/05_long_period_rolling
+    trains: [rolling_bayesflow_w42, rolling_cfm_w42]
+    depends_on: []
     results:
       tab:rolling-simulation: rolling_simulation.csv
       fig:long-period-swiss: long_period_posterior_comparison_W42.pdf
-    inputs: [rolling_bayesflow_w42, rolling_cfm_w42, swiss_long_detections]
   '06':
     directory: experiments/06_runtime
+    trains: []
+    depends_on: ['01']
     results:
       tab:computational-cost: computational_cost.csv
-    inputs: [bayesflow_cnn_t100, bayesflow_transformer_t100, cfm_t100, runtime_mcmc_cache]
   '07':
     directory: experiments/07_horizon_scaling
+    trains: [fixed_horizon_bayesflow_grid, fixed_horizon_cfm_grid]
+    depends_on: ['05']
     results:
       fig:thesis-swiss-direct-vs-rolling: swiss_T0308_direct_vs_rolling_by_method_with_mcmc.pdf
       fig:thesis-accuracy-vs-horizon: accuracy_vs_horizon_regular.pdf
       fig:thesis-compute-vs-horizon: compute_vs_horizon.pdf
       fig:thesis-recovery-vs-horizon: posterior_recovery_by_horizon.pdf
-    inputs: [horizon_scaling_cache, swiss_long_detections]
   '08':
     directory: experiments/08_ar1_parameter_sensitivity
+    trains: [bayesflow_infer_sigma, bayesflow_infer_phi, bayesflow_infer_phi_sigma]
+    depends_on: []
     results:
       fig:estimated-sigma-extension: inferred_sigma_extension.pdf
       fig:estimated-phi-extension: inferred_phi_extension.pdf
       fig:estimated-phi-sigma-extension: inferred_phi_sigma_extension.pdf
-    inputs: [bayesflow_infer_sigma, bayesflow_infer_phi, bayesflow_infer_phi_sigma]
   '09':
     directory: experiments/09_eu_application
+    trains: []
+    depends_on: ['01']
     results:
       fig:eu-application-1: europe_R_bayesflow_cfm_mcmc.pdf
       fig:eu-application-2: europe_R_bayesflow_cfm_mcmc.pdf
       fig:eu-application-3: europe_R_bayesflow_cfm_mcmc.pdf
-    inputs: [eu_detections, bayesflow_cnn_t100, cfm_t100, eu_mcmc_cache]
-artifacts:
-  bayesflow_cnn_t100: &deferred
-    published: false
-    url: null
-    filename: bayesflow_cnn_t100.pkl
-    sha256: null
-    provenance: archive/pre-paper-cleanup
-  bayesflow_transformer_t100:
-    <<: *deferred
-    filename: bayesflow_transformer_t100.pkl
-  cfm_t100:
-    <<: *deferred
-    filename: cfm_t100.pt
-  paired_t100_mcmc_cache: {<<: *deferred, filename: paired_t100_mcmc.npz}
-  intervention_mcmc_cache: {<<: *deferred, filename: intervention_mcmc.npz}
-  count_misspecification_mcmc_cache: {<<: *deferred, filename: count_misspecification_mcmc.npz}
-  swiss_detections_t100: {<<: *deferred, filename: swiss_detections_t100.npz}
-  swiss_mcmc_cache: {<<: *deferred, filename: swiss_mcmc.npz}
-  rolling_bayesflow_w42: {<<: *deferred, filename: rolling_bayesflow_w42.pkl}
-  rolling_cfm_w42: {<<: *deferred, filename: rolling_cfm_w42.pt}
-  swiss_long_detections: {<<: *deferred, filename: swiss_long_detections.npz}
-  runtime_mcmc_cache: {<<: *deferred, filename: runtime_mcmc.csv}
-  horizon_scaling_cache: {<<: *deferred, filename: horizon_scaling.tar.zst}
-  bayesflow_infer_sigma: {<<: *deferred, filename: bayesflow_infer_sigma.pkl}
-  bayesflow_infer_phi: {<<: *deferred, filename: bayesflow_infer_phi.pkl}
-  bayesflow_infer_phi_sigma: {<<: *deferred, filename: bayesflow_infer_phi_sigma.pkl}
-  eu_detections: {<<: *deferred, filename: eu_detections.npz}
-  eu_mcmc_cache: {<<: *deferred, filename: eu_mcmc.npz}

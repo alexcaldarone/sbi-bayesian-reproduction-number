@@ -1,7 +1,7 @@
 experiment: 09_eu_application
 title: EU transfer and matched MCMC appendix
 paper_results: [fig:eu-application-1, fig:eu-application-2, fig:eu-application-3]
-seeds: {simulation: 20260718, training: 6837651, evaluation: 20260719, posterior: 20260720}
+seeds: {posterior: 20260720, mcmc: 20260721}
 simulator:
   observation_length: 100
   k_m: 28
@@ -15,6 +15,7 @@ simulator:
 evaluation:
   n_cases: 30
   posterior_draws: 1000
+  cfm_ode_steps: 100
   interval_level: 0.90
   window_start: 2020-08-31
   countries:
@@ -50,11 +51,5 @@ evaluation:
     - Sweden
   preprocessing: {method: stl_log1p, period: 7, round_nonnegative: true}
   mcmc: {chains: 4, burn_in: 1000, retained_per_chain: 20000}
-smoke: {n_cases: 1, posterior_draws: 8}
-artifacts: [eu_detections, bayesflow_cnn_t100, cfm_t100, eu_mcmc_cache]
-table_cache: cache/eu_comparison.csv
-pdf_pages: 3
-commands:
-  train: []
-  evaluate: []
+smoke: {n_cases: 1, posterior_draws: 4, cfm_ode_steps: 2}
 outputs: [europe_R_bayesflow_cfm_mcmc.pdf, eu_posterior_summary.csv]

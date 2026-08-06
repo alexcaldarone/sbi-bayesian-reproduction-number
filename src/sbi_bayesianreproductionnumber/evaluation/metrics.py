@@ -7,7 +7,7 @@ The interval level remains explicit for diagnostics outside the paper.
 from __future__ import annotations
 
 import numpy as np
-from scipy.stats import wasserstein_distance
+from scipy.stats import kstest, wasserstein_distance
 
 
 PAPER_INTERVAL_LEVEL = 0.90
@@ -75,6 +75,8 @@ def trajectory_metrics(
     lower, upper = central_interval(samples, interval_level)
     median = np.median(samples, axis=1)
     error = median - truth
+    normalized_ranks = np.mean(samples < truth[:, None, :], axis=1).ravel()
+    rank_ks = kstest(normalized_ranks, "uniform")
     suffix = int(round(100 * interval_level))
     return {
         "rmse": float(np.sqrt(np.mean(error**2))),
@@ -83,6 +85,8 @@ def trajectory_metrics(
         f"coverage{suffix}": float(np.mean((lower <= truth) & (truth <= upper))),
         f"width{suffix}": float(np.mean(upper - lower)),
         "crps": float(np.mean(crps_per_day(truth, samples))),
+        "rank_ks": float(rank_ks.statistic),
+        "rank_ks_pvalue": float(rank_ks.pvalue),
     }
 
 

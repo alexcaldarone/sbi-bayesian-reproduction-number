@@ -26,6 +26,8 @@ def test_trajectory_metrics_quantile_contract():
     assert metrics["rmse"] == 0
     assert metrics["coverage90"] == 1
     assert metrics["width90"] > 0
+    assert 0 <= metrics["rank_ks"] <= 1
+    assert 0 <= metrics["rank_ks_pvalue"] <= 1
 
 
 def test_sliced_wasserstein_detects_shift():

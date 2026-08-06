@@ -24,7 +24,7 @@ def main() -> None:
     parser.add_argument("--smoke", action="store_true")
     args = parser.parse_args()
     resolved = yaml.safe_load(args.config.read_text()) or {}
-    section = resolved.get("bayesflow_training", resolved.get("training", resolved))
+    section = resolved.get("bayesflow", resolved.get("bayesflow_training", resolved))
     architecture = args.architecture or "cnn_lstm"
     if isinstance(section, dict) and isinstance(section.get(architecture), dict):
         values = dict(section[architecture])
@@ -36,23 +36,29 @@ def main() -> None:
     if args.architecture:
         settings = replace(settings, architecture=args.architecture)
     if args.smoke:
-        settings = BayesFlowTrainingConfig(
-            architecture=settings.architecture,
-            density_estimator=settings.density_estimator,
+        settings = replace(
+            settings,
             summary_dim=min(settings.summary_dim, 16),
+            cnn_branch_channels=min(settings.cnn_branch_channels, 4),
+            lstm_hidden=min(settings.lstm_hidden, 8),
+            lstm_layers=1,
+            transformer_d_model=min(settings.transformer_d_model, 16),
+            transformer_n_heads=min(settings.transformer_n_heads, 2),
+            transformer_n_encoder_layers=1,
+            transformer_n_cross_layers=1,
+            transformer_dim_feedforward=min(settings.transformer_dim_feedforward, 32),
+            transformer_dropout=0.0,
             hidden_features=min(settings.hidden_features, 16),
             num_transforms=min(settings.num_transforms, 2),
             batch_size=min(settings.batch_size, 8),
-            learning_rate=settings.learning_rate,
             max_num_epochs=1,
             stop_after_epochs=1,
-            device=settings.device,
         )
     batch = load_epidemic_batch(args.dataset)
     estimator = train_bayesflow(batch, settings)
     metadata = build_checkpoint_metadata(
         method="bayesflow", architecture=settings.architecture,
-        simulator=batch.config, seed=batch.seed,
+        simulator=batch.config, seed=settings.seed,
         training={
             **settings.to_dict(),
             "infer_phi": batch.config.infer_phi,

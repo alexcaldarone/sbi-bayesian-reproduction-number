@@ -1,10 +1,14 @@
 # 01 — Paired T=100 recovery
 
-Rebuilds Table `paired-t100` and `simulated_recovery_all_methods.pdf` from one shared held-out set for CNN–LSTM+MAF, Transformer+MAF, CFM and matched MCMC.
+This is the source of the shared paper checkpoints. `prepare` simulates the
+100,000 fixed-length BayesFlow examples, the independent variable-length CFM
+examples (T uniformly sampled from 60 to 180), and the paired held-out set.
+`train` contains the actual CNN--LSTM+MAF, Transformer+MAF, and CFM optimization
+calls and writes checkpoints under `outputs/checkpoints/`.
 
 ```bash
 uv run python experiments/01_paired_recovery/run.py all
 uv run python experiments/01_paired_recovery/run.py all --smoke
 ```
 
-Stages are `prepare`, `train`, `evaluate`, `summarize`, and `render`. Frozen inputs are logical IDs in `config.yaml` and `../manifest.yaml`.
+Stages: `prepare`, `train`, `evaluate`, `summarize`, `render`, `all`.

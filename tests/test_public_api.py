@@ -12,6 +12,7 @@ from sbi_bayesianreproductionnumber import (
     PosteriorSamples,
     __version__,
     simulate_epidemics,
+    simulate_variable_length_epidemics,
 )
 from sbi_bayesianreproductionnumber.posterior import (
     BayesFlowEstimator,
@@ -40,6 +41,17 @@ def test_public_simulator_contract_and_reproducibility():
     assert first.D.shape == (2, 12)
     np.testing.assert_array_equal(first.L, second.L)
     np.testing.assert_array_equal(first.D, second.D)
+
+
+def test_variable_length_simulator_has_aligned_geometry():
+    config = EpidemicConfig(observation_length=12, k_m=3, k_w=4, mean_kind="flat")
+    trajectories = simulate_variable_length_epidemics(
+        config, n=6, minimum_length=7, maximum_length=10, seed=9
+    )
+    assert len(trajectories) == 6
+    for item in trajectories:
+        assert 7 <= item.D.size <= 10
+        assert item.L.size == item.I.size == item.D.size + config.k_m - 1
 
 
 def test_posterior_samples_promotes_single_case_and_checks_scalars():
@@ -72,6 +84,33 @@ def test_metadata_backed_cfm_checkpoint_roundtrip_and_mismatch(tmp_path):
     assert loaded.metadata["artifact_id"] == "test-cfm"
     with pytest.raises(ValueError, match="observation_length"):
         load_posterior(checkpoint, expected_config=EpidemicConfig(observation_length=13))
+
+
+def test_variable_length_cfm_metadata_accepts_only_trained_range(tmp_path):
+    config = EpidemicConfig(observation_length=12, mean_kind="flat")
+    model = ConditionalFlowMatchingPosterior(
+        d_model=8, n_heads=2, n_encoder_layers=1, n_vector_layers=1,
+        dim_feedforward=16, dropout=0.0,
+    )
+    metadata = build_checkpoint_metadata(
+        method="flow_matching",
+        architecture="transformer_vector_field",
+        simulator=config,
+        seed=3,
+        training={"minimum_observation_length": 8, "maximum_observation_length": 12},
+    )
+    checkpoint = save_posterior(model, tmp_path / "variable.pt", metadata)
+    loaded = load_posterior(
+        checkpoint,
+        expected_config=EpidemicConfig(observation_length=10, mean_kind="flat"),
+    )
+    assert loaded.minimum_observation_length == 8
+    assert loaded.maximum_observation_length == 12
+    with pytest.raises(ValueError, match="range"):
+        load_posterior(
+            checkpoint,
+            expected_config=EpidemicConfig(observation_length=13, mean_kind="flat"),
+        )
 
 
 def test_legacy_pickle_uses_paper_geometry(tmp_path):

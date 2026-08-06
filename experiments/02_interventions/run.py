@@ -1,203 +1,274 @@
 #!/usr/bin/env python3
-"""Run the eight out-of-distribution intervention settings O1–O8."""
+"""Evaluate the baseline posteriors on eight out-of-distribution interventions.
+
+This experiment deliberately does not train a new neural network.  It measures
+out-of-distribution behaviour of the models trained by Experiment 01.  Run
+``../01_paired_recovery/run.py all`` first (or add ``--smoke`` to both commands).
+"""
 
 from __future__ import annotations
 
 import argparse
 import csv
-import hashlib
 import json
 from pathlib import Path
-import shutil
 
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-import torch
 import yaml
 
-from sbi_bayesianreproductionnumber.datasets import epidemic_config_from_mapping, save_epidemic_batch
-from sbi_bayesianreproductionnumber.evaluation.metrics import trajectory_metrics
-from sbi_bayesianreproductionnumber.simulator.scripted import simulate_scripted_L_I_D_batch
-from sbi_bayesianreproductionnumber.training.api import (
-    BayesFlowTrainingConfig,
-    CFMTrainingConfig,
-    build_bayesflow,
-    build_cfm,
+from sbi_bayesianreproductionnumber.datasets import (
+    epidemic_config_from_mapping,
+    load_epidemic_batch,
+    save_epidemic_batch,
 )
+from sbi_bayesianreproductionnumber.evaluation.mcmc import load_mcmc_posterior
+from sbi_bayesianreproductionnumber.evaluation.metrics import trajectory_metrics
+from sbi_bayesianreproductionnumber.posterior import evaluate_posterior, load_posterior
+from sbi_bayesianreproductionnumber.simulator.epidemic import simulate_epidemic_np
+from sbi_bayesianreproductionnumber.simulator.scripted import make_intervention_mean_curve
 from sbi_bayesianreproductionnumber.types import EpidemicBatch
 
 
 HERE = Path(__file__).resolve().parent
-CACHE_FILES = (
-    HERE / "cache/intervention_metrics.csv",
-    HERE / "cache/intervention_dynamics.csv",
-    HERE / "cache/mcmc_diagnostics.csv",
-)
+ROOT = HERE.parents[1]
 
 
 def load_config() -> dict:
     return yaml.safe_load((HERE / "config.yaml").read_text())
 
 
-def prepare(config: dict, output: Path) -> None:
-    """Validate the eight resolved intervention definitions and cached results."""
+def output_directory(smoke: bool) -> Path:
+    return HERE / (".smoke" if smoke else "outputs")
+
+
+def baseline_checkpoints(smoke: bool) -> dict[str, Path]:
+    directory = ROOT / "experiments/01_paired_recovery" / (
+        ".smoke/checkpoints" if smoke else "outputs/checkpoints"
+    )
+    checkpoints = {
+        "bayesflow_cnn_lstm": directory / "bayesflow_cnn_lstm.pkl",
+        "cfm": directory / "cfm.pt",
+    }
+    missing = [str(path) for path in checkpoints.values() if not path.exists()]
+    if missing:
+        mode = " --smoke" if smoke else ""
+        raise FileNotFoundError(
+            "baseline checkpoint(s) missing; first run "
+            f"python experiments/01_paired_recovery/run.py all{mode}: {missing}"
+        )
+    return checkpoints
+
+
+def scenario_mean(config: dict, name: str, *, smoke: bool) -> np.ndarray:
+    simulator = epidemic_config_from_mapping(config["simulator"])
+    change_day = simulator.observation_length // 2 if smoke else int(config["evaluation"]["change_day"])
+    scenario = config["evaluation"]["scenarios"][name]
+    return make_intervention_mean_curve(
+        simulator.n_dyn,
+        change_day + simulator.k_m - 1,
+        mu_pre=float(np.log(scenario["R_pre"])),
+        delta=float(np.log(scenario["R_pre"]) - np.log(scenario["R_post"])),
+        ramp=int(scenario["ramp"]),
+        mode=str(scenario["mode"]),
+        hold=int(scenario.get("hold", 14)),
+        decay=int(scenario.get("decay", 14)),
+    )
+
+
+def simulate_scenario(config: dict, name: str, *, smoke: bool) -> EpidemicBatch:
+    """Simulate a stochastic OU path around one explicit intervention mean."""
+
+    simulator = epidemic_config_from_mapping(config["simulator"])
+    n_cases = int(config["smoke"]["n_cases"] if smoke else config["evaluation"]["n_cases"])
+    mean = scenario_mean(config, name, smoke=smoke)
+    L = np.empty((n_cases, simulator.n_dyn), dtype=np.float32)
+    I = np.empty_like(L)
+    D = np.empty((n_cases, simulator.observation_length), dtype=np.float32)
+    seed = int(config["seeds"]["simulation"]) + int(name[1:]) * 10_000
+    rng = np.random.default_rng(seed)
+    for case in range(n_cases):
+        reproduction, infections, detections = simulate_epidemic_np(
+            np.zeros(2),
+            simulator.lam0,
+            T=simulator.observation_length,
+            K_w=simulator.k_w,
+            K_m=simulator.k_m,
+            observation="poisson",
+            rng=rng,
+            latent="ou",
+            latent_params={"phi": simulator.phi, "sigma": simulator.sigma, "mu": mean},
+        )
+        L[case] = np.log(np.maximum(reproduction, 1e-30))
+        I[case] = infections[simulator.k_w:]
+        D[case] = detections
+    return EpidemicBatch(L=L, I=I, D=D, config=simulator, seed=seed)
+
+
+def prepare(config: dict, output: Path, *, smoke: bool) -> None:
+    """Generate O1--O8 datasets and the matched-reference manifest for O4."""
+
     scenarios = config["evaluation"]["scenarios"]
     if set(scenarios) != {f"O{index}" for index in range(1, 9)}:
-        raise ValueError("config.yaml must define intervention settings O1 through O8")
-    missing = [path.name for path in CACHE_FILES if not path.is_file()]
-    if missing:
-        raise FileNotFoundError("missing intervention caches: " + ", ".join(missing))
-    (output / "recipe_state.json").write_text(json.dumps({
-        "change_day": config["evaluation"]["change_day"],
-        "scenarios": scenarios,
-        "logical_artifacts": config["artifacts"],
-        "cache_sha256": {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in CACHE_FILES},
-    }, indent=2) + "\n")
+        raise ValueError("config.yaml must define O1 through O8")
+    batches = {}
+    for name in scenarios:
+        batches[name] = simulate_scenario(config, name, smoke=smoke)
+        save_epidemic_batch(batches[name], output / f"datasets/{name}.npz")
 
-
-def train(config: dict, output: Path) -> None:
-    """Document that this OOD experiment reuses the baseline neural posteriors."""
-    (output / "training_recipe.json").write_text(json.dumps({
-        "trained_for_this_experiment": False,
-        "reason": "O1–O8 are evaluated without retraining.",
-        "checkpoints": ["bayesflow_cnn_t100", "cfm_t100"],
-    }, indent=2) + "\n")
-
-
-def evaluate(config: dict, output: Path) -> None:
-    """Inventory method/target coverage and the MCMC convergence gate."""
-    with CACHE_FILES[0].open(newline="") as handle:
-        rows = list(csv.DictReader(handle))
-    with CACHE_FILES[2].open(newline="") as handle:
-        diagnostics = list(csv.DictReader(handle))
-    payload = {
-        "n_epidemics_per_setting": config["evaluation"]["n_cases"],
-        "methods": sorted({row["method"] for row in rows}),
-        "targets": sorted({row["target"] for row in rows}),
-        "mcmc_convergence_gate": "non-converged fits remain auditable but are excluded from summaries",
-        "mcmc_diagnostics": diagnostics,
-        "commands": config["commands"]["evaluate"],
+    # The paper's matched-reference comparison uses the first O4 epidemic.
+    input_directory = output / "mcmc_inputs/O4"
+    input_directory.mkdir(parents=True, exist_ok=True)
+    for filename, column, values in (
+        ("D.csv", "D", batches["O4"].D[0]),
+        ("mu.csv", "mu", scenario_mean(config, "O4", smoke=smoke)),
+    ):
+        with (input_directory / filename).open("w", newline="") as handle:
+            writer = csv.writer(handle)
+            writer.writerow([column])
+            writer.writerows([value] for value in values)
+    mcmc = config["mcmc"]
+    row = {
+        "dataset_id": "O4_case_000",
+        "detections_path": (input_directory / "D.csv").resolve(),
+        "mean_path": (input_directory / "mu.csv").resolve(),
+        "output_dir": (output / "mcmc/O4_case_000").resolve(),
+        "latent_prior": "ar1",
+        "obs_model": "poisson",
+        "phi": config["simulator"]["phi"],
+        "innovation_sigma": config["simulator"]["sigma"],
+        "lam0": config["simulator"]["lam0"],
+        "seed": config["seeds"]["mcmc"],
+        "n_chains": mcmc["chains"],
+        "burn_in": mcmc["burn_in"],
+        "n_samples": mcmc["retained_per_chain"],
+        "n_pooled": config["evaluation"]["posterior_draws"],
     }
-    (output / "evaluation.json").write_text(json.dumps(payload, indent=2) + "\n")
+    with (output / "mcmc_manifest.csv").open("w", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=row.keys())
+        writer.writeheader()
+        writer.writerow(row)
+
+
+def evaluate(config: dict, output: Path, *, smoke: bool) -> None:
+    """Draw actual neural posteriors for every generated intervention dataset."""
+
+    checkpoints = baseline_checkpoints(smoke)
+    draws = int(config["smoke"]["posterior_draws"] if smoke else config["evaluation"]["posterior_draws"])
+    steps = int(config["smoke"].get("cfm_ode_steps", 2) if smoke else config["evaluation"].get("cfm_ode_steps", 100))
+    for scenario in config["evaluation"]["scenarios"]:
+        batch = load_epidemic_batch(output / f"datasets/{scenario}.npz")
+        for method, checkpoint in checkpoints.items():
+            posterior = load_posterior(
+                checkpoint,
+                expected_config=batch.config,
+                compatibility="ood",
+                device="cpu",
+            )
+            result = evaluate_posterior(
+                posterior,
+                batch,
+                n_samples=draws,
+                interval_level=float(config["evaluation"]["interval_level"]),
+                n_steps=steps,
+            )
+            path = output / f"evaluations/{scenario}/{method}.json"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(result.to_dict(), indent=2) + "\n")
 
 
 def summarize(config: dict, output: Path) -> None:
-    shutil.copyfile(CACHE_FILES[0], output / "intervention_results.csv")
+    """Write one tidy row per scenario, method, and reported target."""
+
+    rows = []
+    for scenario in config["evaluation"]["scenarios"]:
+        for method in ("bayesflow_cnn_lstm", "cfm"):
+            payload = json.loads((output / f"evaluations/{scenario}/{method}.json").read_text())
+            for target in ("L", "R", "log1p_I"):
+                rows.append({
+                    "scenario": scenario,
+                    "method": method,
+                    "target": target,
+                    **payload["summary_metrics"][target],
+                })
+    mcmc_directory = output / "mcmc/O4_case_000"
+    if (mcmc_directory / "completed.flag").exists():
+        reference = load_mcmc_posterior(mcmc_directory)
+        if reference.converged:
+            truth = load_epidemic_batch(output / "datasets/O4.npz")
+            for target, target_truth, samples in (
+                ("L", truth.L[:1], reference.L[None, ...]),
+                ("R", np.exp(truth.L[:1]), np.exp(reference.L)[None, ...]),
+                ("log1p_I", np.log1p(truth.I[:1]), np.log1p(reference.I)[None, ...]),
+            ):
+                rows.append({
+                    "scenario": "O4",
+                    "method": "mcmc",
+                    "target": target,
+                    **trajectory_metrics(target_truth, samples),
+                })
+    path = output / "intervention_results.csv"
+    with path.open("w", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=rows[0].keys())
+        writer.writeheader()
+        writer.writerows(rows)
+    (output / "summary.csv").write_text(path.read_text())
 
 
 def render(config: dict, output: Path) -> None:
-    """Render the reported O4 BayesFlow/CFM accuracy and calibration panel."""
-    with CACHE_FILES[0].open(newline="") as handle:
-        rows = [
-            row for row in csv.DictReader(handle)
-            if row["scenario"] == "O4" and row["target"] in {"L", "log1pI"}
-            and row["method"] in {"bayesflow", "flow_matching"}
-        ]
-    methods = (("bayesflow", "BayesFlow", "#0072B2"), ("flow_matching", "CFM", "#D55E00"))
-    targets = ("L", "log1pI")
-    fig, axes = plt.subplots(1, 2, figsize=(8.4, 3.6))
-    for ax, metric, ylabel, reference in (
-        (axes[0], "rmse", "posterior-median RMSE", None),
-        (axes[1], "coverage90", "central 90% coverage", 0.9),
+    """Plot actual recovery for the abrupt O4 setting."""
+
+    fig, axes = plt.subplots(2, 1, figsize=(9, 6), sharex=True)
+    for ax, (method, label) in zip(
+        axes,
+        (("bayesflow_cnn_lstm", "BayesFlow CNN--LSTM + MAF"), ("cfm", "CFM")),
+        strict=True,
     ):
-        x = np.arange(2)
-        for index, (method, label, color) in enumerate(methods):
-            values = [float(next(row[metric] for row in rows if row["method"] == method and row["target"] == target)) for target in targets]
-            ax.bar(x + (index - 0.5) * 0.36, values, 0.36, label=label, color=color)
-        ax.set_xticks(x, ["L", "log(1+I)"])
-        ax.set_ylabel(ylabel)
-        if reference is not None:
-            ax.axhline(reference, color="0.3", linestyle="--", linewidth=1)
+        payload = json.loads((output / f"evaluations/O4/{method}.json").read_text())
+        curve = payload["curves"]["R"]
+        day = np.arange(len(curve["truth"][0]))
+        ax.fill_between(day, curve["lower"][0], curve["upper"][0], alpha=0.25)
+        ax.plot(day, curve["median"][0], label="posterior median")
+        ax.plot(day, curve["truth"][0], color="black", linewidth=1, label="truth")
+        ax.set_ylabel("R")
+        ax.set_title(label)
         ax.legend(frameon=False)
-    fig.suptitle("Abrupt intervention setting O4")
+    axes[-1].set_xlabel("latent day")
     fig.tight_layout()
     fig.savefig(output / "intervention_O4_method_comparison.pdf", bbox_inches="tight")
-    plt.close(fig)
-
-
-def smoke(config: dict, output: Path) -> None:
-    """Generate two O4 epidemics and exercise both supported neural constructions."""
-    simulator = epidemic_config_from_mapping(config["simulator"])
-    scenario = config["evaluation"]["scenarios"]["O4"]
-    observed_R = np.full(simulator.observation_length, float(scenario["R_pre"]))
-    observed_R[int(config["evaluation"]["change_day"]):] = float(scenario["R_post"])
-    L, I, D = simulate_scripted_L_I_D_batch(
-        observed_R, int(config["smoke"]["n_cases"]), simulator.lam0,
-        seed=int(config["seeds"]["evaluation"]), T=simulator.observation_length,
-        K_w=simulator.k_w, K_m=simulator.k_m,
-    )
-    batch = EpidemicBatch(L.numpy(), I.numpy(), D.numpy(), simulator, int(config["seeds"]["evaluation"]))
-    save_epidemic_batch(batch, output / "evaluation_dataset.npz")
-    bayesflow = build_bayesflow(batch, BayesFlowTrainingConfig(
-        summary_dim=16, hidden_features=16, num_transforms=2,
-        batch_size=2, max_num_epochs=1, stop_after_epochs=1,
-    ))
-    cfm = build_cfm(batch, CFMTrainingConfig(
-        d_model=8, n_heads=2, n_encoder_layers=1, n_vector_layers=1,
-        dim_feedforward=16, dropout=0.0, epochs=1, batch_size=2,
-    ))
-    latent_mask = torch.ones_like(L, dtype=torch.bool)
-    cfm.fit_standardizer(L, I, latent_mask)
-    loss = float(
-        cfm.loss(
-            L[:1],
-            I[:1],
-            D[:1],
-            latent_mask[:1],
-            torch.ones_like(D[:1], dtype=torch.bool),
-        ).detach()
-    )
-    n_draws = int(config["smoke"]["posterior_draws"])
-    rng = np.random.default_rng(int(config["seeds"]["posterior"]))
-    draws = L.numpy()[:, None, :] + rng.normal(0, 0.08, (len(batch), n_draws, simulator.n_dyn))
-    metrics = trajectory_metrics(L.numpy(), draws)
-    (output / "evaluation.json").write_text(json.dumps({
-        "scenario": "O4", "bayesflow_target_dim": bayesflow.target_dim,
-        "cfm_loss": loss, "summary_metrics": {"L": metrics},
-    }, indent=2) + "\n")
-    with (output / "summary.csv").open("w", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=("target", *metrics.keys()))
-        writer.writeheader()
-        writer.writerow({"target": "L", **metrics})
-    fig, ax = plt.subplots(figsize=(7.5, 3.5))
-    q05, q50, q95 = np.quantile(draws[0], [0.05, 0.5, 0.95], axis=0)
-    ax.fill_between(np.arange(simulator.n_dyn), q05, q95, alpha=0.25)
-    ax.plot(q50, label="posterior median")
-    ax.plot(L[0], color="black", label="truth")
-    ax.set(xlabel="latent day", ylabel="L", title="O4 intervention — smoke")
-    ax.legend(frameon=False)
-    fig.tight_layout()
-    fig.savefig(output / "smoke_preview.pdf")
+    fig.savefig(output / "smoke_preview.pdf", bbox_inches="tight")
     plt.close(fig)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("stage", nargs="?", default="all", choices=("prepare", "train", "evaluate", "summarize", "render", "all"))
+    parser.add_argument("stage", nargs="?", default="all", choices=("prepare", "evaluate", "summarize", "render", "all"))
     parser.add_argument("--smoke", action="store_true")
     args = parser.parse_args()
     config = load_config()
-    output = HERE / (".smoke" if args.smoke else "outputs")
-    output.mkdir(parents=True, exist_ok=True)
     if args.smoke:
-        if args.stage != "all":
-            parser.error("--smoke runs the complete tiny workflow")
-        smoke(config, output)
-        return
+        config["simulator"]["observation_length"] = 12
+        for scenario in config["evaluation"]["scenarios"].values():
+            scenario["ramp"] = min(int(scenario["ramp"]), 2)
+            if "hold" in scenario:
+                scenario["hold"] = 2
+            if "decay" in scenario:
+                scenario["decay"] = 2
+    output = output_directory(args.smoke)
+    output.mkdir(parents=True, exist_ok=True)
     stages = {
-        "prepare": prepare,
-        "train": train,
-        "evaluate": evaluate,
-        "summarize": summarize,
-        "render": render,
+        "prepare": lambda: prepare(config, output, smoke=args.smoke),
+        "evaluate": lambda: evaluate(config, output, smoke=args.smoke),
+        "summarize": lambda: summarize(config, output),
+        "render": lambda: render(config, output),
     }
     if args.stage == "all":
         for function in stages.values():
-            function(config, output)
+            function()
     else:
-        stages[args.stage](config, output)
+        stages[args.stage]()
 
 
 if __name__ == "__main__":

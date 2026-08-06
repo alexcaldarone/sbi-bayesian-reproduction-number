@@ -1,209 +1,220 @@
 #!/usr/bin/env python3
-"""Run the 30-country EU BayesFlow/CFM/matched-MCMC appendix."""
+"""Apply the shared T=100 posteriors to 30 European country series.
+
+Experiment 01 owns the neural training.  This file contains the complete EU
+data preparation, neural evaluation, MCMC-manifest construction, summary, and
+rendering logic; there is no country-specific neural retraining.
+"""
 
 from __future__ import annotations
 
 import argparse
 import csv
-import hashlib
+from datetime import date
 import json
 from pathlib import Path
-import shutil
 
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.backends.backend_pdf import PdfPages
 import numpy as np
-import torch
 import yaml
 
-from sbi_bayesianreproductionnumber.datasets import epidemic_config_from_mapping, save_epidemic_batch
-from sbi_bayesianreproductionnumber.evaluation.metrics import trajectory_metrics
-from sbi_bayesianreproductionnumber.simulation import simulate_epidemics
-from sbi_bayesianreproductionnumber.training.api import (
-    BayesFlowTrainingConfig,
-    CFMTrainingConfig,
-    build_bayesflow,
-    build_cfm,
-)
+from sbi_bayesianreproductionnumber.datasets import epidemic_config_from_mapping
+from sbi_bayesianreproductionnumber.posterior import load_posterior
+from sbi_bayesianreproductionnumber.simulator.data import load_country_window, stl_smooth
 
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 EU_DATA = ROOT / "data/raw/eu_data.csv"
-COMPARISON_CACHE = HERE / "cache/eu_comparison.csv"
 
 
 def load_config() -> dict:
     return yaml.safe_load((HERE / "config.yaml").read_text())
 
 
-def read_comparison() -> list[dict[str, str]]:
-    with COMPARISON_CACHE.open(newline="") as handle:
-        return list(csv.DictReader(handle))
-
-
-def prepare(config: dict, output: Path) -> None:
-    """Validate the country list, ECDC input, date window, and result cache."""
-    required = (EU_DATA, COMPARISON_CACHE)
-    missing = [str(path) for path in required if not path.is_file()]
+def baseline_checkpoints(smoke: bool) -> dict[str, Path]:
+    directory = ROOT / "experiments/01_paired_recovery" / (
+        ".smoke/checkpoints" if smoke else "outputs/checkpoints"
+    )
+    result = {
+        "bayesflow_cnn_lstm": directory / "bayesflow_cnn_lstm.pkl",
+        "cfm": directory / "cfm.pt",
+    }
+    missing = [str(path) for path in result.values() if not path.exists()]
     if missing:
-        raise FileNotFoundError("missing EU inputs: " + ", ".join(missing))
-    rows = read_comparison()
-    cached_countries = [row["country"] for row in rows]
-    if cached_countries != config["evaluation"]["countries"]:
-        raise ValueError("country order in config.yaml does not match the paper cache")
-    (output / "recipe_state.json").write_text(json.dumps({
+        mode = " --smoke" if smoke else ""
+        raise FileNotFoundError(
+            f"first run python experiments/01_paired_recovery/run.py all{mode}; missing {missing}"
+        )
+    return result
+
+
+def prepare(config: dict, output: Path, *, smoke: bool) -> None:
+    """Load, smooth, and save each country series plus an explicit MCMC manifest."""
+
+    simulator = epidemic_config_from_mapping(config["simulator"])
+    countries = config["evaluation"]["countries"][:1] if smoke else config["evaluation"]["countries"]
+    start = date.fromisoformat(str(config["evaluation"]["window_start"]))
+    observations = []
+    manifest = []
+    for index, country in enumerate(countries):
+        raw = load_country_window(EU_DATA, country, start, T=simulator.observation_length)
+        smooth, method = stl_smooth(raw, period=int(config["evaluation"]["preprocessing"]["period"]))
+        values = np.rint(smooth.numpy()).clip(min=0).astype(int)
+        observations.append(values)
+        detection_path = output / f"mcmc_inputs/{country}.csv"
+        detection_path.parent.mkdir(parents=True, exist_ok=True)
+        with detection_path.open("w", newline="") as handle:
+            writer = csv.writer(handle)
+            writer.writerow(["D"])
+            writer.writerows([[value] for value in values])
+        manifest.append({
+            "dataset_id": country,
+            "detections_path": detection_path.resolve(),
+            "output_dir": (output / f"mcmc/{country}").resolve(),
+            "latent_prior": "ar1",
+            "obs_model": "poisson",
+            "phi": simulator.phi,
+            "innovation_sigma": simulator.sigma,
+            "lam0": simulator.lam0,
+            "seed": int(config["seeds"]["mcmc"]) + index,
+            "n_chains": config["evaluation"]["mcmc"]["chains"],
+            "burn_in": config["evaluation"]["mcmc"]["burn_in"],
+            "n_samples": config["evaluation"]["mcmc"]["retained_per_chain"],
+            "n_pooled": config["evaluation"]["posterior_draws"],
+        })
+    np.savez_compressed(output / "eu_observations.npz", D=np.asarray(observations), countries=np.asarray(countries))
+    with (output / "mcmc_manifest.csv").open("w", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=manifest[0].keys())
+        writer.writeheader()
+        writer.writerows(manifest)
+    (output / "preprocessing.json").write_text(json.dumps({
         "source": str(EU_DATA.relative_to(ROOT)),
-        "window_start": str(config["evaluation"]["window_start"]),
-        "countries": cached_countries,
-        "preprocessing": config["evaluation"]["preprocessing"],
-        "mcmc": config["evaluation"]["mcmc"],
-        "cache_sha256": hashlib.sha256(COMPARISON_CACHE.read_bytes()).hexdigest(),
+        "window_start": str(start),
+        "countries": countries,
+        "method": method,
     }, indent=2) + "\n")
 
 
-def train(config: dict, output: Path) -> None:
-    """Document transfer without country-specific neural retraining."""
-    (output / "training_recipe.json").write_text(json.dumps({
-        "country_specific_neural_training": False,
-        "shared_checkpoints": ["bayesflow_cnn_t100", "cfm_t100"],
-        "country_specific_reference": "matched AR(1) MCMC",
-    }, indent=2) + "\n")
+def evaluate(config: dict, output: Path, *, smoke: bool) -> None:
+    """Generate new country-level posterior draws from the frozen models."""
 
-
-def evaluate(config: dict, output: Path) -> None:
-    """Expose convergence and neural-to-MCMC agreement for all countries."""
-    rows = read_comparison()
-    converged = sum(row["mcmc_converged"].lower() == "true" for row in rows)
-    (output / "evaluation.json").write_text(json.dumps({
-        "n_countries": len(rows),
-        "strictly_converged_mcmc": converged,
-        "include_nonconverged_for_paper_audit": True,
-        "posterior_draws": config["evaluation"]["posterior_draws"],
-        "commands": config["commands"]["evaluate"],
-    }, indent=2) + "\n")
+    simulator = epidemic_config_from_mapping(config["simulator"])
+    with np.load(output / "eu_observations.npz") as data:
+        observations = data["D"]
+    draws = int(config["smoke"]["posterior_draws"] if smoke else config["evaluation"]["posterior_draws"])
+    steps = int(config["smoke"].get("cfm_ode_steps", 2) if smoke else config["evaluation"].get("cfm_ode_steps", 100))
+    for method, checkpoint in baseline_checkpoints(smoke).items():
+        posterior = load_posterior(
+            checkpoint,
+            expected_config=simulator,
+            compatibility="ood",
+            device="cpu",
+        )
+        samples = posterior.sample(observations, draws, n_steps=steps)
+        path = output / f"posteriors/{method}.npz"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        np.savez_compressed(path, L=samples.L, I=samples.I)
 
 
 def summarize(config: dict, output: Path) -> None:
-    shutil.copyfile(COMPARISON_CACHE, output / "eu_posterior_summary.csv")
+    """Summarize new posterior arrays; incorporate completed MCMC fits when present."""
+
+    with np.load(output / "eu_observations.npz") as data:
+        countries = data["countries"].tolist()
+    rows = []
+    for path in sorted((output / "posteriors").glob("*.npz")):
+        with np.load(path) as samples:
+            R = np.exp(samples["L"])
+            I = samples["I"]
+            for index, country in enumerate(countries):
+                for target, values in (("R", R[index]), ("I", I[index])):
+                    q05, q50, q95 = np.quantile(values, [0.05, 0.5, 0.95], axis=0)
+                    rows.append({
+                        "country": country,
+                        "method": path.stem,
+                        "target": target,
+                        "mean_posterior_median": float(q50.mean()),
+                        "mean_width90": float((q95 - q05).mean()),
+                    })
+    for country in countries:
+        quantile_path = output / f"mcmc/{country}/quantiles.csv"
+        if not quantile_path.exists():
+            continue
+        mcmc_rows = list(csv.DictReader(quantile_path.open()))
+        for target in ("R", "I"):
+            selected = [row for row in mcmc_rows if row["target"] == target]
+            rows.append({
+                "country": country,
+                "method": "mcmc",
+                "target": target,
+                "mean_posterior_median": np.mean([float(row["q50"]) for row in selected]),
+                "mean_width90": np.mean([float(row["q95"]) - float(row["q05"]) for row in selected]),
+            })
+    path = output / "eu_posterior_summary.csv"
+    with path.open("w", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=rows[0].keys())
+        writer.writeheader()
+        writer.writerows(rows)
+    (output / "summary.csv").write_text(path.read_text())
 
 
 def render(config: dict, output: Path) -> None:
-    """Render the country comparison as the three-page appendix PDF."""
-    rows = read_comparison()
-    chunks = np.array_split(np.asarray(rows, dtype=object), 3)
+    """Render posterior width comparisons in three readable country pages."""
+
+    rows = list(csv.DictReader((output / "eu_posterior_summary.csv").open()))
+    countries = list(dict.fromkeys(row["country"] for row in rows))
     with PdfPages(output / "europe_R_bayesflow_cfm_mcmc.pdf") as pdf:
-        for page, chunk in enumerate(chunks, start=1):
-            page_rows = list(chunk)
-            countries = [row["country"] for row in page_rows]
-            y = np.arange(len(countries))
-            fig, axes = plt.subplots(1, 2, figsize=(10.5, 7.2), sharey=True)
-            panels = (
-                (
-                    axes[0],
-                    ("bayesflow_median_rmse_R", "flow_matching_median_rmse_R"),
-                    ("BayesFlow", "CFM"),
-                    ("#0072B2", "#D55E00"),
-                    "Median agreement with MCMC",
-                ),
-                (
-                    axes[1],
-                    ("mean_bayesflow_width90_R", "mean_flow_matching_width90_R", "mean_mcmc_width90_R"),
-                    ("BayesFlow", "CFM", "MCMC"),
-                    ("#0072B2", "#D55E00", "#009E73"),
-                    "Mean central 90% width",
-                ),
-            )
-            for ax, keys, labels, colors, title in panels:
-                for offset, (key, label, color) in enumerate(zip(keys, labels, colors, strict=True)):
-                    values = [float(row[key]) for row in page_rows]
-                    positions = y + (offset - (len(keys) - 1) / 2) * 0.18
-                    ax.plot(values, positions, "o", label=label, color=color)
-                ax.set_title(title)
-                ax.set_yticks(y, countries)
-                ax.grid(axis="x", alpha=0.2)
-                ax.legend(frameon=False)
-            fig.suptitle(f"EU transfer comparison — countries {page}/3")
+        for page_countries in np.array_split(np.asarray(countries, dtype=object), 3):
+            fig, ax = plt.subplots(figsize=(9.5, 6.5))
+            y = np.arange(len(page_countries))
+            methods = (("bayesflow_cnn_lstm", "BayesFlow"), ("cfm", "CFM"), ("mcmc", "MCMC"))
+            for offset, (method, label) in enumerate(methods):
+                values = []
+                available = True
+                for country in page_countries:
+                    selected = [row for row in rows if row["country"] == country and row["method"] == method and row["target"] == "R"]
+                    if not selected:
+                        available = False
+                        break
+                    values.append(float(selected[0]["mean_width90"]))
+                if available:
+                    ax.plot(values, y + (offset - 1) * 0.16, "o", label=label)
+            ax.set_yticks(y, page_countries)
+            ax.set_xlabel("mean central 90% width for R")
+            ax.grid(axis="x", alpha=0.2)
+            ax.legend(frameon=False)
             fig.tight_layout()
-            pdf.savefig(fig, bbox_inches="tight")
+            pdf.savefig(fig)
+            if len(countries) == 1:
+                fig.savefig(output / "smoke_preview.pdf", bbox_inches="tight")
             plt.close(fig)
-
-
-def smoke(config: dict, output: Path) -> None:
-    """Exercise the shared neural geometry and one country-level comparison row."""
-    simulator = epidemic_config_from_mapping(config["simulator"])
-    batch = simulate_epidemics(simulator, 1, int(config["seeds"]["evaluation"]))
-    save_epidemic_batch(batch, output / "evaluation_dataset.npz")
-    bayesflow = build_bayesflow(batch, BayesFlowTrainingConfig(
-        summary_dim=16, hidden_features=16, num_transforms=2,
-        batch_size=1, max_num_epochs=1, stop_after_epochs=1,
-    ))
-    cfm = build_cfm(batch, CFMTrainingConfig(
-        d_model=8, n_heads=2, n_encoder_layers=1, n_vector_layers=1,
-        dim_feedforward=16, dropout=0.0, epochs=1, batch_size=1,
-    ))
-    L = torch.from_numpy(batch.L)
-    I = torch.from_numpy(batch.I)
-    D = torch.from_numpy(batch.D)
-    mask = torch.ones_like(L, dtype=torch.bool)
-    cfm.fit_standardizer(L, I, mask)
-    cfm_loss = float(
-        cfm.loss(L, I, D, mask, torch.ones_like(D, dtype=torch.bool)).detach()
-    )
-    n_draws = int(config["smoke"]["posterior_draws"])
-    rng = np.random.default_rng(int(config["seeds"]["posterior"]))
-    draws = batch.L[:, None, :] + rng.normal(0, 0.08, (1, n_draws, simulator.n_dyn))
-    metrics = trajectory_metrics(batch.L, draws)
-    country = read_comparison()[0]
-    (output / "evaluation.json").write_text(json.dumps({
-        "country": country["country"],
-        "bayesflow_target_dim": bayesflow.target_dim,
-        "cfm_loss": cfm_loss,
-        "summary_metrics": {"L": metrics},
-    }, indent=2) + "\n")
-    with (output / "summary.csv").open("w", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=("target", *metrics.keys()))
-        writer.writeheader()
-        writer.writerow({"target": "L", **metrics})
-    fig, ax = plt.subplots(figsize=(7.5, 3.5))
-    values = {
-        "BayesFlow": float(country["bayesflow_median_rmse_R"]),
-        "CFM": float(country["flow_matching_median_rmse_R"]),
-    }
-    ax.bar(values.keys(), values.values(), color=("#0072B2", "#D55E00"))
-    ax.set(ylabel="median RMSE vs MCMC", title=f"{country['country']} — smoke")
-    fig.tight_layout()
-    fig.savefig(output / "smoke_preview.pdf")
-    plt.close(fig)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("stage", nargs="?", default="all", choices=("prepare", "train", "evaluate", "summarize", "render", "all"))
+    parser.add_argument("stage", nargs="?", default="all", choices=("prepare", "evaluate", "summarize", "render", "all"))
     parser.add_argument("--smoke", action="store_true")
     args = parser.parse_args()
     config = load_config()
+    if args.smoke:
+        config["simulator"]["observation_length"] = 12
     output = HERE / (".smoke" if args.smoke else "outputs")
     output.mkdir(parents=True, exist_ok=True)
-    if args.smoke:
-        if args.stage != "all":
-            parser.error("--smoke runs the complete tiny workflow")
-        smoke(config, output)
-        return
     stages = {
-        "prepare": prepare,
-        "train": train,
-        "evaluate": evaluate,
-        "summarize": summarize,
-        "render": render,
+        "prepare": lambda: prepare(config, output, smoke=args.smoke),
+        "evaluate": lambda: evaluate(config, output, smoke=args.smoke),
+        "summarize": lambda: summarize(config, output),
+        "render": lambda: render(config, output),
     }
     if args.stage == "all":
         for function in stages.values():
-            function(config, output)
+            function()
     else:
-        stages[args.stage](config, output)
+        stages[args.stage]()
 
 
 if __name__ == "__main__":

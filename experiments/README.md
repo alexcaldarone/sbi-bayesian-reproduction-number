@@ -1,29 +1,35 @@
 # Paper experiments
 
-The numbered directories are the authoritative map from paper results to code. `manifest.yaml` records every active table/figure label, its logical inputs and exact output filename; `cache_provenance.yaml` and `cache_checksums.sha256` describe the compact derived inputs retained in Git.
+Every numbered directory contains readable experiment code in `run.py` and all
+scientific settings in `config.yaml`. The active workflows simulate or load raw
+data, train when the experiment owns a model, draw posteriors, compute summaries,
+and render outputs. They do not read the old publication caches.
 
-| Recipe | Paper result |
-|---|---|
-| `01_paired_recovery` | paired T=100 recovery and Table `paired-t100` |
-| `02_interventions` | eight intervention settings |
-| `03_count_misspecification` | Poisson to negative-binomial misspecification |
-| `04_swiss_application` | fixed-period Swiss comparison |
-| `05_long_period_rolling` | rolling long-period Swiss analysis |
-| `06_runtime` | computational-cost table |
-| `07_horizon_scaling` | T=100–500 scaling and long direct comparison |
-| `08_ar1_parameter_sensitivity` | inferred phi/sigma appendix |
-| `09_eu_application` | 30-country EU transfer appendix |
+Four experiments train neural models:
 
-Run every checksummed cache-backed publication renderer with:
+- `01_paired_recovery`: shared T=100 CNN--LSTM, Transformer, and variable-length CFM.
+- `05_long_period_rolling`: W=42 BayesFlow and CFM rolling models.
+- `07_horizon_scaling`: independent BayesFlow and CFM models at each horizon and seed.
+- `08_ar1_parameter_sensitivity`: three scalar-augmented BayesFlow models.
 
-```bash
-uv run python experiments/run_all.py
-```
+Experiments `02`, `03`, `04`, `06`, and `09` intentionally reuse the frozen
+Experiment 01 models because they test intervention transfer, likelihood
+misspecification, real-data transfer, or inference cost. Their scripts contain no
+placeholder `train()` stage and report the exact prerequisite command if a model is
+missing.
 
-Run the complete tiny-data integration suite with:
+Run all tiny workflows, including real optimization and checkpoint reloads, with:
 
 ```bash
 uv run python experiments/run_all.py --smoke
 ```
 
-Each local `run.py` exposes `prepare`, `train`, `evaluate`, `summarize`, `render`, and `all`. Default mode reconstructs the submission artifacts from committed compact caches and records the scientific rerun commands. Smoke mode generates fresh tiny data and checks the supported neural constructors, CFM loss, metrics, serialization, and plotting. Full checkpoints and MCMC chains use the logical IDs in `manifest.yaml`; their external publication URLs are intentionally deferred.
+Run the full workflows in dependency order with:
+
+```bash
+uv run python experiments/run_all.py
+```
+
+The optional R reference is intentionally a separate expensive stage. Experiment
+04 exposes `mcmc`; Experiments 02, 03, and 09 prepare inputs/manifests for
+`scripts/run_mcmc_reference.R` and their Slurm arrays.

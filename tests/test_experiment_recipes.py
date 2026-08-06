@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import subprocess
 import sys
-import hashlib
 from pathlib import Path
 
 import yaml
@@ -24,25 +23,36 @@ def test_manifest_covers_nine_numbered_recipes_and_outputs():
         assert set(item["results"]) <= set(config["paper_results"])
 
 
-def test_each_experiment_has_an_explicit_self_contained_entry_point():
+def test_each_experiment_has_an_explicit_readable_entry_point():
     assert not (ROOT / "experiments/_runner.py").exists()
     assert not (ROOT / "experiments/_renderers.py").exists()
+    training_experiments = {
+        "01_paired_recovery",
+        "05_long_period_rolling",
+        "07_horizon_scaling",
+        "08_ar1_parameter_sensitivity",
+    }
     for path in sorted((ROOT / "experiments").glob("[0-9][0-9]_*/run.py")):
         source = path.read_text()
-        for function in ("prepare", "train", "evaluate", "summarize", "render", "main"):
+        for function in ("prepare", "evaluate", "summarize", "main"):
             assert f"def {function}(" in source, f"{path} hides its {function} stage"
+        if path.parent.name != "06_runtime":
+            assert "def render(" in source
+        if path.parent.name in training_experiments:
+            assert "def train(" in source
+            assert "train_bayesflow(" in source
+        else:
+            assert "def train(" not in source, f"{path} contains placeholder training"
+            assert "01_paired_recovery" in source
+        assert "cache/" not in source
+        assert "CACHE" not in source
+        assert "training_recipe" not in source
         assert "run_experiment" not in source
         assert "sys.path" not in source
         assert "from experiments" not in source
 
 
-def test_compact_cache_checksums_and_slurm_contracts():
-    checksum_file = ROOT / "experiments/cache_checksums.sha256"
-    for line in checksum_file.read_text().splitlines():
-        digest, relative = line.split(maxsplit=1)
-        path = ROOT / "experiments" / relative
-        assert path.stat().st_size > 0
-        assert hashlib.sha256(path.read_bytes()).hexdigest() == digest
+def test_slurm_contracts():
     shell_scripts = [*ROOT.glob("scripts/*.sh"), *ROOT.glob("experiments/*/run_slurm.sh")]
     assert shell_scripts
     for path in shell_scripts:
@@ -73,6 +83,11 @@ def test_one_recipe_smoke_is_end_to_end():
         check=True,
     )
     output = ROOT / "experiments/01_paired_recovery/.smoke"
-    assert (output / "evaluation.json").is_file()
+    assert (output / "checkpoints/bayesflow_cnn_lstm.pkl").is_file()
+    assert (output / "checkpoints/bayesflow_transformer.pkl").is_file()
+    assert (output / "checkpoints/cfm.pt").is_file()
+    assert (output / "evaluations/bayesflow_cnn_lstm.json").is_file()
+    assert (output / "evaluations/bayesflow_transformer.json").is_file()
+    assert (output / "evaluations/cfm.json").is_file()
     assert (output / "summary.csv").is_file()
     assert (output / "smoke_preview.pdf").stat().st_size > 0

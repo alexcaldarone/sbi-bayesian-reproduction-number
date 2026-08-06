@@ -1,8 +1,16 @@
 experiment: 01_paired_recovery
 title: Paired T=100 posterior recovery
 paper_results: [tab:paired-t100, fig:bayesflow-simulated-recovery]
-seeds: {simulation: 1207, training: 6837651, evaluation: 1210, posterior: 1211}
-simulator: &baseline
+
+seeds:
+  bayesflow_simulation: 1207
+  cfm_simulation: 1208
+  evaluation: 1210
+  cnn_training: 6837651
+  transformer_training: 6837652
+  cfm_training: 6837653
+
+simulator:
   observation_length: 100
   k_m: 28
   k_w: 12
@@ -12,31 +20,39 @@ simulator: &baseline
   sigma: 0.08
   mean_kind: smooth
   observation: poisson
-n_simulations: 100000
-bayesflow_training:
-  cnn_lstm:
-    architecture: cnn_lstm
-    density_estimator: maf
-    summary_dim: 128
-    hidden_features: 128
-    num_transforms: 8
-    batch_size: 256
-    learning_rate: 0.0001
-    max_num_epochs: 2147483647
-    stop_after_epochs: 30
-    device: cuda
-  transformer:
-    architecture: transformer
-    density_estimator: maf
-    summary_dim: 128
-    hidden_features: 128
-    num_transforms: 8
-    batch_size: 256
-    learning_rate: 0.0001
-    max_num_epochs: 100
-    stop_after_epochs: 20
-    device: cuda
-cfm_training:
+
+training:
+  n_simulations: 100000
+  cfm_minimum_length: 60
+  cfm_maximum_length: 180
+
+bayesflow:
+  density_estimator: maf
+  summary_dim: 128
+  cnn_branch_channels: 32
+  lstm_hidden: 128
+  lstm_layers: 2
+  bidirectional: true
+  transformer_d_model: 128
+  transformer_n_heads: 4
+  transformer_n_encoder_layers: 1
+  transformer_n_cross_layers: 1
+  transformer_dim_feedforward: 256
+  transformer_dropout: 0.1
+  transformer_use_delay_bias: true
+  transformer_num_summary_tokens: 1
+  transformer_use_latent_self_attention: false
+  hidden_features: 128
+  num_transforms: 8
+  batch_size: 256
+  learning_rate: 0.0001
+  validation_fraction: 0.10
+  max_num_epochs: 2147483647
+  stop_after_epochs: 30
+  clip_max_norm: 5.0
+  device: cuda
+
+cfm:
   d_model: 128
   n_heads: 4
   n_encoder_layers: 2
@@ -45,18 +61,25 @@ cfm_training:
   dropout: 0.1
   epochs: 100
   batch_size: 128
+  physical_batch_size: 128
   learning_rate: 0.0001
   device: cuda
-cfm_training_lengths: {minimum: 60, maximum: 180, sampling: uniform_integer}
-evaluation: {n_cases: 200, posterior_draws: 2000, interval_level: 0.90}
-smoke: {n_cases: 2, posterior_draws: 8}
-artifacts: [bayesflow_cnn_t100, bayesflow_transformer_t100, cfm_t100]
-table_cache: cache/paired_t100_summary.csv
-commands:
-  train:
-    - uv run python scripts/train_bayesflow.py --dataset artifacts/paired_train.npz --config experiments/01_paired_recovery/config.yaml --output artifacts/bayesflow_cnn_t100.pkl --artifact-id bayesflow_cnn_t100
-    - uv run python scripts/train_bayesflow.py --architecture transformer --dataset artifacts/paired_train.npz --config experiments/01_paired_recovery/config.yaml --output artifacts/bayesflow_transformer_t100.pkl --artifact-id bayesflow_transformer_t100
-    - uv run python scripts/train_cfm.py --dataset artifacts/paired_train.npz --config experiments/01_paired_recovery/config.yaml --output artifacts/cfm_t100.pt --artifact-id cfm_t100
-  evaluate:
-    - uv run python scripts/evaluate.py --checkpoint artifacts/bayesflow_cnn_t100.pkl --dataset artifacts/paired_test.npz --output outputs/paired_cnn.json --n-samples 2000
+
+evaluation:
+  n_cases: 200
+  posterior_draws: 2000
+  interval_level: 0.90
+  cfm_ode_steps: 100
+  cfm_sample_batch: 128
+  plotted_cases: 4
+
+smoke:
+  observation_length: 12
+  n_simulations: 16
+  cfm_minimum_length: 8
+  cfm_maximum_length: 14
+  n_cases: 2
+  posterior_draws: 4
+  cfm_ode_steps: 2
+
 outputs: [simulated_recovery_all_methods.pdf, paired_t100_metrics.csv]

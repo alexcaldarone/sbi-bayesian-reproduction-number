@@ -12,11 +12,6 @@ simulator:
   sigma: 0.08
   mean_kind: smooth
   observation: poisson
-evaluation: {n_cases: 10, posterior_draws: 1000, interval_level: 0.90, repeats: 5}
-smoke: {n_cases: 1, posterior_draws: 4}
-artifacts: [bayesflow_cnn_t100, bayesflow_transformer_t100, cfm_t100, runtime_mcmc_cache]
-table_cache: cache/inference_summary.csv
-commands:
-  train: []
-  evaluate: []
+evaluation: {n_cases: 10, posterior_draws: 1000, repeats: 5, cfm_ode_steps: 100, device: cuda}
+smoke: {n_cases: 1, posterior_draws: 4, repeats: 1, cfm_ode_steps: 2}
 outputs: [computational_cost.csv]

@@ -1,8 +1,18 @@
 # 03 — Count misspecification
 
-Rebuilds Table `misspecification-results` and the gamma 100/10 figures using paired latent paths. Oracle MCMC remains in diagnostics and is omitted from publication curves.
+The script generates common-latent Poisson and negative-binomial epidemics at
+every gamma, then evaluates the Poisson-trained CNN--LSTM and CFM checkpoints
+from Experiment 01 without retraining.
 
 ```bash
+uv run python experiments/01_paired_recovery/run.py all
 uv run python experiments/03_count_misspecification/run.py all
-uv run python experiments/03_count_misspecification/run.py all --smoke
 ```
+
+Use `--smoke` on both commands for the tiny workflow. Stages: `prepare`,
+`evaluate`, `summarize`, `render`, `all`.
+
+`prepare` writes one assumed-Poisson row per dataset plus an oracle-negbin row
+where applicable to `outputs/mcmc_manifest.csv`. Submit that file as an array to
+`scripts/run_mcmc_reference.R`, then rerun `summarize`; strictly converged reference
+fits are added to the result table and incomplete/non-converged fits remain excluded.

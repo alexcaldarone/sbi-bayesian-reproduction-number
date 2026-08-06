@@ -22,8 +22,10 @@ def main() -> None:
     args = parser.parse_args()
     resolved = yaml.safe_load(args.config.read_text()) or {}
     simulator = epidemic_config_from_mapping(resolved.get("simulator", resolved))
-    n = int(args.n if args.n is not None else resolved.get("n_simulations", 10_000))
-    seed = int(args.seed if args.seed is not None else resolved.get("seed", 0))
+    training = resolved.get("training", {})
+    seeds = resolved.get("seeds", {})
+    n = int(args.n if args.n is not None else training.get("n_simulations", 10_000))
+    seed = int(args.seed if args.seed is not None else seeds.get("simulation", 0))
     if args.smoke:
         n = min(n, 8)
     batch = simulate_epidemics(simulator, n=n, seed=seed)

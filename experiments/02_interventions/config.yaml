@@ -1,7 +1,7 @@
 experiment: 02_interventions
 title: Eight scripted intervention settings
 paper_results: [tab:intervention-results, fig:intervention]
-seeds: {simulation: 20260715, training: 6837651, evaluation: 20260716, posterior: 20260717}
+seeds: {simulation: 20260715, evaluation: 20260716, posterior: 20260717, mcmc: 20260718}
 simulator:
   observation_length: 100
   k_m: 28
@@ -26,11 +26,6 @@ evaluation:
     O6: {mode: sustained, R_pre: 2.0, R_post: 0.4, ramp: 1}
     O7: {mode: sustained, R_pre: 2.5, R_post: 0.35, ramp: 1}
     O8: {mode: transient, R_pre: 2.0, R_post: 0.5, ramp: 1, hold: 10, decay: 3}
-smoke: {n_cases: 2, posterior_draws: 8}
-artifacts: [bayesflow_cnn_t100, cfm_t100, intervention_mcmc_cache]
-table_cache: cache/intervention_metrics.csv
-commands:
-  train: []
-  evaluate:
-    - Rscript scripts/run_mcmc_reference.R --manifest artifacts/intervention_manifest.csv
+smoke: {n_cases: 1, posterior_draws: 4, cfm_ode_steps: 2}
+mcmc: {chains: 4, burn_in: 1000, retained_per_chain: 20000}
 outputs: [intervention_O4_method_comparison.pdf, intervention_results.csv]

@@ -51,6 +51,8 @@ dev = [
 
 [tool.pyright]
 include = ["src"]
+venvPath = "."
+venv = ".venv"
 reportAttributeAccessIssue = "none"
 reportArgumentType = "none"
 reportCallIssue = "none"

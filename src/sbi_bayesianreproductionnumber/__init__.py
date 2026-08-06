@@ -8,18 +8,26 @@ from .posterior import (
     evaluate_posterior,
     load_posterior,
 )
-from .simulation import simulate_epidemics
-from .types import EpidemicBatch, EpidemicConfig, EvaluationResult, PosteriorSamples
+from .simulation import simulate_epidemics, simulate_variable_length_epidemics
+from .types import (
+    EpidemicBatch,
+    EpidemicConfig,
+    EpidemicTrajectory,
+    EvaluationResult,
+    PosteriorSamples,
+)
 
 __all__ = [
     "BayesFlowEstimator",
     "ConditionalFlowMatchingPosterior",
     "EpidemicBatch",
     "EpidemicConfig",
+    "EpidemicTrajectory",
     "EvaluationResult",
     "PosteriorSamples",
     "evaluate_posterior",
     "load_posterior",
     "simulate_epidemics",
+    "simulate_variable_length_epidemics",
     "__version__",
 ]

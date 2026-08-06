@@ -40,21 +40,29 @@ Public objects include `EpidemicConfig`, `EpidemicBatch`, `BayesFlowEstimator`, 
 
 ## Reproduce the paper
 
-Every reported result has a numbered recipe under `experiments/`, resolved settings, logical artifact IDs and exact filenames in `experiments/manifest.yaml`.
+Every reported result has a numbered executable recipe under `experiments/`,
+resolved settings, declared model dependencies, and exact filenames in
+`experiments/manifest.yaml`.
 
 ```bash
-# Fast end-to-end orchestration, simulation, model-forward, metrics and plotting checks
+# Tiny end-to-end runs with real optimization, checkpoint reloads and posterior draws
 uv run python experiments/run_all.py --smoke
 
-# Rebuild every reported table and figure from the checksummed compact caches
+# Run full simulation, training, evaluation, summary and rendering workflows
 uv run python experiments/run_all.py
 ```
 
-Each recipe also exposes `prepare`, `train`, `evaluate`, `summarize`, and `render` stages. In the default cache-backed mode these stages validate provenance, record the full scientific rerun commands, copy the frozen numeric tables and render the publication artifacts. `--smoke` instead generates tiny fresh data and exercises model construction, CFM loss evaluation, metrics, serialization and plotting end to end.
+Experiments 01, 05, 07, and 08 contain explicit `train` stages because they own
+distinct models. Experiments 02, 03, 04, 06, and 09 deliberately reuse the
+Experiment 01 checkpoints and therefore expose no fake training stage. Each local
+README names the checkpoint source and command. The old compact paper caches may
+remain in Git for historical comparison, but active experiment code never reads
+them.
 
-Full neural checkpoints and MCMC chains are intentionally not committed. The exact commands and logical inputs for a scientific rerun are recorded in each resolved `config.yaml`; `scripts/fetch_artifacts.py` is ready for a later DOI/URL-backed release. Compact result caches are covered by `experiments/cache_checksums.sha256` and their origins are recorded in `experiments/cache_provenance.yaml`.
-
-Reusable commands are documented in `scripts/README.md`. Dataset paths, preprocessing settings, seeds, and logical artifact identifiers are recorded directly in the corresponding experiment configurations.
+Full checkpoints and MCMC chains are generated under ignored `outputs/`
+directories and are intentionally not committed. The expensive matched R MCMC is
+a separate stage or Slurm array so neural workflows remain inspectable without an
+R runtime. Reusable single-model commands are documented in `scripts/README.md`.
 
 ## Development
 

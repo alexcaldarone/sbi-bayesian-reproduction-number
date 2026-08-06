@@ -143,16 +143,35 @@ def _read_metadata(path: Path) -> tuple[dict[str, Any], bool]:
     }, True
 
 
-def _validate_compatibility(metadata: dict[str, Any], expected: EpidemicConfig | None) -> None:
+def _validate_compatibility(
+    metadata: dict[str, Any],
+    expected: EpidemicConfig | None,
+    compatibility: str,
+) -> None:
     if expected is None:
         return
+    if compatibility not in {"strict", "geometry", "ood"}:
+        raise ValueError("compatibility must be 'strict', 'geometry', or 'ood'")
     mismatches: list[str] = []
-    if int(metadata["observation_length"]) != expected.observation_length:
+    training = metadata.get("training", {})
+    minimum_length = training.get("minimum_observation_length")
+    maximum_length = training.get("maximum_observation_length")
+    if minimum_length is not None and maximum_length is not None:
+        length_matches = int(minimum_length) <= expected.observation_length <= int(maximum_length)
+        expected_description = f"range=[{minimum_length}, {maximum_length}]"
+    else:
+        length_matches = int(metadata["observation_length"]) == expected.observation_length
+        expected_description = f"checkpoint={metadata['observation_length']}"
+    if not length_matches:
         mismatches.append(
-            f"observation_length: checkpoint={metadata['observation_length']}, requested={expected.observation_length}"
+            f"observation_length: {expected_description}, requested={expected.observation_length}"
         )
     if int(metadata["k_m"]) != expected.k_m:
         mismatches.append(f"k_m: checkpoint={metadata['k_m']}, requested={expected.k_m}")
+    if compatibility in {"geometry", "ood"}:
+        if mismatches:
+            raise ValueError("incompatible checkpoint geometry: " + "; ".join(mismatches))
+        return
     simulator = metadata.get("simulator", {})
     for key in (
         "k_w", "latent", "phi", "sigma", "mean_kind", "lam0", "observation", "gamma",
@@ -215,6 +234,26 @@ class LoadedPosterior:
     def n_dyn(self) -> int:
         return int(self.metadata["n_dyn"])
 
+    @property
+    def minimum_observation_length(self) -> int:
+        return int(self.metadata.get("training", {}).get(
+            "minimum_observation_length", self.observation_length
+        ))
+
+    @property
+    def maximum_observation_length(self) -> int:
+        return int(self.metadata.get("training", {}).get(
+            "maximum_observation_length", self.observation_length
+        ))
+
+    def validate_observation_length(self, length: int) -> None:
+        if not self.minimum_observation_length <= length <= self.maximum_observation_length:
+            if self.minimum_observation_length == self.maximum_observation_length:
+                expected = str(self.observation_length)
+            else:
+                expected = f"[{self.minimum_observation_length}, {self.maximum_observation_length}]"
+            raise ValueError(f"expected observation length {expected}, got {length}")
+
     @torch.no_grad()
     def sample(
         self, observations: np.ndarray | torch.Tensor, n_samples: int, *, n_steps: int = 100
@@ -222,10 +261,9 @@ class LoadedPosterior:
         D = torch.as_tensor(observations, dtype=torch.float32)
         if D.ndim == 1:
             D = D[None, :]
-        if D.ndim != 2 or D.shape[1] != self.observation_length:
-            raise ValueError(
-                f"expected observations with length {self.observation_length}, got {tuple(D.shape)}"
-            )
+        if D.ndim != 2:
+            raise ValueError(f"expected rank-two observations, got {tuple(D.shape)}")
+        self.validate_observation_length(int(D.shape[1]))
         L_out, I_out, phi_out, sigma_out = [], [], [], []
         method = str(self.metadata["method"])
         for observation in D:
@@ -256,14 +294,18 @@ class LoadedPosterior:
 
 
 def load_posterior(
-    checkpoint: str | Path, *, expected_config: EpidemicConfig | None = None, device: str = "cpu"
+    checkpoint: str | Path,
+    *,
+    expected_config: EpidemicConfig | None = None,
+    device: str = "cpu",
+    compatibility: str = "strict",
 ) -> LoadedPosterior:
-    """Load legacy paper or versioned BayesFlow/CFM checkpoints safely."""
+    """Load a checkpoint with strict, geometry-only, or explicit OOD validation."""
     path = Path(checkpoint)
     if not path.exists():
         raise FileNotFoundError(path)
     metadata, legacy = _read_metadata(path)
-    _validate_compatibility(metadata, expected_config)
+    _validate_compatibility(metadata, expected_config, compatibility)
     method = str(metadata["method"])
     if path.suffix == ".pkl" or method in {"bayesflow", "discrete_nf", "snpe"}:
         raw = _load_legacy_pickle(path, device)
@@ -287,13 +329,13 @@ def evaluate_posterior(
     include_samples: bool = False, n_steps: int = 100,
 ) -> EvaluationResult:
     """Evaluate one posterior with a stable summary/per-case/curve schema."""
-    if posterior.observation_length != batch.config.observation_length:
-        raise ValueError("posterior and evaluation batch use different observation lengths")
+    posterior.validate_observation_length(batch.config.observation_length)
     samples = posterior.sample(batch.D, n_samples, n_steps=n_steps)
     targets = {
         "L": (batch.L, samples.L),
         "R": (np.exp(batch.L), np.exp(samples.L)),
         "I": (batch.I, samples.I),
+        "log1p_I": (np.log1p(batch.I), np.log1p(samples.I)),
     }
     summaries = {
         name: trajectory_metrics(truth, draws, interval_level=interval_level)

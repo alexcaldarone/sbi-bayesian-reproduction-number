@@ -8,7 +8,7 @@ paper_results:
   - fig:swiss-r-flowmatching
   - fig:swiss-i-flowmatching
   - fig:swiss-flowmatching
-seeds: {simulation: 2866, training: 6837651, evaluation: 2867, posterior: 2868}
+seeds: {posterior: 2868, mcmc: 2869}
 simulator:
   observation_length: 100
   k_m: 28
@@ -19,12 +19,7 @@ simulator:
   sigma: 0.08
   mean_kind: smooth
   observation: poisson
-evaluation: {n_cases: 1, posterior_draws: 2000, interval_level: 0.90, start_date: 2020-08-31}
-smoke: {n_cases: 1, posterior_draws: 8}
-artifacts: [swiss_detections_t100, bayesflow_cnn_t100, cfm_t100, swiss_mcmc_cache]
-table_cache: cache/swiss_comparison_main.csv
-commands:
-  train: []
-  evaluate:
-    - uv run python scripts/evaluate.py --checkpoint artifacts/bayesflow_cnn_t100.pkl --dataset artifacts/swiss_t100.npz --output outputs/swiss_bayesflow.json --n-samples 2000
+evaluation: {posterior_draws: 2000, interval_level: 0.90, start_date: 2020-08-31, cfm_ode_steps: 100}
+mcmc: {chains: 4, cores: 4, burn_in: 1000, retained_per_chain: 20000, max_retained: 40000, pooled_draws: 2000}
+smoke: {posterior_draws: 4, cfm_ode_steps: 2}
 outputs: [swiss_R_cnn_lstm_maf_vs_mcmc.pdf, swiss_I_cnn_lstm_maf_vs_mcmc.pdf, swiss_R_flow_matching_vs_mcmc.pdf, swiss_I_flow_matching_vs_mcmc.pdf, swiss_comparison.csv]
