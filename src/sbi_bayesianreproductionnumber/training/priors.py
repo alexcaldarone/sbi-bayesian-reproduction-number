@@ -54,6 +54,8 @@ def draw_sigma(n: int, rng: np.random.Generator,
     Matches :func:`build_sigma_prior`: uniform in ``log sigma``, exponentiated back to
     ``sigma``. Pass a ``np.random.Generator`` so the draw is reproducible with the sim seed.
     """
+    if not 0.0 < lo < hi:
+        raise ValueError("sigma bounds must satisfy 0 < lo < hi")
     return np.exp(rng.uniform(math.log(lo), math.log(hi), size=n))
 
 
@@ -75,6 +77,8 @@ def build_phi_prior(lo: float = PHI_PRIOR_LO, hi: float = PHI_PRIOR_HI,
 def draw_phi(n: int, rng: np.random.Generator,
              lo: float = PHI_PRIOR_LO, hi: float = PHI_PRIOR_HI) -> np.ndarray:
     """Draw ``n`` persistence values ``phi ~ Uniform(lo, hi)``."""
+    if not -1.0 < lo < hi < 1.0:
+        raise ValueError("phi bounds must satisfy -1 < lo < hi < 1")
     return rng.uniform(lo, hi, size=n)
 
 

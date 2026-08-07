@@ -4,6 +4,7 @@ import torch
 
 from sbi_bayesianreproductionnumber.simulator.constants import N_DYN, T
 from sbi_bayesianreproductionnumber.training.simulate_dataset import (
+    is_degenerate,
     simulate_L_I_D_batch,
 )
 
@@ -20,3 +21,8 @@ def test_simulate_L_I_D_batch_shapes():
     assert I.dtype == torch.float32
     assert (I >= 0).all()
     assert torch.isfinite(L).all()
+
+
+def test_is_degenerate_detects_extinction():
+    assert is_degenerate(torch.ones(4), torch.zeros(3))
+    assert not is_degenerate(torch.ones(4), torch.ones(3))

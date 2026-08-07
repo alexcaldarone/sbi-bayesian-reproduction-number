@@ -38,3 +38,22 @@ def test_joint_ar1_prior_scalar_target_order_and_draws():
     sigma = draw_sigma(10, rng)
     assert np.all((0.80 <= phi) & (phi <= 0.99))
     assert np.all((0.03 <= sigma) & (sigma <= 0.25))
+
+
+def test_ar1_parameter_draws_are_reproducible_and_supported():
+    phi_1 = draw_phi(100, np.random.default_rng(12), lo=0.8, hi=0.99)
+    phi_2 = draw_phi(100, np.random.default_rng(12), lo=0.8, hi=0.99)
+    sigma = draw_sigma(100, np.random.default_rng(34), lo=0.03, hi=0.25)
+    assert np.array_equal(phi_1, phi_2)
+    assert np.all((0.8 <= phi_1) & (phi_1 <= 0.99))
+    assert np.all((0.03 <= sigma) & (sigma <= 0.25))
+
+
+@pytest.mark.parametrize(
+    ("draw", "lo", "hi"),
+    ((draw_phi, 0.99, 0.8), (draw_phi, -1.0, 0.8),
+     (draw_sigma, 0.0, 0.25), (draw_sigma, 0.25, 0.03)),
+)
+def test_ar1_parameter_draws_reject_invalid_bounds(draw, lo, hi):
+    with pytest.raises(ValueError):
+        draw(1, np.random.default_rng(0), lo=lo, hi=hi)
