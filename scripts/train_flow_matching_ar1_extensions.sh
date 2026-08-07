@@ -4,7 +4,7 @@
 #SBATCH --nodes=1
 #SBATCH --ntasks-per-node=1
 #SBATCH --cpus-per-task=8
-#SBATCH --mem=64G
+#SBATCH --mem-per-cpu=8G
 #SBATCH --gpus=1
 #SBATCH --time=12:00:00
 #SBATCH --output=logs/cfm_ar1_extensions_%A_%a.out
