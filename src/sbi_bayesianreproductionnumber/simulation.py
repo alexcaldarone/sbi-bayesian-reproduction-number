@@ -72,15 +72,16 @@ def simulate_variable_length_epidemics(
     minimum_length: int,
     maximum_length: int,
     seed: int,
+    max_resample: int = 20,
 ) -> list[EpidemicTrajectory]:
-    """Simulate CFM training trajectories with uniformly sampled observation lengths."""
+    """Simulate variable-length CFM trajectories and optional AR(1) targets."""
 
     if n < 1:
         raise ValueError("n must be positive")
     if minimum_length < 1 or maximum_length < minimum_length:
         raise ValueError("require 1 <= minimum_length <= maximum_length")
-    if config.infer_phi or config.infer_sigma:
-        raise ValueError("variable-length CFM currently supports fixed AR(1) parameters")
+    if max_resample < 0:
+        raise ValueError("max_resample must be non-negative")
 
     rng = np.random.default_rng(seed)
     trajectories: list[EpidemicTrajectory] = []
@@ -88,21 +89,61 @@ def simulate_variable_length_epidemics(
         observation_length = int(rng.integers(minimum_length, maximum_length + 1))
         n_dyn = observation_length + config.k_m - 1
         mean = prior_mean_curve(config.mean_kind, n_dyn)
-        reproduction, infections, detections = simulate_epidemic_np(
-            np.zeros(2),
-            config.lam0,
-            T=observation_length,
-            K_w=config.k_w,
-            K_m=config.k_m,
-            observation=config.observation,
-            gamma=config.gamma,
-            rng=rng,
-            latent=config.latent,
-            latent_params={"phi": config.phi, "sigma": config.sigma, "mu": mean},
+        phi = float(rng.uniform(*config.phi_range)) if config.infer_phi else config.phi
+        sigma = (
+            float(np.exp(rng.uniform(np.log(config.sigma_range[0]), np.log(config.sigma_range[1]))))
+            if config.infer_sigma
+            else config.sigma
         )
+        attempts = 0
+        while True:
+            reproduction, infections, detections = simulate_epidemic_np(
+                np.zeros(2),
+                config.lam0,
+                T=observation_length,
+                K_w=config.k_w,
+                K_m=config.k_m,
+                observation=config.observation,
+                gamma=config.gamma,
+                rng=rng,
+                latent=config.latent,
+                latent_params={"phi": phi, "sigma": sigma, "mu": mean},
+            )
+            dynamic_infections = infections[config.k_w:]
+            degenerate = (
+                detections.sum() == 0
+                or dynamic_infections.max() >= 0.5 * LAM_NUMERIC_CAP
+            )
+            if not (config.infer_phi or config.infer_sigma) or not degenerate:
+                break
+            if attempts >= max_resample:
+                break
+            attempts += 1
         trajectories.append(EpidemicTrajectory(
             L=np.log(np.maximum(reproduction, 1e-30)),
-            I=infections[config.k_w:],
+            I=dynamic_infections,
             D=detections,
+            phi=phi if config.infer_phi else None,
+            sigma=sigma if config.infer_sigma else None,
+            resample_attempts=attempts,
+            degenerate=bool(degenerate),
         ))
     return trajectories
+
+
+def variable_length_simulation_quality(
+    trajectories: list[EpidemicTrajectory],
+) -> dict[str, float | int]:
+    """Summarize rejection effort and residual pathological simulations."""
+
+    if not trajectories:
+        raise ValueError("cannot summarize an empty trajectory collection")
+    attempts = np.asarray([item.resample_attempts for item in trajectories])
+    residual = np.asarray([item.degenerate for item in trajectories], dtype=bool)
+    return {
+        "n_trajectories": int(len(trajectories)),
+        "mean_resample_attempts": float(attempts.mean()),
+        "max_resample_attempts": int(attempts.max()),
+        "residual_degenerate_count": int(residual.sum()),
+        "residual_degenerate_fraction": float(residual.mean()),
+    }

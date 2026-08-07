@@ -54,6 +54,24 @@ def test_variable_length_simulator_has_aligned_geometry():
         assert item.L.size == item.I.size == item.D.size + config.k_m - 1
 
 
+def test_variable_length_simulator_carries_inferred_ar1_targets():
+    config = EpidemicConfig(
+        observation_length=12,
+        k_m=3,
+        k_w=4,
+        mean_kind="flat",
+        infer_phi=True,
+        phi_range=(0.90, 0.96),
+        infer_sigma=True,
+        sigma_range=(0.05, 0.10),
+    )
+    trajectories = simulate_variable_length_epidemics(
+        config, n=4, minimum_length=8, maximum_length=10, seed=11
+    )
+    assert all(0.90 <= item.phi <= 0.96 for item in trajectories)
+    assert all(0.05 <= item.sigma <= 0.10 for item in trajectories)
+
+
 def test_posterior_samples_promotes_single_case_and_checks_scalars():
     samples = PosteriorSamples(
         L=np.zeros((4, 6)), I=np.ones((4, 6)), phi=np.arange(4), sigma=np.ones(4)
@@ -84,6 +102,47 @@ def test_metadata_backed_cfm_checkpoint_roundtrip_and_mismatch(tmp_path):
     assert loaded.metadata["artifact_id"] == "test-cfm"
     with pytest.raises(ValueError, match="observation_length"):
         load_posterior(checkpoint, expected_config=EpidemicConfig(observation_length=13))
+
+
+def test_loaded_cfm_returns_joint_ar1_samples(tmp_path):
+    config = EpidemicConfig(
+        observation_length=8,
+        k_m=3,
+        mean_kind="flat",
+        infer_phi=True,
+        infer_sigma=True,
+    )
+    model = ConditionalFlowMatchingPosterior(
+        d_model=8,
+        n_heads=2,
+        n_encoder_layers=1,
+        n_vector_layers=1,
+        dim_feedforward=16,
+        dropout=0.0,
+        k_m=config.k_m,
+        infer_phi=True,
+        infer_sigma=True,
+    )
+    latent_mask = torch.ones(2, config.n_dyn, dtype=torch.bool)
+    model.fit_standardizer(
+        torch.randn(2, config.n_dyn),
+        torch.rand(2, config.n_dyn),
+        latent_mask,
+        phi=torch.tensor([0.85, 0.95]),
+        sigma=torch.tensor([0.05, 0.15]),
+    )
+    metadata = build_checkpoint_metadata(
+        method="flow_matching",
+        architecture="transformer_vector_field_with_ar1_tokens",
+        simulator=config,
+        seed=3,
+        training={"epochs": 1, "infer_phi": True, "infer_sigma": True},
+    )
+    checkpoint = save_posterior(model, tmp_path / "cfm_ar1.pt", metadata)
+    loaded = load_posterior(checkpoint, expected_config=config)
+    samples = loaded.sample(np.ones(config.observation_length), 3, n_steps=2)
+    assert samples.L.shape == samples.I.shape == (1, 3, config.n_dyn)
+    assert samples.phi.shape == samples.sigma.shape == (1, 3)
 
 
 def test_variable_length_cfm_metadata_accepts_only_trained_range(tmp_path):

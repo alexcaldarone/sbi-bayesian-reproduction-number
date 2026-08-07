@@ -269,7 +269,14 @@ class LoadedPosterior:
         for observation in D:
             x = observation.to(self.device)
             if method in {"flow_matching", "cfm", "conditional_flow_matching"}:
-                L, I = self.raw.sample(x, n_samples, n_steps=n_steps, max_batch=128)
+                joint = self.raw.sample_joint(
+                    x, n_samples, n_steps=n_steps, max_batch=128
+                )
+                L, I = joint.L, joint.I
+                if joint.phi is not None:
+                    phi_out.append(joint.phi.detach().cpu().numpy())
+                if joint.sigma is not None:
+                    sigma_out.append(joint.sigma.detach().cpu().numpy())
                 samples = None
             else:
                 raw = getattr(self.raw, "posterior", self.raw)

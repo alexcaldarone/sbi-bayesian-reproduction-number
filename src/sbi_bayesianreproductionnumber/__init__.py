@@ -8,7 +8,11 @@ from .posterior import (
     evaluate_posterior,
     load_posterior,
 )
-from .simulation import simulate_epidemics, simulate_variable_length_epidemics
+from .simulation import (
+    simulate_epidemics,
+    simulate_variable_length_epidemics,
+    variable_length_simulation_quality,
+)
 from .types import (
     EpidemicBatch,
     EpidemicConfig,
@@ -29,5 +33,6 @@ __all__ = [
     "load_posterior",
     "simulate_epidemics",
     "simulate_variable_length_epidemics",
+    "variable_length_simulation_quality",
     "__version__",
 ]

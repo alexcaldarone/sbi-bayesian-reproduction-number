@@ -98,6 +98,10 @@ class EpidemicTrajectory:
     L: np.ndarray
     I: np.ndarray
     D: np.ndarray
+    phi: float | None = None
+    sigma: float | None = None
+    resample_attempts: int = 0
+    degenerate: bool = False
 
     def __post_init__(self) -> None:
         self.L = np.asarray(self.L, dtype=np.float32)
@@ -107,6 +111,14 @@ class EpidemicTrajectory:
             raise ValueError("a trajectory must contain one-dimensional aligned L, I, and D")
         if self.L.size < self.D.size:
             raise ValueError("the latent trajectory cannot be shorter than the observations")
+        if self.phi is not None:
+            self.phi = float(self.phi)
+        if self.sigma is not None:
+            self.sigma = float(self.sigma)
+        if self.resample_attempts < 0:
+            raise ValueError("resample_attempts must be non-negative")
+        self.resample_attempts = int(self.resample_attempts)
+        self.degenerate = bool(self.degenerate)
 
 
 @dataclass

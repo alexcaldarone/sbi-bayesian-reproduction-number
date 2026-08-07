@@ -58,7 +58,13 @@ experiments:
       fig:thesis-recovery-vs-horizon: posterior_recovery_by_horizon.pdf
   '08':
     directory: experiments/08_ar1_parameter_sensitivity
-    trains: [bayesflow_infer_sigma, bayesflow_infer_phi, bayesflow_infer_phi_sigma]
+    trains:
+      - bayesflow_infer_sigma
+      - bayesflow_infer_phi
+      - bayesflow_infer_phi_sigma
+      - cfm_infer_sigma
+      - cfm_infer_phi
+      - cfm_infer_phi_sigma
     depends_on: []
     results:
       fig:estimated-sigma-extension: inferred_sigma_extension.pdf

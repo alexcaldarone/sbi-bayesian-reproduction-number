@@ -2,8 +2,8 @@
 #SBATCH --job-name=paper-08
 #SBATCH --nodes=1
 #SBATCH --ntasks-per-node=1
-#SBATCH --cpus-per-task=4
-#SBATCH --mem-per-cpu=16G
+#SBATCH --cpus-per-task=8
+#SBATCH --mem-per-cpu=8G
 #SBATCH --output=logs/paper_08_%j.out
 #SBATCH --error=logs/paper_08_%j.err
 #SBATCH --time=24:00:00

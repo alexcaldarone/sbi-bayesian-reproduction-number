@@ -2,7 +2,13 @@ experiment: 08_ar1_parameter_sensitivity
 title: Inferred AR(1) parameter appendix
 paper_results: [fig:estimated-sigma-extension, fig:estimated-phi-extension, fig:estimated-phi-sigma-extension]
 
-seeds: {simulation: 20260714, training: 20260714, evaluation: 20260715}
+seeds:
+  bayesflow_simulation: 20260714
+  bayesflow_training: 20260714
+  cfm_simulation: 20260807
+  cfm_training: 20260807
+  cfm_variable_evaluation: 20260808
+  evaluation: 20260715
 
 simulator:
   observation_length: 100
@@ -19,7 +25,11 @@ simulator:
   infer_sigma: true
   sigma_range: [0.03, 0.25]
 
-training: {n_simulations: 100000}
+training:
+  n_simulations: 100000
+  cfm_minimum_length: 60
+  cfm_maximum_length: 180
+  cfm_max_resample: 20
 
 bayesflow:
   architecture: cnn_lstm
@@ -39,16 +49,36 @@ bayesflow:
   clip_max_norm: 5.0
   device: cuda
 
+cfm:
+  d_model: 128
+  n_heads: 4
+  n_encoder_layers: 2
+  n_vector_layers: 3
+  dim_feedforward: 256
+  dropout: 0.1
+  epochs: 100
+  batch_size: 128
+  physical_batch_size: 128
+  learning_rate: 0.0001
+  global_loss_weight: 1.0
+  device: cuda
+
 evaluation:
   n_cases: 200
   posterior_draws: 1000
+  cfm_ode_steps: 100
+  cfm_length_bin_width: 30
   interval_level: 0.90
   swiss_start_date: 2020-08-31
+  device: cuda
 
 smoke:
   observation_length: 12
   n_simulations: 8
   n_cases: 2
   posterior_draws: 4
+  cfm_minimum_length: 8
+  cfm_maximum_length: 12
+  cfm_ode_steps: 2
 
 outputs: [inferred_sigma_extension.pdf, inferred_phi_extension.pdf, inferred_phi_sigma_extension.pdf]

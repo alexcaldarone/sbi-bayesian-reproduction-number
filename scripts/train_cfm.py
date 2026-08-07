@@ -42,8 +42,23 @@ def main() -> None:
     batch = load_epidemic_batch(args.dataset)
     model = train_cfm(batch, settings)
     metadata = build_checkpoint_metadata(
-        method="flow_matching", architecture="transformer_vector_field",
-        simulator=batch.config, seed=settings.seed, training=settings.to_dict(),
+        method="flow_matching",
+        architecture=(
+            "transformer_vector_field_with_ar1_tokens"
+            if batch.config.infer_phi or batch.config.infer_sigma
+            else "transformer_vector_field"
+        ),
+        simulator=batch.config,
+        seed=settings.seed,
+        training={
+            **settings.to_dict(),
+            "n_simulations": len(batch),
+            "infer_phi": batch.config.infer_phi,
+            "infer_sigma": batch.config.infer_sigma,
+            "target_order": ["L", "log1p_I"]
+            + (["scaled_logit_phi"] if batch.config.infer_phi else [])
+            + (["scaled_logit_log_sigma"] if batch.config.infer_sigma else []),
+        },
         artifact_id=args.artifact_id,
     )
     save_posterior(model, args.output, metadata)

@@ -64,6 +64,7 @@ class CFMTrainingConfig:
     batch_size: int = 128
     physical_batch_size: int | None = None
     learning_rate: float = 1e-4
+    global_loss_weight: float = 1.0
     device: str = "cpu"
     seed: int = 0
 
@@ -163,6 +164,13 @@ def build_cfm(batch: EpidemicBatch, settings: CFMTrainingConfig) -> ConditionalF
         dim_feedforward=settings.dim_feedforward,
         dropout=settings.dropout,
         k_m=batch.config.k_m,
+        infer_phi=batch.config.infer_phi,
+        infer_sigma=batch.config.infer_sigma,
+        phi_lo=batch.config.phi_range[0],
+        phi_hi=batch.config.phi_range[1],
+        sigma_lo=batch.config.sigma_range[0],
+        sigma_hi=batch.config.sigma_range[1],
+        global_loss_weight=settings.global_loss_weight,
     ).to(settings.device)
 
 
@@ -179,8 +187,16 @@ class _TrajectoryDataset(Dataset):
 
 def collate_variable_trajectories(
     trajectories: Sequence[EpidemicTrajectory],
-) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
-    """Pad variable-length trajectories and return explicit latent/observation masks."""
+) -> tuple[
+    torch.Tensor,
+    torch.Tensor,
+    torch.Tensor,
+    torch.Tensor,
+    torch.Tensor,
+    torch.Tensor | None,
+    torch.Tensor | None,
+]:
+    """Pad trajectories and retain optional scalar AR(1) targets."""
 
     if not trajectories:
         raise ValueError("cannot collate an empty trajectory batch")
@@ -200,7 +216,25 @@ def collate_variable_trajectories(
         D[index, :n_observed] = torch.from_numpy(item.D)
         latent_mask[index, :n_latent] = True
         observed_mask[index, :n_observed] = True
-    return L, I, D, latent_mask, observed_mask
+
+    def scalar_targets(name: str) -> torch.Tensor | None:
+        values = [getattr(item, name) for item in trajectories]
+        present = [value is not None for value in values]
+        if any(present) and not all(present):
+            raise ValueError(f"{name} must be present for every trajectory or none")
+        if not any(present):
+            return None
+        return torch.tensor(values, dtype=torch.float32)
+
+    return (
+        L,
+        I,
+        D,
+        latent_mask,
+        observed_mask,
+        scalar_targets("phi"),
+        scalar_targets("sigma"),
+    )
 
 
 def _cfm_epoch(
@@ -208,23 +242,35 @@ def _cfm_epoch(
     loader: DataLoader,
     optimizer: torch.optim.Optimizer,
     settings: CFMTrainingConfig,
-) -> float:
+) -> dict[str, float]:
     physical_batch = settings.physical_batch_size or settings.batch_size
     if settings.batch_size % physical_batch:
         raise ValueError("CFM batch_size must be divisible by physical_batch_size")
     accumulation_steps = settings.batch_size // physical_batch
     model.train()
     optimizer.zero_grad(set_to_none=True)
-    total_loss = 0.0
+    totals: dict[str, float] = {}
     total_cases = 0
     pending = 0
-    for L, I, D, latent_mask, observed_mask in loader:
+    for L, I, D, latent_mask, observed_mask, phi, sigma in loader:
         L = L.to(settings.device)
         I = I.to(settings.device)
         D = D.to(settings.device)
         latent_mask = latent_mask.to(settings.device)
         observed_mask = observed_mask.to(settings.device)
-        loss = model.loss(L, I, D, latent_mask, observed_mask)
+        phi = phi.to(settings.device) if phi is not None else None
+        sigma = sigma.to(settings.device) if sigma is not None else None
+        terms = model.loss(
+            L,
+            I,
+            D,
+            latent_mask,
+            observed_mask,
+            phi=phi if model.infer_phi else None,
+            sigma=sigma if model.infer_sigma else None,
+            return_terms=True,
+        )
+        loss = terms["total"]
         if not torch.isfinite(loss):
             raise RuntimeError("CFM training produced a non-finite loss")
         (loss / accumulation_steps).backward()
@@ -233,7 +279,8 @@ def _cfm_epoch(
             optimizer.step()
             optimizer.zero_grad(set_to_none=True)
             pending = 0
-        total_loss += float(loss.detach()) * L.shape[0]
+        for name, value in terms.items():
+            totals[name] = totals.get(name, 0.0) + float(value.detach()) * L.shape[0]
         total_cases += L.shape[0]
     if pending:
         correction = accumulation_steps / pending
@@ -242,7 +289,7 @@ def _cfm_epoch(
                 parameter.grad.mul_(correction)
         optimizer.step()
         optimizer.zero_grad(set_to_none=True)
-    return total_loss / max(total_cases, 1)
+    return {name: value / max(total_cases, 1) for name, value in totals.items()}
 
 
 def _train_cfm_loader(
@@ -253,9 +300,22 @@ def _train_cfm_loader(
     optimizer = torch.optim.Adam(model.parameters(), lr=settings.learning_rate)
     history = []
     for epoch in range(settings.epochs):
-        mean_loss = _cfm_epoch(model, loader, optimizer, settings)
-        history.append({"epoch": epoch + 1, "training_loss": mean_loss})
-        print(f"CFM epoch {epoch + 1}/{settings.epochs}: loss={mean_loss:.6f}")
+        mean = _cfm_epoch(model, loader, optimizer, settings)
+        row = {
+            "epoch": epoch + 1,
+            "training_loss": mean["total"],
+            "trajectory_loss": mean["trajectory"],
+        }
+        if "global" in mean:
+            row["global_loss"] = mean["global"]
+        history.append(row)
+        message = (
+            f"CFM epoch {epoch + 1}/{settings.epochs}: "
+            f"loss={mean['total']:.6f}, trajectory={mean['trajectory']:.6f}"
+        )
+        if "global" in mean:
+            message += f", global={mean['global']:.6f}"
+        print(message)
     model.training_history = history
     return model.eval()
 
@@ -269,7 +329,17 @@ def train_cfm(batch: EpidemicBatch, settings: CFMTrainingConfig) -> ConditionalF
     I = torch.from_numpy(batch.I)
     D = torch.from_numpy(batch.D)
     latent_mask = torch.ones_like(L, dtype=torch.bool)
-    model.fit_standardizer(L, I, latent_mask)
+    phi = torch.from_numpy(batch.phi) if batch.phi is not None else torch.zeros(len(batch))
+    sigma = (
+        torch.from_numpy(batch.sigma) if batch.sigma is not None else torch.zeros(len(batch))
+    )
+    model.fit_standardizer(
+        L,
+        I,
+        latent_mask,
+        phi=phi if model.infer_phi else None,
+        sigma=sigma if model.infer_sigma else None,
+    )
     physical_batch = settings.physical_batch_size or settings.batch_size
     dataset = TensorDataset(
         L,
@@ -277,6 +347,8 @@ def train_cfm(batch: EpidemicBatch, settings: CFMTrainingConfig) -> ConditionalF
         D,
         latent_mask,
         torch.ones_like(D, dtype=torch.bool),
+        phi,
+        sigma,
     )
     loader = DataLoader(dataset, batch_size=physical_batch, shuffle=True)
     return _train_cfm_loader(model, loader, settings)
@@ -287,6 +359,10 @@ def train_variable_length_cfm(
     settings: CFMTrainingConfig,
     *,
     k_m: int,
+    infer_phi: bool = False,
+    infer_sigma: bool = False,
+    phi_range: tuple[float, float] = (0.80, 0.99),
+    sigma_range: tuple[float, float] = (0.03, 0.25),
 ) -> ConditionalFlowMatchingPosterior:
     """Train the paper CFM on mixed observation lengths using masks in every batch."""
 
@@ -301,9 +377,24 @@ def train_variable_length_cfm(
         dim_feedforward=settings.dim_feedforward,
         dropout=settings.dropout,
         k_m=k_m,
+        infer_phi=infer_phi,
+        infer_sigma=infer_sigma,
+        phi_lo=phi_range[0],
+        phi_hi=phi_range[1],
+        sigma_lo=sigma_range[0],
+        sigma_hi=sigma_range[1],
+        global_loss_weight=settings.global_loss_weight,
     ).to(settings.device)
-    all_L, all_I, _, all_latent_mask, _ = collate_variable_trajectories(trajectories)
-    model.fit_standardizer(all_L, all_I, all_latent_mask)
+    all_L, all_I, _, all_latent_mask, _, phi, sigma = collate_variable_trajectories(
+        trajectories
+    )
+    model.fit_standardizer(
+        all_L,
+        all_I,
+        all_latent_mask,
+        phi=phi if infer_phi else None,
+        sigma=sigma if infer_sigma else None,
+    )
     physical_batch = settings.physical_batch_size or settings.batch_size
     loader = DataLoader(
         _TrajectoryDataset(trajectories),
