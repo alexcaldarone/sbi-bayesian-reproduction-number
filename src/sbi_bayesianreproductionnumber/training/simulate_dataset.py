@@ -5,8 +5,13 @@ from __future__ import annotations
 import numpy as np
 import torch
 
-from ..simulator.constants import N_DYN
+from ..simulator.constants import LAM_NUMERIC_CAP, N_DYN
 from ..simulator.epidemic import simulate_D, simulate_L_D, simulate_L_I_D
+
+
+def is_degenerate(I, D, cap_fraction: float = 0.5) -> bool:
+    """Return whether a simulated epidemic is extinct or numerically capped."""
+    return float(D.sum()) == 0.0 or float(I.max()) >= cap_fraction * LAM_NUMERIC_CAP
 
 
 def simulate_theta_D(theta_samples: torch.Tensor, lam0_seed: float,

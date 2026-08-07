@@ -5,6 +5,7 @@ import torch
 
 from sbi_bayesianreproductionnumber.simulator.constants import N_DYN, T
 from sbi_bayesianreproductionnumber.training.simulate_dataset import (
+    is_degenerate,
     simulate_L_D_batch,
     simulate_L_I_D_batch,
     simulate_theta_D,
@@ -58,3 +59,8 @@ def test_stack_joint_L_tau2():
 def test_stack_joint_L_tau2_rejects_wrong_L_width():
     with pytest.raises(AssertionError):
         stack_joint_L_tau2(torch.randn(5, N_DYN - 1), torch.zeros(5))
+
+
+def test_is_degenerate_detects_extinction():
+    assert is_degenerate(torch.ones(4), torch.zeros(3))
+    assert not is_degenerate(torch.ones(4), torch.ones(3))

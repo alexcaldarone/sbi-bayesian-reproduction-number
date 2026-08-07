@@ -14,6 +14,9 @@ Paper-faithful:
 
 from __future__ import annotations
 
+import math
+
+import numpy as np
 import torch
 from sbi.utils import MultipleIndependent
 from torch.distributions import (
@@ -25,6 +28,28 @@ from torch.distributions import (
 
 from ..simulator.constants import N_DYN
 from ..simulator.latent_process import ou_stationary_cov, prior_mean_curve
+
+
+PHI_PRIOR_LO = 0.80
+PHI_PRIOR_HI = 0.99
+SIGMA_PRIOR_LO = 0.03
+SIGMA_PRIOR_HI = 0.25
+
+
+def draw_phi(n: int, rng: np.random.Generator,
+             lo: float = PHI_PRIOR_LO, hi: float = PHI_PRIOR_HI) -> np.ndarray:
+    """Draw stationary AR(1) persistence values from ``Uniform(lo, hi)``."""
+    if not -1.0 < lo < hi < 1.0:
+        raise ValueError("phi bounds must satisfy -1 < lo < hi < 1")
+    return rng.uniform(lo, hi, size=n)
+
+
+def draw_sigma(n: int, rng: np.random.Generator,
+               lo: float = SIGMA_PRIOR_LO, hi: float = SIGMA_PRIOR_HI) -> np.ndarray:
+    """Draw innovation SDs from a log-uniform distribution on ``[lo, hi]``."""
+    if not 0.0 < lo < hi:
+        raise ValueError("sigma bounds must satisfy 0 < lo < hi")
+    return np.exp(rng.uniform(math.log(lo), math.log(hi), size=n))
 
 
 def build_tau2_prior(concentration: float = 3.0, rate: float = 3e-3,

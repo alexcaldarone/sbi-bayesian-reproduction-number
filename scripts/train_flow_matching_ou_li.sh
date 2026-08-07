@@ -9,11 +9,14 @@
 #SBATCH --time=48:00:00
 #SBATCH --gpus=1
 
-# Variable-length flow-matching posterior for joint (L, I) smoothing.
+# Variable-length flow-matching posterior for joint (L, I, phi?, sigma?) inference.
 # Hyperparameters are passed through, e.g.:
 #   sbatch scripts/train_flow_matching_ou_li.sh --n-sims 50000 --n-epochs 80
 #   sbatch scripts/train_flow_matching_ou_li.sh --min-T 60 --max-T 180 --n-ode-steps 100
 #   sbatch scripts/train_flow_matching_ou_li.sh --d-model 256 --batch-size 64
+#   sbatch scripts/train_flow_matching_ou_li.sh --infer-phi --infer-sigma
+# For the reproducible three-run AR(1) extension, use
+# `scripts/train_flow_matching_ar1_extensions.sh`.
 # See `python -m scripts.train_flow_matching_ou_li --help` for all options.
 
 set -euo pipefail

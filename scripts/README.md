@@ -87,6 +87,35 @@ country → plot. See its `--help`.
 `prior_predictive_check.py`, `sbc_*`, `experiment_*`, `train_sbi_ou.py`, and
 `real_data_based_epidemic.py` are standalone research/diagnostic scripts.
 
+### CFM AR(1)-parameter extension
+
+`train_flow_matching_ou_li.py` trains the variable-length conditional
+flow-matching posterior. Add `--infer-phi`, `--infer-sigma`, or both to transport
+global AR(1) parameter tokens jointly with the `(L, I)` trajectory tokens. The
+training loss reports separately block-normalized `trajectory` and `global`
+terms; posterior draws remain row-wise aligned in `posterior_real_D.npz`.
+
+Submit the experiments separately:
+
+```
+sbatch scripts/train_flow_matching_infer_sigma.sh
+sbatch scripts/train_flow_matching_infer_phi.sh
+sbatch scripts/train_flow_matching_infer_phi_sigma.sh
+```
+
+Alternatively, submit all three as one Slurm array with
+`sbatch scripts/train_flow_matching_ar1_extensions.sh`. Each run uses the same
+`T ~ DiscreteUniform(60, 180)` distribution and architecture as the fixed CFM
+experiment (100,000 simulations, 100 epochs), plus a held-out `T=100`
+evaluation under `paired_t100/`. Every result directory contains the checkpoint,
+full CLI config, trajectory metrics, scalar SBC/recovery metrics, plots, and the
+Swiss-data posterior. To run a tiny end-to-end check locally:
+
+```
+PYTHONPATH=src python -m scripts.train_flow_matching_ou_li \
+  --infer-phi --infer-sigma --n-paired-test 2 --no-real-data --smoke
+```
+
 ---
 
 ## Quick reference
@@ -98,3 +127,6 @@ country → plot. See its `--help`.
 | Train the factorized model | `train_factorized.py --config configs/training/factorized.yaml --dataset-path …` |
 | Compare the two | `compare_models.py --dataset-path … --joint-ckpt … --factorized-ckpt …` |
 | Recover (L, I) on EU data | `eu_li_ou_pipeline.py --countries all` |
+| Infer CFM sigma | `sbatch scripts/train_flow_matching_infer_sigma.sh` |
+| Infer CFM phi | `sbatch scripts/train_flow_matching_infer_phi.sh` |
+| Infer CFM phi and sigma | `sbatch scripts/train_flow_matching_infer_phi_sigma.sh` |
