@@ -15,10 +15,14 @@ Use `--smoke` on both commands for one country. Stages: `prepare`, `evaluate`,
 Run the 30 matched references separately, then rebuild the summary and figure:
 
 ```bash
+uv run python experiments/09_eu_application/run.py prepare  # skip if `all` already ran
 uv run python experiments/09_eu_application/run_mcmc.py
 uv run python experiments/09_eu_application/run.py summarize
 uv run python experiments/09_eu_application/run.py render
 ```
+
+`run_mcmc.py` creates one R input CSV from each saved country series; no MCMC
+input files need to be prepared by hand.
 
 `plot.py` renders the appendix figure as country-level reproduction-number
 trajectories, ten countries per page. Completed country MCMC fits are overlaid

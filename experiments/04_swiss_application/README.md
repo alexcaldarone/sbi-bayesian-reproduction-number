@@ -13,8 +13,12 @@ The separate local MCMC script reads `outputs/swiss_observations.npz` and runs
 the matched AR(1) reference:
 
 ```bash
+uv run python experiments/04_swiss_application/run.py prepare  # skip if `all` already ran
 uv run python experiments/04_swiss_application/run_mcmc.py
 ```
+
+`run_mcmc.py` converts the saved Swiss observations to the integer CSV expected
+by R; no MCMC input file needs to be prepared by hand.
 
 Then rebuild the table and plots with both the neural and MCMC results:
 

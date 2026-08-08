@@ -74,29 +74,46 @@ Rscript --vanilla -e \
 The versions used for the paper are recorded in `renv.lock` (`coda` 0.19-4.1
 and `jsonlite` 2.0.0); the recorded R version is 4.5.2.
 
-### 1. Bring the prepared experiment data back from the cluster
+### 1. Create or retrieve the datasets used by MCMC
 
-The `prepare` stage creates one canonical dataset for both the neural and MCMC
-comparisons. It does not create MCMC inputs or launch MCMC. After the neural
-Slurm jobs finish, copy each relevant experiment's complete `outputs/` directory
-back into the same path on the local machine.
+There are two kinds of files involved:
 
-The experiment-local MCMC scripts read only these canonical prepared files:
+1. The experiment's canonical dataset is created by `run.py prepare`. The neural
+   evaluation and MCMC must use this same dataset.
+2. The R runner requires simple CSV files. You do not create these yourself:
+   the experiment's `run_mcmc.py` creates them automatically from the canonical
+   dataset under `outputs/mcmc_inputs/`.
 
-| Experiment | Prepared input read by `run_mcmc.py` |
-|---|---|
-| 02 interventions | `outputs/datasets/O4.npz` |
-| 03 misspecification | `outputs/datasets/*.npz` |
-| 04 Swiss | `outputs/swiss_observations.npz` |
-| 09 EU | `outputs/eu_observations.npz` |
+If the neural experiments were already run on the cluster, copy their complete
+`outputs/` directories back to the same repository-relative locations on the
+local machine. Do not rerun `prepare` locally in that case; copying the existing
+outputs guarantees that MCMC uses exactly the same simulated cases or real-data
+preprocessing as the neural evaluation.
 
-Each MCMC script creates any required CSV input under its own
-`outputs/mcmc_inputs/` directory. It does not load a neural checkpoint. The
-other neural outputs are needed only when the combined table or figure is
-rebuilt.
+If the canonical datasets do not exist yet, create all four locally with:
 
-Use the full `outputs/` directories. The `.smoke/` datasets are only development
-fixtures and are not the paper MCMC runs.
+```bash
+uv run python experiments/02_interventions/run.py prepare
+uv run python experiments/03_count_misspecification/run.py prepare
+uv run python experiments/04_swiss_application/run.py prepare
+uv run python experiments/09_eu_application/run.py prepare
+```
+
+These commands only simulate or preprocess the observations. They do not train
+or load a neural network, run MCMC, compute summaries, or render figures.
+
+The resulting file flow is shown below. Paths in the table are relative to the
+corresponding numbered experiment directory.
+
+| Experiment | Canonical dataset read by `run_mcmc.py` | CSV created automatically for R |
+|---|---|---|
+| 02 interventions | `outputs/datasets/O4.npz` | `outputs/mcmc_inputs/O4_case_000.csv` and `O4_mean.csv` |
+| 03 misspecification | `outputs/datasets/*.npz` | one detection CSV per case and `mu.csv` |
+| 04 Swiss | `outputs/swiss_observations.npz` | `outputs/mcmc_inputs/swiss_t100.csv` |
+| 09 EU | `outputs/eu_observations.npz` | one CSV per country |
+
+Use the full `outputs/` datasets, not `.smoke/`; smoke data are development
+fixtures and are not the paper MCMC inputs.
 
 ### 2. Run the matched MCMC fits locally
 
@@ -108,6 +125,9 @@ uv run python experiments/03_count_misspecification/run_mcmc.py
 uv run python experiments/04_swiss_application/run_mcmc.py
 uv run python experiments/09_eu_application/run_mcmc.py
 ```
+
+No input path has to be supplied. Each command reads the fixed canonical path
+shown above and then creates the R CSV files before starting the fits.
 
 Each script reads its own `config.yaml` and processes the required fits one at a
 time. The expected number of local fits and their result locations are:

@@ -17,11 +17,14 @@ assumed-Poisson fit per dataset plus an oracle negative-binomial fit where
 applicable, for 275 fits in total:
 
 ```bash
+uv run python experiments/03_count_misspecification/run.py prepare  # skip if `all` already ran
 uv run python experiments/03_count_misspecification/run_mcmc.py
 ```
 
-The local runner processes the fits sequentially. After it completes, add the
-strictly converged reference fits to the table and figures:
+The local runner creates its R input CSV files from those paired datasets and
+processes the fits sequentially. No CSV files need to be prepared by hand.
+After it completes, add the strictly converged reference fits to the table and
+figures:
 
 ```bash
 uv run python experiments/03_count_misspecification/run.py summarize

@@ -17,8 +17,12 @@ The separate local MCMC script reads the prepared `outputs/datasets/O4.npz` and
 runs the matched reference for its first case:
 
 ```bash
+uv run python experiments/02_interventions/run.py prepare  # skip if `all` already ran
 uv run python experiments/02_interventions/run_mcmc.py
 ```
+
+`run_mcmc.py` creates the R detection and prior-mean CSV files automatically;
+no MCMC input files need to be prepared by hand.
 
 After the local MCMC run completes, add its metrics and posterior band to the
 outputs:
