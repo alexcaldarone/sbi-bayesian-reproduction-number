@@ -15,4 +15,6 @@ Stages: `prepare`, `train`, `evaluate`, `summarize`, `render`, `all`.
 The four functions in the local `plot.py` reproduce four distinct paper
 figures: the 2x2 accuracy plot, the 2x2 compute plot, the five-row recovery
 examples, and the 2x2 direct-versus-rolling Swiss comparison. The Swiss figure
-uses Experiment 05's prepared long series and rolling posterior outputs.
+uses Experiment 05's prepared long series and rolling posterior outputs. If
+Experiment 05's separate sequential MCMC export is present, rerun `render` here
+to add its green reference to the Swiss comparison.

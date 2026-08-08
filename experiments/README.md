@@ -43,15 +43,60 @@ Run all tiny workflows, including real optimization and checkpoint reloads, with
 uv run python experiments/run_all.py --smoke
 ```
 
-Run the full workflows in dependency order with:
+Run the full neural workflows locally in dependency order with:
 
 ```bash
 uv run python experiments/run_all.py
 ```
 
-The optional R reference is intentionally a separate expensive stage. Experiment
-04 exposes `mcmc`; Experiments 02, 03, and 09 prepare inputs/manifests for
-`scripts/run_mcmc_reference.R` and their Slurm arrays.
+On Slurm, one command submits all nine neural workflows with the required job
+dependencies:
+
+```bash
+bash experiments/submit_all_slurm.sh
+```
+
+This command deliberately does **not** submit MCMC jobs. Experiments 02, 03, 04,
+and 09 write their MCMC manifests during `prepare`, so submit the references only
+after the corresponding neural job has finished:
+
+```bash
+sbatch --array=0 scripts/run_mcmc_reference.sh \
+  experiments/02_interventions/outputs/mcmc_manifest.csv
+
+sbatch --array=0-274%25 scripts/run_mcmc_reference.sh \
+  experiments/03_count_misspecification/outputs/mcmc_manifest.csv
+
+sbatch --array=0 scripts/run_mcmc_reference.sh \
+  experiments/04_swiss_application/outputs/mcmc_manifest.csv
+
+sbatch --array=0-29%10 scripts/run_mcmc_reference.sh \
+  experiments/09_eu_application/outputs/mcmc_manifest.csv
+```
+
+The `%25` and `%10` limits only cap the number of simultaneous array tasks and
+may be reduced to match the cluster allocation. Each task runs four chains using
+four CPU cores. When every array has completed, rebuild the tables and figures so
+the MCMC rows and green posterior bands are added to the existing neural results:
+
+```bash
+uv run python experiments/02_interventions/run.py summarize
+uv run python experiments/02_interventions/run.py render
+uv run python experiments/03_count_misspecification/run.py summarize
+uv run python experiments/03_count_misspecification/run.py render
+uv run python experiments/04_swiss_application/run.py summarize
+uv run python experiments/04_swiss_application/run.py render
+uv run python experiments/08_ar1_parameter_sensitivity/run.py render
+uv run python experiments/09_eu_application/run.py summarize
+uv run python experiments/09_eu_application/run.py render
+```
+
+Experiment 08 reuses the Swiss MCMC summary produced by Experiment 04. The
+long-period panels in Experiments 05 and 07 use the paper's older sequential
+MCMC export rather than this matched AR(1) runner. If that export is supplied as
+`experiments/05_long_period_rolling/outputs/mcmc_quantiles.csv`, rerun the
+`render` stage of Experiments 05 and 07; otherwise those panels contain the two
+neural methods only.
 
 Fresh training reproduces the paper's methodology and plotting specification,
 but stochastic training can change the numerical posterior curves.

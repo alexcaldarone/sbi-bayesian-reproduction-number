@@ -16,10 +16,19 @@ Use `--smoke` on both commands for the tiny end-to-end workflow. Stages:
 `prepare` also writes `outputs/mcmc_manifest.csv` for the matched O4 reference:
 
 ```bash
-Rscript scripts/run_mcmc_reference.R \
-  --manifest experiments/02_interventions/outputs/mcmc_manifest.csv --task-id 0
+sbatch --array=0 scripts/run_mcmc_reference.sh \
+  experiments/02_interventions/outputs/mcmc_manifest.csv
+```
+
+After that job completes, add the MCMC metrics and posterior band to the outputs:
+
+```bash
+uv run python experiments/02_interventions/run.py summarize
+uv run python experiments/02_interventions/run.py render
 ```
 
 `plot.py` reproduces the paper's three-panel O4 figure: deterministic
 intervention mean, reproduction number, and infections, with BayesFlow and CFM
-overlaid on the same simulated trajectory.
+overlaid on the same simulated trajectory. Before the separate MCMC job, the
+figure contains only the neural methods; after the commands above, it also
+contains the green MCMC reference.

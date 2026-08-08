@@ -9,12 +9,15 @@ requires-python = ">=3.12,<3.14"
 dependencies = [
     "matplotlib>=3.9",
     "numpy>=2.0",
+    "nvidia-cudnn-cu12>=9.23.0.39; sys_platform == 'linux'",
+    "nvidia-cusparse-cu12>=12.5.10.65; sys_platform == 'linux'",
+    "nvidia-cusparselt-cu12>=0.8.1; sys_platform == 'linux'",
     "pandas>=2.2",
     "pyyaml>=6.0",
     "sbi>=0.22",
     "scipy>=1.13",
     "statsmodels>=0.14",
-    "torch>=2.4",
+    "torch>=2.11.0",
 ]
 
 [project.urls]
@@ -26,16 +29,6 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 where = ["src"]
-
-[[tool.uv.index]]
-name = "pytorch-cpu"
-url = "https://download.pytorch.org/whl/cpu"
-explicit = true
-
-[tool.uv.sources]
-torch = [
-    {index = "pytorch-cpu", marker = "sys_platform == 'linux' or sys_platform == 'win32'"},
-]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

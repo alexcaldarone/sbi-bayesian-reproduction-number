@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+
+# Submit every neural paper experiment in dependency order. MCMC references are
+# deliberately separate; see experiments/README.md after these jobs finish.
+
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$REPO_ROOT"
+mkdir -p logs
+
+JOB_01="$(sbatch --parsable experiments/01_paired_recovery/run_slurm.sh)"
+JOB_05="$(sbatch --parsable experiments/05_long_period_rolling/run_slurm.sh)"
+
+JOB_02="$(sbatch --parsable --dependency="afterok:${JOB_01}" experiments/02_interventions/run_slurm.sh)"
+JOB_03="$(sbatch --parsable --dependency="afterok:${JOB_01}" experiments/03_count_misspecification/run_slurm.sh)"
+JOB_04="$(sbatch --parsable --dependency="afterok:${JOB_01}" experiments/04_swiss_application/run_slurm.sh)"
+JOB_06="$(sbatch --parsable --dependency="afterok:${JOB_01}" experiments/06_runtime/run_slurm.sh)"
+JOB_09="$(sbatch --parsable --dependency="afterok:${JOB_01}" experiments/09_eu_application/run_slurm.sh)"
+
+JOB_07="$(sbatch --parsable --dependency="afterok:${JOB_05}" experiments/07_horizon_scaling/run_slurm.sh)"
+JOB_08="$(sbatch --parsable --dependency="afterok:${JOB_01}:${JOB_04}" experiments/08_ar1_parameter_sensitivity/run_slurm.sh)"
+
+printf 'Submitted neural paper experiments:\n'
+printf '  01 paired recovery:          %s\n' "$JOB_01"
+printf '  02 interventions:            %s\n' "$JOB_02"
+printf '  03 count misspecification:   %s\n' "$JOB_03"
+printf '  04 Swiss application:        %s\n' "$JOB_04"
+printf '  05 long-period rolling:      %s\n' "$JOB_05"
+printf '  06 runtime:                  %s\n' "$JOB_06"
+printf '  07 horizon scaling:          %s\n' "$JOB_07"
+printf '  08 AR(1) sensitivity:        %s\n' "$JOB_08"
+printf '  09 EU application:           %s\n' "$JOB_09"
+printf '\nMCMC was not submitted. See experiments/README.md for the separate commands.\n'

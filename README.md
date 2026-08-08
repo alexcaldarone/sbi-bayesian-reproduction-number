@@ -12,14 +12,17 @@ The removed autoregressive LI flows, `(L, tau²)` estimators and forecasting pro
 
 ## Install
 
-Python 3.12 and 3.13 are supported. The default environment is CPU-compatible and does not install NVIDIA packages directly.
+Python 3.12 and 3.13 are supported. The locked environment includes the CUDA
+12 libraries used by the neural training runs on the cluster.
 
 ```bash
 uv sync --frozen
 uv run pytest
 ```
 
-For a CUDA cluster, install a CUDA-compatible PyTorch build following the cluster's module/toolkit policy, then run `uv sync`. Do not add `nvidia-*` wheels to this project's direct dependencies.
+PyTorch uses CUDA automatically when a compatible NVIDIA GPU is available. The
+smoke configurations explicitly use the CPU so that they can also be run on a
+development machine.
 
 R reference runs use the versions recorded in `renv.lock`:
 
@@ -48,8 +51,11 @@ in `experiments/README.md` maps the paper results to those recipes.
 # Tiny end-to-end runs with real optimization, checkpoint reloads and posterior draws
 uv run python experiments/run_all.py --smoke
 
-# Run full simulation, training, evaluation, summary and rendering workflows
+# Run the full neural workflows locally
 uv run python experiments/run_all.py
+
+# Submit the full neural workflows to Slurm in dependency order
+bash experiments/submit_all_slurm.sh
 ```
 
 Experiments 01, 05, 07, and 08 contain explicit `train` stages because they own
@@ -57,10 +63,12 @@ distinct models. Experiments 02, 03, 04, 06, and 09 deliberately reuse the
 Experiment 01 checkpoints and therefore expose no fake training stage. Each local
 README names the checkpoint source and command.
 
-Full checkpoints and MCMC chains are generated under ignored `outputs/`
-directories and are intentionally not committed. The expensive matched R MCMC is
-a separate stage or Slurm array so neural workflows remain inspectable without an
-R runtime. Reusable single-model commands are documented in `scripts/README.md`.
+The commands above never launch MCMC. The matched R reference is submitted
+separately after the neural jobs have prepared their manifests, and the affected
+summary and render stages are then rerun. The exact array and plotting commands
+are in `experiments/README.md`. Full checkpoints and MCMC chains are generated
+under ignored `outputs/` directories and are intentionally not committed.
+Reusable single-model commands are documented in `scripts/README.md`.
 
 ## Development
 

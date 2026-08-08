@@ -69,14 +69,21 @@ def test_each_experiment_has_an_explicit_readable_entry_point():
 
 
 def test_slurm_contracts():
-    shell_scripts = [*ROOT.glob("scripts/*.sh"), *ROOT.glob("experiments/*/run_slurm.sh")]
+    shell_scripts = [
+        *ROOT.glob("scripts/*.sh"),
+        *ROOT.glob("experiments/*.sh"),
+        *ROOT.glob("experiments/*/run_slurm.sh"),
+    ]
     assert shell_scripts
     for path in shell_scripts:
         text = path.read_text()
         assert "--mem-per-gpu" not in text
-        subprocess.run(["bash", "-n", str(path)], check=True)
+        subprocess.run(["/bin/bash", "-n", str(path)], check=True)
     for stem in ("simulate", "train_bayesflow", "train_cfm"):
         assert (ROOT / f"scripts/{stem}.sh").is_file()
+    assert (ROOT / "scripts/run_mcmc_reference.sh").is_file()
+    neural_submitter = (ROOT / "experiments/submit_all_slurm.sh").read_text()
+    assert "run_mcmc_reference" not in neural_submitter
 
 
 def test_active_tree_has_no_removed_method_or_timestamped_recipe():

@@ -26,8 +26,9 @@ uv run python experiments/08_ar1_parameter_sensitivity/run.py all --smoke
 ```
 
 Experiment 01 supplies the fixed-parameter BayesFlow and CFM checkpoints used
-as the comparison curves. If Experiment 04's MCMC stage has been completed,
-its Swiss quantiles are included as the green reference. The three unprefixed
+as the comparison curves. After Experiment 04's separate MCMC job and
+`summarize` stage have completed, rerun this experiment's `render` stage to add
+the green Swiss reference. The three unprefixed
 PDFs retain the paper's BayesFlow comparison; additional CFM versions keep an
 explicit `cfm_` prefix.
 

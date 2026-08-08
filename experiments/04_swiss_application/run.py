@@ -51,7 +51,7 @@ def baseline_checkpoints(smoke: bool) -> dict[str, Path]:
     return checkpoints
 
 
-def prepare(config: dict, output: Path) -> None:
+def prepare(config: dict, output: Path, *, smoke: bool) -> None:
     """Load and preprocess the declared Swiss dates."""
 
     simulator = epidemic_config_from_mapping(config["simulator"])
@@ -66,6 +66,28 @@ def prepare(config: dict, output: Path) -> None:
         writer.writerows(
             [value] for value in np.rint(smoothed.numpy()).clip(min=0).astype(int)
         )
+    mcmc = config["mcmc"]
+    row = {
+        "dataset_id": "swiss_t100",
+        "detections_path": (output / "mcmc_detections.csv").resolve(),
+        "output_dir": (output / "mcmc").resolve(),
+        "latent_prior": "ar1",
+        "obs_model": "poisson",
+        "phi": config["simulator"]["phi"],
+        "innovation_sigma": config["simulator"]["sigma"],
+        "lam0": config["simulator"]["lam0"],
+        "seed": config["seeds"]["mcmc"],
+        "n_chains": 2 if smoke else mcmc["chains"],
+        "cores": 1 if smoke else mcmc["cores"],
+        "burn_in": 2 if smoke else mcmc["burn_in"],
+        "n_samples": 4 if smoke else mcmc["retained_per_chain"],
+        "max_retained": 4 if smoke else mcmc["max_retained"],
+        "n_pooled": 4 if smoke else mcmc["pooled_draws"],
+    }
+    with (output / "mcmc_manifest.csv").open("w", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=row.keys())
+        writer.writeheader()
+        writer.writerow(row)
     (output / "preprocessing.json").write_text(json.dumps({
         "source": str(SWISS_DATA.relative_to(ROOT)),
         "start_date": str(start),
@@ -95,27 +117,14 @@ def evaluate(config: dict, output: Path, *, smoke: bool) -> None:
         np.savez_compressed(path, L=samples.L[0], I=samples.I[0])
 
 
-def run_mcmc(config: dict, output: Path, *, smoke: bool) -> None:
+def run_mcmc(output: Path) -> None:
     """Run the vendored matched-AR(1) sampler on the prepared Swiss series."""
 
-    mcmc = config["mcmc"]
     command = [
         "Rscript", str(ROOT / "scripts/run_mcmc_reference.R"),
         "--repo-root", str(ROOT),
-        "--detections-path", str(output / "mcmc_detections.csv"),
-        "--output-dir", str(output / "mcmc"),
-        "--dataset-id", "swiss_t100",
-        "--latent-prior", "ar1",
-        "--phi", str(config["simulator"]["phi"]),
-        "--innovation-sigma", str(config["simulator"]["sigma"]),
-        "--lam0", str(config["simulator"]["lam0"]),
-        "--seed", str(config["seeds"]["mcmc"]),
-        "--n-chains", str(2 if smoke else mcmc["chains"]),
-        "--cores", str(1 if smoke else mcmc["cores"]),
-        "--burn-in", str(2 if smoke else mcmc["burn_in"]),
-        "--n-samples", str(4 if smoke else mcmc["retained_per_chain"]),
-        "--max-retained", str(4 if smoke else mcmc["max_retained"]),
-        "--n-pooled", str(4 if smoke else mcmc["pooled_draws"]),
+        "--manifest", str(output / "mcmc_manifest.csv"),
+        "--task-id", "0",
     ]
     subprocess.run(command, check=True, cwd=ROOT)
 
@@ -168,9 +177,9 @@ def main() -> None:
     output = HERE / (".smoke" if args.smoke else "outputs")
     output.mkdir(parents=True, exist_ok=True)
     stages = {
-        "prepare": lambda: prepare(config, output),
+        "prepare": lambda: prepare(config, output, smoke=args.smoke),
         "evaluate": lambda: evaluate(config, output, smoke=args.smoke),
-        "mcmc": lambda: run_mcmc(config, output, smoke=args.smoke),
+        "mcmc": lambda: run_mcmc(output),
         "summarize": lambda: summarize(config, output),
         "render": lambda: render(config, output),
     }
