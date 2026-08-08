@@ -13,6 +13,6 @@ uv run python experiments/07_horizon_scaling/run.py all --smoke
 Stages: `prepare`, `train`, `evaluate`, `summarize`, `render`, `all`.
 
 The four functions in the local `plot.py` reproduce four distinct paper
-artifacts: the 2x2 accuracy plot, the 2x2 compute plot, the five-row recovery
+figures: the 2x2 accuracy plot, the 2x2 compute plot, the five-row recovery
 examples, and the 2x2 direct-versus-rolling Swiss comparison. The Swiss figure
 uses Experiment 05's prepared long series and rolling posterior outputs.

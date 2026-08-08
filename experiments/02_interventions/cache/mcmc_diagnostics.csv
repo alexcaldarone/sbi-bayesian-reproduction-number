@@ -1,2 +1,0 @@
-scenario,method,n_expected,n_completed,n_converged,convergence_failure_rate,max_rhat_median,min_ess_median,wall_seconds_median,cpu_seconds_median,acceptance_L_median,acceptance_I_median,mcse_median
-O4,mcmc_ar1_assumed,25,1,0,1.0,1.2875,36.8559,58.698,231.721,0.764875,0.049825,0.0057985954161284

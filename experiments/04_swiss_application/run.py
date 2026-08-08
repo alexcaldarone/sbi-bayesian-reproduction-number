@@ -52,7 +52,7 @@ def baseline_checkpoints(smoke: bool) -> dict[str, Path]:
 
 
 def prepare(config: dict, output: Path) -> None:
-    """Load and preprocess the declared Swiss dates; do not read a result cache."""
+    """Load and preprocess the declared Swiss dates."""
 
     simulator = epidemic_config_from_mapping(config["simulator"])
     start = date.fromisoformat(str(config["evaluation"]["start_date"]))

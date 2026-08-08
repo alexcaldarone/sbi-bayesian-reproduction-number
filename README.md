@@ -41,8 +41,8 @@ Public objects include `EpidemicConfig`, `EpidemicBatch`, `BayesFlowEstimator`, 
 ## Reproduce the paper
 
 Every reported result has a numbered executable recipe under `experiments/`,
-resolved settings, declared model dependencies, and exact filenames in
-`experiments/manifest.yaml`.
+with resolved settings and explicit output filenames. The plain-language index
+in `experiments/README.md` maps the paper results to those recipes.
 
 ```bash
 # Tiny end-to-end runs with real optimization, checkpoint reloads and posterior draws
@@ -55,9 +55,7 @@ uv run python experiments/run_all.py
 Experiments 01, 05, 07, and 08 contain explicit `train` stages because they own
 distinct models. Experiments 02, 03, 04, 06, and 09 deliberately reuse the
 Experiment 01 checkpoints and therefore expose no fake training stage. Each local
-README names the checkpoint source and command. The old compact paper caches may
-remain in Git for historical comparison, but active experiment code never reads
-them.
+README names the checkpoint source and command.
 
 Full checkpoints and MCMC chains are generated under ignored `outputs/`
 directories and are intentionally not committed. The expensive matched R MCMC is

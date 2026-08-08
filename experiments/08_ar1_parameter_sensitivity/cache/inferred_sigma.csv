@@ -1,3 +1,0 @@
-target,inferred_to_fixed_width90_ratio,median_rmse_between_models,simulation_sigma_rmse,simulation_sigma_coverage90,simulation_sigma_coverage95,real_sigma_median,real_sigma_q05,real_sigma_q95,fixed_mean_kind,inferred_mean_kind,fixed_embedding,inferred_embedding,comparison_is_controlled
-R,1.8316670235773929,0.07538165736243864,0.023838045440755285,0.9,0.95,0.14987322688102722,0.11042928695678711,0.2060394585132599,smooth,flat,cnn_lstm,cnn_lstm,False
-I,1.7604346520958787,155.16843615087257,0.023838045440755285,0.9,0.95,0.14987322688102722,0.11042928695678711,0.2060394585132599,smooth,flat,cnn_lstm,cnn_lstm,False

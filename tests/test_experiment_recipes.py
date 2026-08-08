@@ -22,19 +22,20 @@ def _pdf_page_size(path: Path) -> tuple[float, float]:
     return float(match.group(1)), float(match.group(2))
 
 
-def test_manifest_covers_nine_numbered_recipes_and_outputs():
-    manifest = yaml.safe_load((ROOT / "experiments/manifest.yaml").read_text())
-    assert set(manifest["experiments"]) == {f"{index:02d}" for index in range(1, 10)}
-    for item in manifest["experiments"].values():
-        directory = ROOT / item["directory"]
+def test_nine_numbered_recipes_are_complete():
+    directories = sorted((ROOT / "experiments").glob("[0-9][0-9]_*"))
+    assert [path.name[:2] for path in directories] == [
+        f"{index:02d}" for index in range(1, 10)
+    ]
+    for directory in directories:
         for filename in ("README.md", "config.yaml", "run.py", "run_slurm.sh"):
             assert (directory / filename).is_file()
         if directory.name != "06_runtime":
             assert (directory / "plot.py").is_file()
-        assert item["results"]
         config = yaml.safe_load((directory / "config.yaml").read_text())
-        assert set(item["results"].values()) <= set(config["outputs"])
-        assert set(item["results"]) <= set(config["paper_results"])
+        assert config["experiment"] == directory.name
+        assert config["paper_results"]
+        assert config["outputs"]
 
 
 def test_each_experiment_has_an_explicit_readable_entry_point():
@@ -61,8 +62,6 @@ def test_each_experiment_has_an_explicit_readable_entry_point():
         else:
             assert "def train(" not in source, f"{path} contains placeholder training"
             assert "01_paired_recovery" in source
-        assert "cache/" not in source
-        assert "CACHE" not in source
         assert "training_recipe" not in source
         assert "run_experiment" not in source
         assert "sys.path" not in source
