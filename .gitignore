@@ -277,7 +277,7 @@ results/
 artifacts/
 experiments/*/outputs/
 experiments/*/.smoke/
-.claude/notes/
+/.claude/
 neurips_workshop_paper/
 /AGENTS.md
 /CLAUDE.md
