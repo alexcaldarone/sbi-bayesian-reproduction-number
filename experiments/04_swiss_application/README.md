@@ -26,4 +26,6 @@ Stages: `prepare`, `evaluate`, `summarize`, `render`, `all`. MCMC is not an
 experiment stage; it is handled only by the separate local script above.
 
 The local `plot.py` writes the four square panels included by the manuscript;
-the second render adds the MCMC bands to the existing neural curves.
+the second render adds the MCMC bands to the existing neural curves. See the
+[complete local MCMC workflow](../README.md#local-mcmc) for R setup, resuming,
+output validation, and the cluster-to-local handoff.

@@ -31,4 +31,6 @@ uv run python experiments/02_interventions/run.py render
 intervention mean, reproduction number, and infections, with BayesFlow and CFM
 overlaid on the same simulated trajectory. Before the separate MCMC run, the
 figure contains only the neural methods; after the commands above, it also
-contains the green MCMC reference.
+contains the green MCMC reference. See the
+[complete local MCMC workflow](../README.md#local-mcmc) for R setup, resuming,
+output validation, and the cluster-to-local handoff.

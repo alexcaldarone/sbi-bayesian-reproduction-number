@@ -60,9 +60,43 @@ This command runs only the neural part. It never launches MCMC.
 
 ## Local MCMC
 
-Experiments 02, 03, 04, and 09 write an `mcmc_manifest.csv` during `prepare`.
-After copying the neural outputs from the cluster to the same `outputs/` paths on
-the local machine, run the required MCMC experiments locally:
+MCMC is a separate local workflow. It is never launched by
+`experiments/submit_all_slurm.sh` or by an experiment's `all` stage.
+
+Run every command below from the repository root. Install the two required R
+packages once:
+
+```bash
+Rscript --vanilla -e \
+  'install.packages(c("coda", "jsonlite"), repos="https://cloud.r-project.org")'
+```
+
+The versions used for the paper are recorded in `renv.lock` (`coda` 0.19-4.1
+and `jsonlite` 2.0.0); the recorded R version is 4.5.2.
+
+### 1. Bring the prepared inputs back from the cluster
+
+The neural `prepare` stages for Experiments 02, 03, 04, and 09 create both:
+
+- `outputs/mcmc_manifest.csv`, which lists the local MCMC fits;
+- `outputs/mcmc_inputs/` or `outputs/mcmc_detections.csv`, containing their data.
+
+After the neural Slurm jobs finish, copy each relevant experiment's complete
+`outputs/` directory back into the same repository-relative path on the local
+machine. Copying the complete directory also brings back the neural posterior
+results needed for the combined plots. The manifest paths are relative to the
+repository, so no paths need to be edited after copying.
+
+The local runner does not load a neural checkpoint. It needs only the generated
+manifest and MCMC input files; the other neural outputs are needed later when
+the combined table or figure is rebuilt.
+
+Use the full `outputs/` directories. The `.smoke/` manifests are only development
+fixtures and are not the paper MCMC runs.
+
+### 2. Run the matched MCMC fits locally
+
+Run whichever paper comparisons you need:
 
 ```bash
 uv run python scripts/run_mcmc.py experiments/02_interventions/outputs/mcmc_manifest.csv
@@ -71,33 +105,90 @@ uv run python scripts/run_mcmc.py experiments/04_swiss_application/outputs/mcmc_
 uv run python scripts/run_mcmc.py experiments/09_eu_application/outputs/mcmc_manifest.csv
 ```
 
-The script processes the manifest rows one at a time and writes the MCMC results
-inside that experiment's `outputs/mcmc/` directory. It is resumable: completed
-fits are skipped when the command is run again.
+`scripts/run_mcmc.py` processes one manifest row at a time. The expected number
+of local fits and their result locations are:
 
-## Plot neural and MCMC results together
+| Experiment | Fits | MCMC output |
+|---|---:|---|
+| 02 interventions | 1 | `experiments/02_interventions/outputs/mcmc/O4_case_000/` |
+| 03 misspecification | 275 | `experiments/03_count_misspecification/outputs/mcmc/` |
+| 04 Swiss | 1 | `experiments/04_swiss_application/outputs/mcmc/` |
+| 09 EU | 30 | `experiments/09_eu_application/outputs/mcmc/<country>/` |
 
-The first neural run creates figures containing only BayesFlow and CFM. After
-the local MCMC commands finish, rerun the relevant summary and render stages:
+Do not edit the manifest before running it. It records the data paths, model
+assumptions, seeds, AR(1) parameters, chain counts, warm-up, retained samples,
+and output paths prepared from the experiment configuration.
+
+Each completed fit contains `quantiles.csv`, `metadata.json`,
+`chain_diagnostics.csv`, `chain_summary.csv`, `posterior_L.csv.gz`,
+`posterior_I.csv.gz`, and `completed.flag`. `metadata.json` records the fully
+resolved MCMC settings and whether the convergence gates passed. The terminal
+also reports `converged=true` or `converged=false`.
+
+The script is resumable: if it is interrupted, run the identical command again
+and fits with `completed.flag` are skipped.
+
+To list completed fits, for example for Experiment 03:
 
 ```bash
+find experiments/03_count_misspecification/outputs/mcmc \
+  -name completed.flag | wc -l
+```
+
+To list fits that did not satisfy the convergence gates:
+
+```bash
+find experiments/03_count_misspecification/outputs/mcmc \
+  -name metadata.json \
+  -exec grep -L '"converged": true' {} \;
+```
+
+### 3. Rebuild the tables and figures with MCMC
+
+The neural run initially creates figures containing only BayesFlow and CFM. The
+plotting code automatically reads completed MCMC outputs from `outputs/mcmc/`.
+After local MCMC finishes, do not rerun training or evaluation; rerun only the
+commands listed below.
+
+```bash
+# Experiment 02: adds MCMC metrics and the green O4 posterior
 uv run python experiments/02_interventions/run.py summarize
 uv run python experiments/02_interventions/run.py render
+
+# Experiment 03: adds converged MCMC metrics and the paper MCMC bands
 uv run python experiments/03_count_misspecification/run.py summarize
 uv run python experiments/03_count_misspecification/run.py render
+
+# Experiment 04: adds MCMC to the Swiss table and four Swiss figures
 uv run python experiments/04_swiss_application/run.py summarize
 uv run python experiments/04_swiss_application/run.py render
+
+# Experiment 08 reuses Experiment 04's Swiss comparison table
 uv run python experiments/08_ar1_parameter_sensitivity/run.py render
+
+# Experiment 09: adds the available country-level MCMC trajectories
 uv run python experiments/09_eu_application/run.py summarize
 uv run python experiments/09_eu_application/run.py render
 ```
 
-Experiment 08 reuses the Swiss MCMC summary produced by Experiment 04. The
-long-period panels in Experiments 05 and 07 use the paper's older sequential
-MCMC export rather than the local matched AR(1) runner. If that export is
-supplied as `experiments/05_long_period_rolling/outputs/mcmc_quantiles.csv`,
-rerun the `render` stage of Experiments 05 and 07; otherwise those panels contain
-the two neural methods only.
+This updates the existing CSV and PDF files in place. A render performed before
+MCMC remains a valid neural-only figure; a render performed after these steps
+contains both neural and MCMC results.
+
+### Long-period sequential MCMC
+
+The MCMC curve in the long-period panels of Experiments 05 and 07 is the paper's
+older sequential-MCMC export. It is not produced by the matched AR(1) runner
+above. Place that released result at
+`experiments/05_long_period_rolling/outputs/mcmc_quantiles.csv`, then run:
+
+```bash
+uv run python experiments/05_long_period_rolling/run.py render
+uv run python experiments/07_horizon_scaling/run.py render
+```
+
+Without that file, these two panels intentionally contain only the neural
+methods.
 
 Fresh training reproduces the paper's methodology and plotting specification,
 but stochastic training can change the numerical posterior curves.

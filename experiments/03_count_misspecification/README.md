@@ -32,3 +32,5 @@ Incomplete or non-converged MCMC fits remain excluded from the summary.
 After the assumed-Poisson MCMC rows have run, rerun `render` to include their
 posterior bands in the paper's side-by-side reproduction-number and infection
 figures. Without them the same layout is produced with the two neural methods.
+See the [complete local MCMC workflow](../README.md#local-mcmc) for R setup,
+resuming, output validation, and the cluster-to-local handoff.

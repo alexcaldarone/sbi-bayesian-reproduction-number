@@ -37,4 +37,6 @@ uv run python scripts/run_mcmc.py path/to/mcmc_manifest.csv
 ```
 
 The Python script calls `run_mcmc_reference.R` once per manifest row. Re-running
-the same command is safe because completed fits are skipped.
+the same command is safe because completed fits are skipped. The complete
+cluster-to-local handoff and plotting commands are documented in the
+[experiment MCMC workflow](../experiments/README.md#local-mcmc).

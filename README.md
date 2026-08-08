@@ -24,10 +24,12 @@ PyTorch uses CUDA automatically when a compatible NVIDIA GPU is available. The
 smoke configurations explicitly use the CPU so that they can also be run on a
 development machine.
 
-R reference runs use the versions recorded in `renv.lock`:
+The local MCMC runner requires R plus `coda` and `jsonlite`. Their paper versions
+are recorded in `renv.lock`; install the packages locally with:
 
 ```bash
-Rscript -e 'install.packages("renv"); renv::restore()'
+Rscript --vanilla -e \
+  'install.packages(c("coda", "jsonlite"), repos="https://cloud.r-project.org")'
 ```
 
 ## Library API
@@ -66,8 +68,9 @@ README names the checkpoint source and command.
 The commands above never launch MCMC. The matched R reference is run locally
 with one small script after the neural jobs have prepared their inputs. The
 affected summary and render stages are then rerun. The exact commands are in
-`experiments/README.md`. Full checkpoints and MCMC chains are generated
-under ignored `outputs/` directories and are intentionally not committed.
+the [local MCMC section](experiments/README.md#local-mcmc). Full checkpoints and
+MCMC chains are generated under ignored `outputs/` directories and are
+intentionally not committed.
 Reusable single-model commands are documented in `scripts/README.md`.
 
 ## Development
