@@ -1,8 +1,8 @@
 # 09 — EU application
 
-The script loads and smooths all 30 country series, writes one matched-MCMC input
-per country, and samples the frozen CNN--LSTM and CFM models from Experiment 01.
-The neural `all` stage does not launch MCMC.
+The neural script loads and smooths all 30 country series and samples the frozen
+CNN--LSTM and CFM models from Experiment 01. The neural `all` stage does not
+prepare or launch MCMC.
 
 ```bash
 uv run python experiments/01_paired_recovery/run.py all
@@ -15,7 +15,7 @@ Use `--smoke` on both commands for one country. Stages: `prepare`, `evaluate`,
 Run the 30 matched references separately, then rebuild the summary and figure:
 
 ```bash
-uv run python scripts/run_mcmc.py experiments/09_eu_application/outputs/mcmc_manifest.csv
+uv run python experiments/09_eu_application/run_mcmc.py
 uv run python experiments/09_eu_application/run.py summarize
 uv run python experiments/09_eu_application/run.py render
 ```

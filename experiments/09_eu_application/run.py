@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Apply the shared T=100 posteriors to 30 European country series.
 
-Experiment 01 owns the neural training.  This file contains the complete EU
-data preparation, neural evaluation, MCMC-manifest construction, summary, and
-rendering logic; there is no country-specific neural retraining.
+Experiment 01 owns the neural training. This file contains the EU data
+preparation, neural evaluation, summary, and rendering logic; there is no
+country-specific neural retraining.
 """
 
 from __future__ import annotations
@@ -51,44 +51,18 @@ def baseline_checkpoints(smoke: bool) -> dict[str, Path]:
 
 
 def prepare(config: dict, output: Path, *, smoke: bool) -> None:
-    """Load, smooth, and save each country series plus an explicit MCMC manifest."""
+    """Load, smooth, and save each country series."""
 
     simulator = epidemic_config_from_mapping(config["simulator"])
     countries = config["evaluation"]["countries"][:1] if smoke else config["evaluation"]["countries"]
     start = date.fromisoformat(str(config["evaluation"]["window_start"]))
     observations = []
-    manifest = []
-    for index, country in enumerate(countries):
+    for country in countries:
         raw = load_country_window(EU_DATA, country, start, T=simulator.observation_length)
         smooth, method = stl_smooth(raw, period=int(config["evaluation"]["preprocessing"]["period"]))
         values = np.rint(smooth.numpy()).clip(min=0).astype(int)
         observations.append(values)
-        detection_path = output / f"mcmc_inputs/{country}.csv"
-        detection_path.parent.mkdir(parents=True, exist_ok=True)
-        with detection_path.open("w", newline="") as handle:
-            writer = csv.writer(handle)
-            writer.writerow(["D"])
-            writer.writerows([[value] for value in values])
-        manifest.append({
-            "dataset_id": country,
-            "detections_path": str(detection_path.relative_to(ROOT)),
-            "output_dir": str((output / f"mcmc/{country}").relative_to(ROOT)),
-            "latent_prior": "ar1",
-            "obs_model": "poisson",
-            "phi": simulator.phi,
-            "innovation_sigma": simulator.sigma,
-            "lam0": simulator.lam0,
-            "seed": int(config["seeds"]["mcmc"]) + index,
-            "n_chains": config["evaluation"]["mcmc"]["chains"],
-            "burn_in": config["evaluation"]["mcmc"]["burn_in"],
-            "n_samples": config["evaluation"]["mcmc"]["retained_per_chain"],
-            "n_pooled": config["evaluation"]["posterior_draws"],
-        })
     np.savez_compressed(output / "eu_observations.npz", D=np.asarray(observations), countries=np.asarray(countries))
-    with (output / "mcmc_manifest.csv").open("w", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=manifest[0].keys())
-        writer.writeheader()
-        writer.writerows(manifest)
     (output / "preprocessing.json").write_text(json.dumps({
         "source": str(EU_DATA.relative_to(ROOT)),
         "window_start": str(start),

@@ -9,10 +9,11 @@ uv run python experiments/01_paired_recovery/run.py all
 uv run python experiments/04_swiss_application/run.py all
 ```
 
-Run the prepared one-row matched AR(1) reference locally and separately:
+The separate local MCMC script reads `outputs/swiss_observations.npz` and runs
+the matched AR(1) reference:
 
 ```bash
-uv run python scripts/run_mcmc.py experiments/04_swiss_application/outputs/mcmc_manifest.csv
+uv run python experiments/04_swiss_application/run_mcmc.py
 ```
 
 Then rebuild the table and plots with both the neural and MCMC results:

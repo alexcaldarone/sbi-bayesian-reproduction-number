@@ -13,10 +13,11 @@ uv run python experiments/02_interventions/run.py all
 Use `--smoke` on both commands for the tiny end-to-end workflow. Stages:
 `prepare`, `evaluate`, `summarize`, `render`, `all`.
 
-`prepare` also writes `outputs/mcmc_manifest.csv` for the matched O4 reference:
+The separate local MCMC script reads the prepared `outputs/datasets/O4.npz` and
+runs the matched reference for its first case:
 
 ```bash
-uv run python scripts/run_mcmc.py experiments/02_interventions/outputs/mcmc_manifest.csv
+uv run python experiments/02_interventions/run_mcmc.py
 ```
 
 After the local MCMC run completes, add its metrics and posterior band to the

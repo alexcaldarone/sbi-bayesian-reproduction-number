@@ -36,6 +36,8 @@ def test_nine_numbered_recipes_are_complete():
         assert config["experiment"] == directory.name
         assert config["paper_results"]
         assert config["outputs"]
+        if directory.name[:2] in {"02", "03", "04", "09"}:
+            assert (directory / "run_mcmc.py").is_file()
 
 
 def test_each_experiment_has_an_explicit_readable_entry_point():
@@ -81,16 +83,31 @@ def test_slurm_contracts():
         subprocess.run(["/bin/bash", "-n", str(path)], check=True)
     for stem in ("simulate", "train_bayesflow", "train_cfm"):
         assert (ROOT / f"scripts/{stem}.sh").is_file()
-    assert (ROOT / "scripts/run_mcmc.py").is_file()
+    assert not (ROOT / "scripts/run_mcmc.py").exists()
     assert not (ROOT / "scripts/run_mcmc_reference.sh").exists()
     neural_submitter = (ROOT / "experiments/submit_all_slurm.sh").read_text()
     assert "run_mcmc_reference" not in neural_submitter
 
 
+def test_mcmc_is_separate_and_experiment_local():
+    for experiment in (
+        "02_interventions",
+        "03_count_misspecification",
+        "04_swiss_application",
+        "09_eu_application",
+    ):
+        neural_source = (ROOT / f"experiments/{experiment}/run.py").read_text()
+        mcmc_source = (ROOT / f"experiments/{experiment}/run_mcmc.py").read_text()
+        assert "mcmc_manifest" not in neural_source
+        assert "mcmc_inputs" not in neural_source
+        assert "run_mcmc_reference.R" in mcmc_source
+        assert 'OUTPUT = HERE / "outputs"' in mcmc_source
+
+
 def test_active_tree_has_no_removed_method_or_timestamped_recipe():
     forbidden = (
         "AutoRegressiveFlow", "LTauFlow", "TransformerLIFlow",
-        "FactorizedSequenceEstimator", "results/2026-",
+        "FactorizedSequenceEstimator", "results/2026-", "mcmc_manifest",
     )
     for root in (ROOT / "src", ROOT / "scripts", ROOT / "experiments"):
         for path in root.rglob("*"):

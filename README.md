@@ -65,9 +65,9 @@ distinct models. Experiments 02, 03, 04, 06, and 09 deliberately reuse the
 Experiment 01 checkpoints and therefore expose no fake training stage. Each local
 README names the checkpoint source and command.
 
-The commands above never launch MCMC. The matched R reference is run locally
-with one small script after the neural jobs have prepared their inputs. The
-affected summary and render stages are then rerun. The exact commands are in
+The commands above never launch MCMC. Each affected experiment has a small,
+local `run_mcmc.py` that reads its prepared experiment data. The affected
+summary and render stages are then rerun. The exact commands are in
 the [local MCMC section](experiments/README.md#local-mcmc). Full checkpoints and
 MCMC chains are generated under ignored `outputs/` directories and are
 intentionally not committed.

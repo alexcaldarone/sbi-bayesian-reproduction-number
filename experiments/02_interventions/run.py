@@ -107,48 +107,14 @@ def simulate_scenario(config: dict, name: str, *, smoke: bool) -> EpidemicBatch:
 
 
 def prepare(config: dict, output: Path, *, smoke: bool) -> None:
-    """Generate O1--O8 datasets and the matched-reference manifest for O4."""
+    """Generate the O1--O8 datasets used by every comparison method."""
 
     scenarios = config["evaluation"]["scenarios"]
     if set(scenarios) != {f"O{index}" for index in range(1, 9)}:
         raise ValueError("config.yaml must define O1 through O8")
-    batches = {}
     for name in scenarios:
-        batches[name] = simulate_scenario(config, name, smoke=smoke)
-        save_epidemic_batch(batches[name], output / f"datasets/{name}.npz")
-
-    # The paper's matched-reference comparison uses the first O4 epidemic.
-    input_directory = output / "mcmc_inputs/O4"
-    input_directory.mkdir(parents=True, exist_ok=True)
-    for filename, column, values in (
-        ("D.csv", "D", batches["O4"].D[0]),
-        ("mu.csv", "mu", scenario_mean(config, "O4", smoke=smoke)),
-    ):
-        with (input_directory / filename).open("w", newline="") as handle:
-            writer = csv.writer(handle)
-            writer.writerow([column])
-            writer.writerows([value] for value in values)
-    mcmc = config["mcmc"]
-    row = {
-        "dataset_id": "O4_case_000",
-        "detections_path": str((input_directory / "D.csv").relative_to(ROOT)),
-        "mean_path": str((input_directory / "mu.csv").relative_to(ROOT)),
-        "output_dir": str((output / "mcmc/O4_case_000").relative_to(ROOT)),
-        "latent_prior": "ar1",
-        "obs_model": "poisson",
-        "phi": config["simulator"]["phi"],
-        "innovation_sigma": config["simulator"]["sigma"],
-        "lam0": config["simulator"]["lam0"],
-        "seed": config["seeds"]["mcmc"],
-        "n_chains": mcmc["chains"],
-        "burn_in": mcmc["burn_in"],
-        "n_samples": mcmc["retained_per_chain"],
-        "n_pooled": config["evaluation"]["posterior_draws"],
-    }
-    with (output / "mcmc_manifest.csv").open("w", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=row.keys())
-        writer.writeheader()
-        writer.writerow(row)
+        batch = simulate_scenario(config, name, smoke=smoke)
+        save_epidemic_batch(batch, output / f"datasets/{name}.npz")
 
 
 def evaluate(config: dict, output: Path, *, smoke: bool) -> None:

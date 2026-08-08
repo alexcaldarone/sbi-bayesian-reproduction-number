@@ -46,7 +46,7 @@ def baseline_checkpoints(smoke: bool) -> dict[str, Path]:
     return checkpoints
 
 
-def prepare(config: dict, output: Path, *, smoke: bool) -> None:
+def prepare(config: dict, output: Path) -> None:
     """Load and preprocess the declared Swiss dates."""
 
     simulator = epidemic_config_from_mapping(config["simulator"])
@@ -55,34 +55,6 @@ def prepare(config: dict, output: Path, *, smoke: bool) -> None:
     smoothed, method = stl_smooth(raw, period=7)
     output.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(output / "swiss_observations.npz", raw=raw.numpy(), D=smoothed.numpy())
-    with (output / "mcmc_detections.csv").open("w", newline="") as handle:
-        writer = csv.writer(handle)
-        writer.writerow(["D"])
-        writer.writerows(
-            [value] for value in np.rint(smoothed.numpy()).clip(min=0).astype(int)
-        )
-    mcmc = config["mcmc"]
-    row = {
-        "dataset_id": "swiss_t100",
-        "detections_path": str((output / "mcmc_detections.csv").relative_to(ROOT)),
-        "output_dir": str((output / "mcmc").relative_to(ROOT)),
-        "latent_prior": "ar1",
-        "obs_model": "poisson",
-        "phi": config["simulator"]["phi"],
-        "innovation_sigma": config["simulator"]["sigma"],
-        "lam0": config["simulator"]["lam0"],
-        "seed": config["seeds"]["mcmc"],
-        "n_chains": 2 if smoke else mcmc["chains"],
-        "cores": 1 if smoke else mcmc["cores"],
-        "burn_in": 2 if smoke else mcmc["burn_in"],
-        "n_samples": 4 if smoke else mcmc["retained_per_chain"],
-        "max_retained": 4 if smoke else mcmc["max_retained"],
-        "n_pooled": 4 if smoke else mcmc["pooled_draws"],
-    }
-    with (output / "mcmc_manifest.csv").open("w", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=row.keys())
-        writer.writeheader()
-        writer.writerow(row)
     (output / "preprocessing.json").write_text(json.dumps({
         "source": str(SWISS_DATA.relative_to(ROOT)),
         "start_date": str(start),
@@ -160,7 +132,7 @@ def main() -> None:
     output = HERE / (".smoke" if args.smoke else "outputs")
     output.mkdir(parents=True, exist_ok=True)
     stages = {
-        "prepare": lambda: prepare(config, output, smoke=args.smoke),
+        "prepare": lambda: prepare(config, output),
         "evaluate": lambda: evaluate(config, output, smoke=args.smoke),
         "summarize": lambda: summarize(config, output),
         "render": lambda: render(config, output),

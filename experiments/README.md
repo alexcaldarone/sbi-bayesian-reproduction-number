@@ -74,24 +74,28 @@ Rscript --vanilla -e \
 The versions used for the paper are recorded in `renv.lock` (`coda` 0.19-4.1
 and `jsonlite` 2.0.0); the recorded R version is 4.5.2.
 
-### 1. Bring the prepared inputs back from the cluster
+### 1. Bring the prepared experiment data back from the cluster
 
-The neural `prepare` stages for Experiments 02, 03, 04, and 09 create both:
+The `prepare` stage creates one canonical dataset for both the neural and MCMC
+comparisons. It does not create MCMC inputs or launch MCMC. After the neural
+Slurm jobs finish, copy each relevant experiment's complete `outputs/` directory
+back into the same path on the local machine.
 
-- `outputs/mcmc_manifest.csv`, which lists the local MCMC fits;
-- `outputs/mcmc_inputs/` or `outputs/mcmc_detections.csv`, containing their data.
+The experiment-local MCMC scripts read only these canonical prepared files:
 
-After the neural Slurm jobs finish, copy each relevant experiment's complete
-`outputs/` directory back into the same repository-relative path on the local
-machine. Copying the complete directory also brings back the neural posterior
-results needed for the combined plots. The manifest paths are relative to the
-repository, so no paths need to be edited after copying.
+| Experiment | Prepared input read by `run_mcmc.py` |
+|---|---|
+| 02 interventions | `outputs/datasets/O4.npz` |
+| 03 misspecification | `outputs/datasets/*.npz` |
+| 04 Swiss | `outputs/swiss_observations.npz` |
+| 09 EU | `outputs/eu_observations.npz` |
 
-The local runner does not load a neural checkpoint. It needs only the generated
-manifest and MCMC input files; the other neural outputs are needed later when
-the combined table or figure is rebuilt.
+Each MCMC script creates any required CSV input under its own
+`outputs/mcmc_inputs/` directory. It does not load a neural checkpoint. The
+other neural outputs are needed only when the combined table or figure is
+rebuilt.
 
-Use the full `outputs/` directories. The `.smoke/` manifests are only development
+Use the full `outputs/` directories. The `.smoke/` datasets are only development
 fixtures and are not the paper MCMC runs.
 
 ### 2. Run the matched MCMC fits locally
@@ -99,14 +103,14 @@ fixtures and are not the paper MCMC runs.
 Run whichever paper comparisons you need:
 
 ```bash
-uv run python scripts/run_mcmc.py experiments/02_interventions/outputs/mcmc_manifest.csv
-uv run python scripts/run_mcmc.py experiments/03_count_misspecification/outputs/mcmc_manifest.csv
-uv run python scripts/run_mcmc.py experiments/04_swiss_application/outputs/mcmc_manifest.csv
-uv run python scripts/run_mcmc.py experiments/09_eu_application/outputs/mcmc_manifest.csv
+uv run python experiments/02_interventions/run_mcmc.py
+uv run python experiments/03_count_misspecification/run_mcmc.py
+uv run python experiments/04_swiss_application/run_mcmc.py
+uv run python experiments/09_eu_application/run_mcmc.py
 ```
 
-`scripts/run_mcmc.py` processes one manifest row at a time. The expected number
-of local fits and their result locations are:
+Each script reads its own `config.yaml` and processes the required fits one at a
+time. The expected number of local fits and their result locations are:
 
 | Experiment | Fits | MCMC output |
 |---|---:|---|
@@ -115,9 +119,9 @@ of local fits and their result locations are:
 | 04 Swiss | 1 | `experiments/04_swiss_application/outputs/mcmc/` |
 | 09 EU | 30 | `experiments/09_eu_application/outputs/mcmc/<country>/` |
 
-Do not edit the manifest before running it. It records the data paths, model
-assumptions, seeds, AR(1) parameters, chain counts, warm-up, retained samples,
-and output paths prepared from the experiment configuration.
+The model assumptions, seeds, AR(1) parameters, chain counts, warm-up, retained
+samples, and output paths are explicit in the experiment's `run_mcmc.py` and
+`config.yaml`. There is no generated MCMC configuration file.
 
 Each completed fit contains `quantiles.csv`, `metadata.json`,
 `chain_diagnostics.csv`, `chain_summary.csv`, `posterior_L.csv.gz`,

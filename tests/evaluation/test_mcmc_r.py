@@ -4,7 +4,6 @@ import csv
 from pathlib import Path
 import shutil
 import subprocess
-import sys
 
 import numpy as np
 import pytest
@@ -62,7 +61,9 @@ def test_r_em_handles_zero_detection_series():
     assert _r_values(expression)[0] == 1.0
 
 
-def test_local_mcmc_script_runs_a_complete_tiny_fit(tmp_path: Path):
+def test_r_runner_completes_a_tiny_fit(tmp_path: Path):
+    rscript = shutil.which("Rscript")
+    assert rscript is not None
     detections = tmp_path / "detections.csv"
     with detections.open("w", newline="") as handle:
         writer = csv.writer(handle)
@@ -70,31 +71,44 @@ def test_local_mcmc_script_runs_a_complete_tiny_fit(tmp_path: Path):
         writer.writerows([[3]] * 30)
 
     output = tmp_path / "mcmc"
-    manifest = tmp_path / "mcmc_manifest.csv"
-    row = {
-        "dataset_id": "tiny",
-        "detections_path": detections,
-        "output_dir": output,
-        "latent_prior": "ar1",
-        "obs_model": "poisson",
-        "phi": 0.95,
-        "innovation_sigma": 0.08,
-        "lam0": 300,
-        "seed": 1,
-        "n_chains": 2,
-        "cores": 1,
-        "burn_in": 1,
-        "n_samples": 2,
-        "max_retained": 2,
-        "n_pooled": 2,
-    }
-    with manifest.open("w", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=row.keys())
-        writer.writeheader()
-        writer.writerow(row)
-
     subprocess.run(
-        [sys.executable, "scripts/run_mcmc.py", str(manifest)],
+        [
+            rscript,
+            "--vanilla",
+            "scripts/run_mcmc_reference.R",
+            "--repo-root",
+            str(REPO_ROOT),
+            "--dataset-id",
+            "tiny",
+            "--detections-path",
+            str(detections),
+            "--output-dir",
+            str(output),
+            "--latent-prior",
+            "ar1",
+            "--obs-model",
+            "poisson",
+            "--phi",
+            "0.95",
+            "--innovation-sigma",
+            "0.08",
+            "--lam0",
+            "300",
+            "--seed",
+            "1",
+            "--n-chains",
+            "2",
+            "--cores",
+            "1",
+            "--burn-in",
+            "1",
+            "--n-samples",
+            "2",
+            "--max-retained",
+            "2",
+            "--n-pooled",
+            "2",
+        ],
         check=True,
         cwd=REPO_ROOT,
     )

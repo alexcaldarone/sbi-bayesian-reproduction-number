@@ -34,19 +34,6 @@ value_or <- function(values, key, default=NULL) {
 
 args <- parse_cli(commandArgs(trailingOnly=TRUE))
 
-if (!is.null(args$manifest)) {
-  manifest <- read.csv(args$manifest, stringsAsFactors=FALSE, check.names=FALSE)
-  task_id <- as.integer(value_or(args, "task_id", "0"))
-  row_id <- task_id + 1L
-  if (row_id < 1 || row_id > nrow(manifest)) stop("task id is outside the manifest")
-  manifest_values <- as.list(manifest[row_id, , drop=FALSE])
-  for (key in names(manifest_values)) {
-    if (is.null(args[[key]]) && !is.na(manifest_values[[key]]) && manifest_values[[key]] != "") {
-      args[[key]] <- as.character(manifest_values[[key]])
-    }
-  }
-}
-
 script_arg <- grep("^--file=", commandArgs(trailingOnly=FALSE), value=TRUE)
 script_path <- if (length(script_arg)) sub("^--file=", "", script_arg[[1]]) else "scripts/run_mcmc_reference.R"
 repo_root <- normalizePath(value_or(args, "repo_root", file.path(dirname(script_path), "..")), mustWork=TRUE)
@@ -55,7 +42,7 @@ source(file.path(repo_root, "third_party", "BayesianReproductionNumber-negativeb
 detections_path <- value_or(args, "detections_path")
 output_dir <- value_or(args, "output_dir")
 if (is.null(detections_path) || is.null(output_dir)) {
-  stop("--detections-path and --output-dir are required (directly or through --manifest)")
+  stop("--detections-path and --output-dir are required")
 }
 dir.create(output_dir, recursive=TRUE, showWarnings=FALSE)
 complete_path <- file.path(output_dir, "completed.flag")

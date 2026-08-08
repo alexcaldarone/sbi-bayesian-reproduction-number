@@ -12,14 +12,15 @@ uv run python experiments/03_count_misspecification/run.py all
 Use `--smoke` on both commands for the tiny workflow. Stages: `prepare`,
 `evaluate`, `summarize`, `render`, `all`.
 
-`prepare` writes one assumed-Poisson row per dataset plus an oracle-negbin row
-where applicable to `outputs/mcmc_manifest.csv`. The full manifest has 275 rows:
+The separate local MCMC script reads the prepared paired datasets and runs one
+assumed-Poisson fit per dataset plus an oracle negative-binomial fit where
+applicable, for 275 fits in total:
 
 ```bash
-uv run python scripts/run_mcmc.py experiments/03_count_misspecification/outputs/mcmc_manifest.csv
+uv run python experiments/03_count_misspecification/run_mcmc.py
 ```
 
-The local runner processes those rows sequentially. After it completes, add the
+The local runner processes the fits sequentially. After it completes, add the
 strictly converged reference fits to the table and figures:
 
 ```bash

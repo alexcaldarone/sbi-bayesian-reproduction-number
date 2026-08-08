@@ -28,15 +28,15 @@ uv run python scripts/evaluate.py \
 `simulate.sh`, `train_bayesflow.sh`, and `train_cfm.sh` are the corresponding
 Slurm wrappers.
 
-MCMC is intentionally local and separate from the neural Slurm jobs. Each
-relevant experiment writes an `mcmc_manifest.csv`; run every fit in that file
-sequentially with:
+MCMC is intentionally local and separate from the neural Slurm jobs. Experiments
+02, 03, 04, and 09 each contain an explicit `run_mcmc.py`, for example:
 
 ```bash
-uv run python scripts/run_mcmc.py path/to/mcmc_manifest.csv
+uv run python experiments/04_swiss_application/run_mcmc.py
 ```
 
-The Python script calls `run_mcmc_reference.R` once per manifest row. Re-running
+Each experiment script prepares its own R inputs from the canonical experiment
+dataset and calls `scripts/run_mcmc_reference.R` once per local fit. Re-running
 the same command is safe because completed fits are skipped. The complete
-cluster-to-local handoff and plotting commands are documented in the
-[experiment MCMC workflow](../experiments/README.md#local-mcmc).
+cluster-to-local handoff and plotting commands are documented in the [experiment
+MCMC workflow](../experiments/README.md#local-mcmc).

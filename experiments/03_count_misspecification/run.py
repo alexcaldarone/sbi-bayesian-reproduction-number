@@ -124,61 +124,11 @@ def simulate_paired(config: dict, *, smoke: bool) -> dict[str, EpidemicBatch]:
 
 
 def prepare(config: dict, output: Path, *, smoke: bool) -> None:
-    """Generate the paired grid and runnable assumed/oracle MCMC manifest."""
+    """Generate the paired datasets used by every comparison method."""
 
     batches = simulate_paired(config, smoke=smoke)
     for name, batch in batches.items():
         save_epidemic_batch(batch, output / f"datasets/{name}.npz")
-
-    simulator = epidemic_config_from_mapping(config["simulator"])
-    input_directory = output / "mcmc_inputs"
-    input_directory.mkdir(parents=True, exist_ok=True)
-    mean_path = input_directory / "mu.csv"
-    with mean_path.open("w", newline="") as handle:
-        writer = csv.writer(handle)
-        writer.writerow(["mu"])
-        writer.writerows([value] for value in prior_mean_curve(simulator.mean_kind, simulator.n_dyn))
-    mcmc = config["mcmc"]
-    rows = []
-    for name, _, generating_gamma in settings(config):
-        for case, detections in enumerate(batches[name].D):
-            detection_path = input_directory / f"{name}_{case:03d}.csv"
-            with detection_path.open("w", newline="") as handle:
-                writer = csv.writer(handle)
-                writer.writerow(["D"])
-                writer.writerows([value] for value in detections)
-            common = {
-                "detections_path": str(detection_path.relative_to(ROOT)),
-                "mean_path": str(mean_path.relative_to(ROOT)),
-                "latent_prior": "ar1",
-                "phi": simulator.phi,
-                "innovation_sigma": simulator.sigma,
-                "lam0": simulator.lam0,
-                "seed": int(config["seeds"]["mcmc"]) + case,
-                "n_chains": mcmc["chains"],
-                "burn_in": mcmc["burn_in"],
-                "n_samples": mcmc["retained_per_chain"],
-                "n_pooled": config["evaluation"]["posterior_draws"],
-            }
-            rows.append({
-                "dataset_id": f"{name}_{case:03d}_assumed_poisson",
-                **common,
-                "obs_model": "poisson",
-                "gamma": "Inf",
-                "output_dir": str((output / f"mcmc/assumed_poisson/{name}/{case:03d}").relative_to(ROOT)),
-            })
-            if generating_gamma is not None:
-                rows.append({
-                    "dataset_id": f"{name}_{case:03d}_oracle_negbin",
-                    **common,
-                    "obs_model": "negbin",
-                    "gamma": generating_gamma,
-                    "output_dir": str((output / f"mcmc/oracle_negbin/{name}/{case:03d}").relative_to(ROOT)),
-                })
-    with (output / "mcmc_manifest.csv").open("w", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=rows[0].keys())
-        writer.writeheader()
-        writer.writerows(rows)
 
 
 def evaluate(config: dict, output: Path, *, smoke: bool) -> None:
