@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 import json
-import math
 from pathlib import Path
 import shutil
 
@@ -17,12 +16,15 @@ import pandas as pd
 
 from sbi_bayesianreproductionnumber.evaluation.publication import (
     BAYESFLOW_COLOR,
-    DOUBLE_COLUMN_FIGSIZE,
     TRUTH_COLOR,
     apply_publication_style,
     format_date_axis,
     save_pdf,
 )
+
+
+# MediaBox of the figure included by the submitted manuscript, in inches.
+PAPER_FIGSIZE = (502.408 / 72, 308.341 / 72)
 
 
 def render_paper_figure(config: dict, output: Path) -> Path:
@@ -35,7 +37,7 @@ def render_paper_figure(config: dict, output: Path) -> Path:
     curves = payload["curves"]["R"]
     n_cases = min(int(config["evaluation"]["plotted_cases"]), len(curves["truth"]))
     n_columns = 2
-    n_rows = math.ceil(n_cases / n_columns)
+    n_rows = 2
     latent_start = date(2020, 8, 31) - timedelta(
         days=int(config["simulator"]["k_m"]) - 1
     )
@@ -43,7 +45,7 @@ def render_paper_figure(config: dict, output: Path) -> Path:
     fig, axes = plt.subplots(
         n_rows,
         n_columns,
-        figsize=(DOUBLE_COLUMN_FIGSIZE[0], 2.2 * n_rows),
+        figsize=PAPER_FIGSIZE,
         squeeze=False,
     )
     for case, ax in enumerate(axes.flat[:n_cases]):
@@ -82,6 +84,10 @@ def render_paper_figure(config: dict, output: Path) -> Path:
     fig.suptitle("BayesFlow posterior recovery on held-out simulated epidemics")
     fig.tight_layout()
 
-    path = save_pdf(fig, output / "simulated_recovery_all_methods.pdf")
+    path = save_pdf(
+        fig,
+        output / "simulated_recovery_all_methods.pdf",
+        preserve_page_size=True,
+    )
     shutil.copyfile(path, output / "smoke_preview.pdf")
     return path

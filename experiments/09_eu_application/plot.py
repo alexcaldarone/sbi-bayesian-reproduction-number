@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import csv
 from datetime import date, timedelta
-import math
 from pathlib import Path
 
 import matplotlib
@@ -26,8 +25,13 @@ from sbi_bayesianreproductionnumber.evaluation.publication import (
 
 METHODS = (
     ("bayesflow_cnn_lstm", "BayesFlow", BAYESFLOW_COLOR),
-    ("cfm", "CFM", CFM_COLOR),
+    ("cfm", "Conditional flow matching", CFM_COLOR),
 )
+
+# Exact MediaBox of the appendix figure in the submitted manuscript.
+PAPER_FIGSIZE = (595.440 / 72, 756.000 / 72)
+PAPER_ROWS = 4
+PAPER_COLUMNS = 3
 
 
 def _mcmc(output: Path, country: str) -> dict[str, np.ndarray] | None:
@@ -64,14 +68,12 @@ def render_paper_figure(config: dict, output: Path) -> Path:
     with PdfPages(output_path) as pdf:
         for page_number, start in enumerate(range(0, len(countries), page_size)):
             page_countries = countries[start:start + page_size]
-            n_columns = 2
-            n_rows = max(1, math.ceil(len(page_countries) / n_columns))
             fig, axes = plt.subplots(
-                n_rows,
-                n_columns,
-                figsize=(7.2, 1.72 * n_rows),
+                PAPER_ROWS,
+                PAPER_COLUMNS,
+                figsize=PAPER_FIGSIZE,
                 sharex=True,
-                sharey=True,
+                sharey=False,
                 squeeze=False,
             )
             for local_index, (ax, country) in enumerate(zip(axes.flat, page_countries)):
@@ -105,17 +107,24 @@ def render_paper_figure(config: dict, output: Path) -> Path:
                         linewidth=1.35,
                         label="MCMC",
                     )
-                ax.set_title(country, loc="left")
-                if local_index % n_columns == 0:
-                    ax.set_ylabel(r"$R_{e,t}$")
+                ax.set_title(country)
+                ax.set_ylabel(r"$R_{e,t}$")
                 format_date_axis(ax, min_ticks=3, max_ticks=5)
             for ax in axes.flat[len(page_countries):]:
                 ax.axis("off")
             handles, labels = axes.flat[0].get_legend_handles_labels()
-            fig.legend(handles, labels, loc="lower center", ncol=3)
-            fig.subplots_adjust(bottom=0.075, hspace=0.34, wspace=0.18)
-            pdf.savefig(fig, bbox_inches="tight", pad_inches=0.04)
-            if page_number == 0:
-                fig.savefig(output / "smoke_preview.pdf", bbox_inches="tight", pad_inches=0.04)
+            fig.legend(handles, labels, loc="upper center", ncol=3)
+            fig.subplots_adjust(
+                left=0.075,
+                right=0.98,
+                top=0.925,
+                bottom=0.055,
+                hspace=0.43,
+                wspace=0.33,
+            )
+            with plt.rc_context({"savefig.bbox": None, "savefig.pad_inches": 0.0}):
+                pdf.savefig(fig, bbox_inches=None)
+                if page_number == 0:
+                    fig.savefig(output / "smoke_preview.pdf", bbox_inches=None)
             plt.close(fig)
     return output_path

@@ -24,6 +24,9 @@ from sbi_bayesianreproductionnumber.evaluation.publication import (
 )
 
 
+PAPER_FIGSIZE = (516.084 / 72, 266.020 / 72)
+
+
 def _load_neural(path: Path) -> tuple[pd.DatetimeIndex, dict[str, np.ndarray]]:
     with np.load(path) as data:
         dates = pd.to_datetime(data["dates"].astype(str))
@@ -75,7 +78,7 @@ def render_paper_figure(config: dict, output: Path) -> Path:
         "cfm": _load_neural(output / "rolling_cfm.npz"),
     }
     mcmc = _load_mcmc(output / "mcmc_quantiles.csv")
-    fig, axes = plt.subplots(1, 2, figsize=(10.8, 5.0))
+    fig, axes = plt.subplots(1, 2, figsize=PAPER_FIGSIZE)
     for ax, target, title, ylabel in (
         (axes[0], "R", "(a) Effective reproduction number", r"$R_{e,t}$"),
         (axes[1], "I", "(b) Latent infections", "infections"),
@@ -119,6 +122,10 @@ def render_paper_figure(config: dict, output: Path) -> Path:
     fig.legend(handles, labels, loc="lower center", bbox_to_anchor=(0.5, 0.01), ncol=3)
     fig.subplots_adjust(left=0.08, right=0.985, top=0.95, bottom=0.18, wspace=0.24)
 
-    path = save_pdf(fig, output / "long_period_posterior_comparison_W42.pdf")
+    path = save_pdf(
+        fig,
+        output / "long_period_posterior_comparison_W42.pdf",
+        preserve_page_size=True,
+    )
     shutil.copyfile(path, output / "smoke_preview.pdf")
     return path

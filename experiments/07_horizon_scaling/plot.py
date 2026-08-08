@@ -29,6 +29,13 @@ METHODS = (
     ("bayesflow", "BayesFlow CNN–LSTM–MAF", BAYESFLOW_COLOR),
     ("cfm", "CFM", CFM_COLOR),
 )
+PAPER_FIGSIZES = {
+    "swiss": (769.494 / 72, 565.824 / 72),
+    "accuracy": (654.137 / 72, 580.903 / 72),
+    "compute": (654.137 / 72, 580.324 / 72),
+    "recovery": (777.103 / 72, 917.309 / 72),
+}
+PAPER_RECOVERY_ROWS = 5
 
 
 def _rows(path: Path) -> list[dict[str, str]]:
@@ -52,7 +59,9 @@ def _selected(
 
 def plot_accuracy(output: Path) -> Path:
     rows = _rows(output / "horizon_metrics.csv")
-    fig, axes = plt.subplots(2, 2, figsize=(9.2, 8.2), sharex=True)
+    fig, axes = plt.subplots(
+        2, 2, figsize=PAPER_FIGSIZES["accuracy"], sharex=True
+    )
     for row_index, target in enumerate(("L", "log1p_I")):
         for column, metric in enumerate(("rmse", "coverage90")):
             ax = axes[row_index, column]
@@ -77,7 +86,11 @@ def plot_accuracy(output: Path) -> Path:
             ax.set_xlabel("observation length T")
     axes[0, 0].legend(loc="upper left")
     fig.tight_layout()
-    return save_pdf(fig, output / "accuracy_vs_horizon_regular.pdf")
+    return save_pdf(
+        fig,
+        output / "accuracy_vs_horizon_regular.pdf",
+        preserve_page_size=True,
+    )
 
 
 def _mean(rows: list[dict[str, str]], method: str, horizon: int, column: str) -> float:
@@ -92,7 +105,9 @@ def plot_compute(config: dict, output: Path) -> Path:
     training = _rows(output / "training_times.csv")
     inference = _rows(output / "inference_times.csv")
     horizons = [int(value) for value in config["evaluation"]["horizons"]]
-    fig, axes = plt.subplots(2, 2, figsize=(9.2, 8.2), sharex=True)
+    fig, axes = plt.subplots(
+        2, 2, figsize=PAPER_FIGSIZES["compute"], sharex=True
+    )
     panels = (
         (axes[0, 0], training, "training_seconds", 1 / 3600, "training time (hours)"),
         (axes[0, 1], training, "trainable_parameters", 1e-6, "trainable parameters (millions)"),
@@ -107,14 +122,25 @@ def plot_compute(config: dict, output: Path) -> Path:
         ax.set_ylabel(ylabel)
     axes[0, 0].legend(loc="upper left")
     fig.tight_layout()
-    return save_pdf(fig, output / "compute_vs_horizon.pdf")
+    return save_pdf(
+        fig,
+        output / "compute_vs_horizon.pdf",
+        preserve_page_size=True,
+    )
 
 
 def plot_recovery(config: dict, output: Path) -> Path:
     horizons = [int(value) for value in config["evaluation"]["horizons"]]
+    if len(horizons) > PAPER_RECOVERY_ROWS:
+        raise ValueError(
+            f"paper recovery grid has {PAPER_RECOVERY_ROWS} rows, got {len(horizons)} horizons"
+        )
     seed = int(config["training"]["seeds"][0])
     fig, axes = plt.subplots(
-        len(horizons), 2, figsize=(10.8, 2.15 * len(horizons)), squeeze=False
+        PAPER_RECOVERY_ROWS,
+        2,
+        figsize=PAPER_FIGSIZES["recovery"],
+        squeeze=False,
     )
     for row_index, horizon in enumerate(horizons):
         payloads = {
@@ -138,10 +164,16 @@ def plot_recovery(config: dict, output: Path) -> Path:
             ax.set_title(f"T={horizon}")
             ax.set_xlabel("latent day")
             ax.set_ylabel(r"$R_{e,t}$" if target == "R" else "infections")
+    for ax in axes[len(horizons):].flat:
+        ax.axis("off")
     handles, labels = axes[0, 0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="lower center", ncol=3)
     fig.tight_layout(rect=(0, 0.035, 1, 1))
-    return save_pdf(fig, output / "posterior_recovery_by_horizon.pdf")
+    return save_pdf(
+        fig,
+        output / "posterior_recovery_by_horizon.pdf",
+        preserve_page_size=True,
+    )
 
 
 def _load_quantiles(path: Path) -> tuple[pd.DatetimeIndex, dict[str, np.ndarray]]:
@@ -175,19 +207,26 @@ def plot_swiss_comparison(output: Path, rolling_output: Path) -> Path:
     direct_paths = {method: output / f"swiss_direct_{method}.npz" for method, _, _ in METHODS}
     rolling_paths = {method: rolling_output / f"rolling_{method}.npz" for method, _, _ in METHODS}
     if not all(path.exists() for path in (*direct_paths.values(), *rolling_paths.values())):
-        fig, ax = plt.subplots(figsize=(7.2, 3.0))
-        ax.axis("off")
-        ax.text(
+        fig, axes = plt.subplots(2, 2, figsize=PAPER_FIGSIZES["swiss"])
+        for ax in axes.flat:
+            ax.axis("off")
+        axes[0, 0].text(
             0.5, 0.5,
             "The T=308 Swiss panel is skipped by the smoke configuration.",
             ha="center", va="center",
         )
-        return save_pdf(fig, output / "swiss_T0308_direct_vs_rolling_by_method_with_mcmc.pdf")
+        return save_pdf(
+            fig,
+            output / "swiss_T0308_direct_vs_rolling_by_method_with_mcmc.pdf",
+            preserve_page_size=True,
+        )
 
     direct = {method: _load_quantiles(path) for method, path in direct_paths.items()}
     rolling = {method: _load_quantiles(path) for method, path in rolling_paths.items()}
     mcmc = _load_mcmc(rolling_output / "mcmc_quantiles.csv")
-    fig, axes = plt.subplots(2, 2, figsize=(10.8, 7.3), sharex="col")
+    fig, axes = plt.subplots(
+        2, 2, figsize=PAPER_FIGSIZES["swiss"], sharex="col"
+    )
     for column, (method, title, color) in enumerate(METHODS):
         for row_index, target in enumerate(("R", "I")):
             ax = axes[row_index, column]
@@ -224,7 +263,11 @@ def plot_swiss_comparison(output: Path, rolling_output: Path) -> Path:
         axes[1, column].set_xlabel("date")
     fig.suptitle("Swiss posterior: direct T=308 analysis and rolling windows")
     fig.tight_layout()
-    return save_pdf(fig, output / "swiss_T0308_direct_vs_rolling_by_method_with_mcmc.pdf")
+    return save_pdf(
+        fig,
+        output / "swiss_T0308_direct_vs_rolling_by_method_with_mcmc.pdf",
+        preserve_page_size=True,
+    )
 
 
 def render_paper_figures(config: dict, output: Path, rolling_output: Path) -> list[Path]:

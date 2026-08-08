@@ -7,6 +7,10 @@ experiment owns a model, draw posteriors, compute summaries, and render the
 same panel layout, method overlays, colours, date axes and filenames used by
 the manuscript. They do not read the old publication caches.
 
+Smoke runs reduce only the data and optimization workload. Their render stage
+keeps the manuscript's panel grid and exact PDF dimensions, leaving unavailable
+panels blank so that layout regressions remain visible.
+
 Four experiments train neural models:
 
 - `01_paired_recovery`: shared T=100 CNN--LSTM, Transformer, and variable-length CFM.

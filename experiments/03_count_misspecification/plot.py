@@ -20,11 +20,16 @@ from sbi_bayesianreproductionnumber.evaluation.publication import (
     CFM_COLOR,
     MCMC_COLOR,
     TRUTH_COLOR,
-    TWO_PANEL_FIGSIZE,
     apply_publication_style,
     format_date_axis,
     save_pdf,
 )
+
+
+PAPER_FIGSIZES = {
+    100: (499.822 / 72, 267.618 / 72),
+    10: (502.447 / 72, 267.618 / 72),
+}
 
 
 NEURAL_METHODS = (
@@ -70,7 +75,7 @@ def render_paper_figures(config: dict, output: Path) -> list[Path]:
             for method, _, _ in NEURAL_METHODS
         }
         mcmc = _mcmc_curves(output, setting)
-        fig, axes = plt.subplots(1, 2, figsize=TWO_PANEL_FIGSIZE)
+        fig, axes = plt.subplots(1, 2, figsize=PAPER_FIGSIZES[gamma])
         for ax, target in zip(axes, ("R", "I"), strict=True):
             truth = neural["bayesflow_cnn_lstm"][target]["truth"]
             n = min(
@@ -127,7 +132,11 @@ def render_paper_figures(config: dict, output: Path) -> list[Path]:
         axes[0].legend(ncol=1, loc="upper left")
         fig.suptitle(rf"NegBin $\gamma={gamma}$")
         fig.tight_layout()
-        path = save_pdf(fig, output / f"gamma_{gamma}.pdf")
+        path = save_pdf(
+            fig,
+            output / f"gamma_{gamma}.pdf",
+            preserve_page_size=True,
+        )
         outputs.append(path)
         if gamma == 10:
             shutil.copyfile(path, output / "smoke_preview.pdf")

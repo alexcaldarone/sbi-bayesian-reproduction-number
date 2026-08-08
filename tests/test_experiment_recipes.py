@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -8,6 +9,17 @@ import yaml
 
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def _pdf_page_size(path: Path) -> tuple[float, float]:
+    """Read the first PDF MediaBox without adding a PDF test dependency."""
+
+    match = re.search(
+        rb"/MediaBox\s*\[\s*0\s+0\s+([0-9.]+)\s+([0-9.]+)\s*\]",
+        path.read_bytes(),
+    )
+    assert match is not None, f"No MediaBox found in {path}"
+    return float(match.group(1)), float(match.group(2))
 
 
 def test_manifest_covers_nine_numbered_recipes_and_outputs():
@@ -95,4 +107,8 @@ def test_one_recipe_smoke_is_end_to_end():
     assert (output / "evaluations/bayesflow_transformer.json").is_file()
     assert (output / "evaluations/cfm.json").is_file()
     assert (output / "summary.csv").is_file()
-    assert (output / "smoke_preview.pdf").stat().st_size > 0
+    preview = output / "smoke_preview.pdf"
+    assert preview.stat().st_size > 0
+    width, height = _pdf_page_size(preview)
+    assert abs(width - 502.408) < 0.02
+    assert abs(height - 308.341) < 0.02

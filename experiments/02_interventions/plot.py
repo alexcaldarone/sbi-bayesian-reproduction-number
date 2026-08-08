@@ -17,13 +17,15 @@ import pandas as pd
 from sbi_bayesianreproductionnumber.evaluation.publication import (
     BAYESFLOW_COLOR,
     CFM_COLOR,
-    DOUBLE_COLUMN_FIGSIZE,
     NEUTRAL_COLOR,
     TRUTH_COLOR,
     apply_publication_style,
     format_date_axis,
     save_pdf,
 )
+
+
+PAPER_FIGSIZE = (496.026 / 72, 418.651 / 72)
 
 
 METHODS = (
@@ -70,7 +72,7 @@ def render_paper_figure(config: dict, output: Path, mean_R: np.ndarray) -> Path:
     change_date = pd.Timestamp(observed_start) + pd.Timedelta(days=change_day)
 
     fig, axes = plt.subplots(
-        3, 1, figsize=(DOUBLE_COLUMN_FIGSIZE[0], 6.0), sharex=True
+        3, 1, figsize=PAPER_FIGSIZE, sharex=True
     )
     axes[0].plot(
         dates,
@@ -125,12 +127,28 @@ def render_paper_figure(config: dict, output: Path, mean_R: np.ndarray) -> Path:
             label="intervention begins",
         )
         ax.set_ylabel(ylabel)
-        ax.legend(ncol=4, loc="upper left")
+        ax.legend(
+            ncol=4,
+            loc="upper left",
+            fontsize=6.5,
+            columnspacing=1.2,
+            handlelength=2.1,
+        )
     axes[2].set_xlabel("date")
     format_date_axis(axes[2], min_ticks=4, max_ticks=7)
     fig.suptitle("Intervention Simulation")
-    fig.tight_layout()
+    fig.subplots_adjust(
+        left=0.09,
+        right=0.915,
+        top=0.94,
+        bottom=0.08,
+        hspace=0.13,
+    )
 
-    path = save_pdf(fig, output / "intervention_O4_method_comparison.pdf")
+    path = save_pdf(
+        fig,
+        output / "intervention_O4_method_comparison.pdf",
+        preserve_page_size=True,
+    )
     shutil.copyfile(path, output / "smoke_preview.pdf")
     return path
