@@ -12,11 +12,10 @@ import csv
 import json
 from pathlib import Path
 
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
 import yaml
+
+from plot import render_paper_figures
 
 from sbi_bayesianreproductionnumber.datasets import (
     epidemic_config_from_mapping,
@@ -257,29 +256,9 @@ def summarize(config: dict, output: Path) -> None:
 
 
 def render(config: dict, output: Path) -> None:
-    for gamma in (100, 10):
-        name = f"gamma_{gamma}"
-        fig, axes = plt.subplots(2, 1, figsize=(9, 6), sharex=True)
-        for ax, (method, label) in zip(
-            axes,
-            (("bayesflow_cnn_lstm", "BayesFlow CNN--LSTM + MAF"), ("cfm", "CFM")),
-            strict=True,
-        ):
-            payload = json.loads((output / f"evaluations/{name}/{method}.json").read_text())
-            curve = payload["curves"]["R"]
-            day = np.arange(len(curve["truth"][0]))
-            ax.fill_between(day, curve["lower"][0], curve["upper"][0], alpha=0.25)
-            ax.plot(day, curve["median"][0], label="posterior median")
-            ax.plot(day, curve["truth"][0], color="black", linewidth=1, label="truth")
-            ax.set(ylabel="R", title=label)
-            ax.legend(frameon=False)
-        axes[-1].set_xlabel("latent day")
-        fig.suptitle(f"Negative-binomial misspecification, gamma={gamma}")
-        fig.tight_layout()
-        fig.savefig(output / f"gamma_{gamma}.pdf", bbox_inches="tight")
-        if gamma == 10:
-            fig.savefig(output / "smoke_preview.pdf", bbox_inches="tight")
-        plt.close(fig)
+    """Render the paper's paired R/I examples for gamma 100 and 10."""
+
+    render_paper_figures(config, output)
 
 
 def main() -> None:

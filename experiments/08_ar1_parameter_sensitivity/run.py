@@ -10,10 +10,11 @@ from dataclasses import replace
 from datetime import date
 import json
 from pathlib import Path
-import shutil
 
 import numpy as np
 import yaml
+
+from plot import render_paper_figures
 
 from sbi_bayesianreproductionnumber.datasets import (
     epidemic_config_from_mapping,
@@ -22,8 +23,6 @@ from sbi_bayesianreproductionnumber.datasets import (
 )
 from sbi_bayesianreproductionnumber.evaluation.ar1_parameter_recovery import (
     joint_phi_sigma_metrics,
-    plot_joint_phi_sigma,
-    plot_scalar_recovery,
     scalar_recovery_by_length,
     scalar_recovery_metrics,
 )
@@ -89,6 +88,24 @@ def dataset_path(output: Path, variant: str, split: str) -> Path:
 def checkpoint_path(output: Path, method: str, variant: str) -> Path:
     extension = ".pkl" if method == "bayesflow" else ".pt"
     return output / f"checkpoints/{method}_{variant}{extension}"
+
+
+def baseline_checkpoints(smoke: bool) -> dict[str, Path]:
+    directory = ROOT / "experiments/01_paired_recovery" / (
+        ".smoke/checkpoints" if smoke else "outputs/checkpoints"
+    )
+    paths = {
+        "bayesflow": directory / "bayesflow_cnn_lstm.pkl",
+        "cfm": directory / "cfm.pt",
+    }
+    missing = [str(path) for path in paths.values() if not path.exists()]
+    if missing:
+        mode = " --smoke" if smoke else ""
+        raise FileNotFoundError(
+            "fixed-parameter checkpoints are supplied by Experiment 01; run "
+            f"python experiments/01_paired_recovery/run.py all{mode}: {missing}"
+        )
+    return paths
 
 
 def prepare(config: dict, output: Path) -> None:
@@ -340,7 +357,7 @@ def evaluate_variable_length_cfm(
     return metrics
 
 
-def evaluate(config: dict, output: Path) -> None:
+def evaluate(config: dict, output: Path, *, smoke: bool) -> None:
     """Evaluate both methods on the same fixed-length test epidemics."""
 
     draws = int(config["evaluation"]["posterior_draws"])
@@ -348,6 +365,24 @@ def evaluate(config: dict, output: Path) -> None:
     device = str(config["evaluation"]["device"])
     with np.load(output / "swiss_observations.npz") as data:
         swiss_D = data["D"]
+    fixed_config = replace(
+        epidemic_config_from_mapping(config["simulator"]),
+        infer_phi=False,
+        infer_sigma=False,
+    )
+    for method, checkpoint in baseline_checkpoints(smoke).items():
+        posterior = load_posterior(
+            checkpoint,
+            expected_config=fixed_config,
+            compatibility="ood",
+            device=device,
+        )
+        fixed = posterior.sample(swiss_D, draws, n_steps=n_steps)
+        np.savez_compressed(
+            output / f"fixed_swiss_{method}.npz",
+            L=fixed.L[0],
+            I=fixed.I[0],
+        )
     payload = {}
     for variant_index, name in enumerate(VARIANTS):
         batch = load_epidemic_batch(dataset_path(output, name, "evaluation"))
@@ -396,7 +431,12 @@ def evaluate(config: dict, output: Path) -> None:
                         n_steps,
                     )
                 )
-            arrays = {"L": samples.L, "I": samples.I}
+            arrays = {
+                "L": samples.L,
+                "I": samples.I,
+                "swiss_L": swiss_samples.L[0],
+                "swiss_I": swiss_samples.I[0],
+            }
             if samples.phi is not None:
                 arrays["phi"] = samples.phi
                 arrays["swiss_phi"] = swiss_samples.phi
@@ -444,46 +484,13 @@ def summarize(config: dict, output: Path) -> None:
     (output / "summary.csv").write_text(path.read_text())
 
 
-def render(config: dict, output: Path) -> None:
-    """Render method-specific diagnostics while preserving existing paper names."""
+def render(config: dict, output: Path, *, smoke: bool) -> None:
+    """Render Swiss trajectories and scalar marginals in the paper layout."""
 
-    phi_batch = load_epidemic_batch(dataset_path(output, "infer_phi", "evaluation"))
-    sigma_batch = load_epidemic_batch(dataset_path(output, "infer_sigma", "evaluation"))
-    joint_batch = load_epidemic_batch(dataset_path(output, "infer_phi_sigma", "evaluation"))
-    for method in METHODS:
-        with np.load(output / f"posteriors/{method}_infer_phi.npz") as samples:
-            plot_scalar_recovery(
-                phi_batch.phi,
-                samples["phi"],
-                name="phi",
-                prior_lo=phi_batch.config.phi_range[0],
-                prior_hi=phi_batch.config.phi_range[1],
-                out_path=output / f"{method}_inferred_phi_extension.pdf",
-            )
-        with np.load(output / f"posteriors/{method}_infer_sigma.npz") as samples:
-            plot_scalar_recovery(
-                sigma_batch.sigma,
-                samples["sigma"],
-                name="sigma",
-                prior_lo=sigma_batch.config.sigma_range[0],
-                prior_hi=sigma_batch.config.sigma_range[1],
-                out_path=output / f"{method}_inferred_sigma_extension.pdf",
-            )
-        with np.load(output / f"posteriors/{method}_infer_phi_sigma.npz") as samples:
-            plot_joint_phi_sigma(
-                joint_batch.phi,
-                joint_batch.sigma,
-                samples["phi"],
-                samples["sigma"],
-                output / f"{method}_inferred_phi_sigma_extension.pdf",
-            )
-
-    for name in ("phi", "sigma", "phi_sigma"):
-        shutil.copyfile(
-            output / f"bayesflow_inferred_{name}_extension.pdf",
-            output / f"inferred_{name}_extension.pdf",
-        )
-    shutil.copyfile(output / "inferred_phi_sigma_extension.pdf", output / "smoke_preview.pdf")
+    reference_output = ROOT / "experiments/04_swiss_application" / (
+        ".smoke" if smoke else "outputs"
+    )
+    render_paper_figures(config, output, reference_output)
 
 
 def main() -> None:
@@ -498,9 +505,9 @@ def main() -> None:
     stages = {
         "prepare": lambda: prepare(config, output),
         "train": lambda: train(config, output, smoke=args.smoke),
-        "evaluate": lambda: evaluate(config, output),
+        "evaluate": lambda: evaluate(config, output, smoke=args.smoke),
         "summarize": lambda: summarize(config, output),
-        "render": lambda: render(config, output),
+        "render": lambda: render(config, output, smoke=args.smoke),
     }
     if args.stage == "all":
         for function in stages.values():

@@ -11,3 +11,8 @@ uv run python experiments/05_long_period_rolling/run.py all --smoke
 ```
 
 Stages: `prepare`, `train`, `evaluate`, `summarize`, `render`, `all`.
+
+`plot.py` reproduces the two side-by-side long-period panels. If the sequential
+reference summary is available as `outputs/mcmc_quantiles.csv`, with either
+`date,target,q05,q50,q95` columns or the original paper export schema, it is
+aligned by date and included as the green MCMC posterior.

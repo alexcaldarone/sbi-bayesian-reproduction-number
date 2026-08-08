@@ -13,3 +13,7 @@ uv run python experiments/09_eu_application/run.py all
 
 Use `--smoke` on both commands for one country. Stages: `prepare`, `evaluate`,
 `summarize`, `render`, `all`.
+
+`plot.py` renders the appendix artifact as country-level reproduction-number
+trajectories, ten countries per page. Completed country MCMC fits are overlaid
+when present; the full configured run produces the manuscript's three pages.

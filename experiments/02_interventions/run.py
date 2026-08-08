@@ -13,11 +13,10 @@ import csv
 import json
 from pathlib import Path
 
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
 import yaml
+
+from plot import render_paper_figure
 
 from sbi_bayesianreproductionnumber.datasets import (
     epidemic_config_from_mapping,
@@ -217,29 +216,10 @@ def summarize(config: dict, output: Path) -> None:
     (output / "summary.csv").write_text(path.read_text())
 
 
-def render(config: dict, output: Path) -> None:
-    """Plot actual recovery for the abrupt O4 setting."""
+def render(config: dict, output: Path, *, smoke: bool) -> None:
+    """Render the paper's three-panel O4 comparison."""
 
-    fig, axes = plt.subplots(2, 1, figsize=(9, 6), sharex=True)
-    for ax, (method, label) in zip(
-        axes,
-        (("bayesflow_cnn_lstm", "BayesFlow CNN--LSTM + MAF"), ("cfm", "CFM")),
-        strict=True,
-    ):
-        payload = json.loads((output / f"evaluations/O4/{method}.json").read_text())
-        curve = payload["curves"]["R"]
-        day = np.arange(len(curve["truth"][0]))
-        ax.fill_between(day, curve["lower"][0], curve["upper"][0], alpha=0.25)
-        ax.plot(day, curve["median"][0], label="posterior median")
-        ax.plot(day, curve["truth"][0], color="black", linewidth=1, label="truth")
-        ax.set_ylabel("R")
-        ax.set_title(label)
-        ax.legend(frameon=False)
-    axes[-1].set_xlabel("latent day")
-    fig.tight_layout()
-    fig.savefig(output / "intervention_O4_method_comparison.pdf", bbox_inches="tight")
-    fig.savefig(output / "smoke_preview.pdf", bbox_inches="tight")
-    plt.close(fig)
+    render_paper_figure(config, output, scenario_mean(config, "O4", smoke=smoke))
 
 
 def main() -> None:
@@ -262,7 +242,7 @@ def main() -> None:
         "prepare": lambda: prepare(config, output, smoke=args.smoke),
         "evaluate": lambda: evaluate(config, output, smoke=args.smoke),
         "summarize": lambda: summarize(config, output),
-        "render": lambda: render(config, output),
+        "render": lambda: render(config, output, smoke=args.smoke),
     }
     if args.stage == "all":
         for function in stages.values():

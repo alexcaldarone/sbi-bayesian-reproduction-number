@@ -14,12 +14,10 @@ from datetime import date
 import json
 from pathlib import Path
 
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
-from matplotlib.backends.backend_pdf import PdfPages
 import numpy as np
 import yaml
+
+from plot import render_paper_figure
 
 from sbi_bayesianreproductionnumber.datasets import epidemic_config_from_mapping
 from sbi_bayesianreproductionnumber.posterior import load_posterior
@@ -163,35 +161,9 @@ def summarize(config: dict, output: Path) -> None:
 
 
 def render(config: dict, output: Path) -> None:
-    """Render posterior width comparisons in three readable country pages."""
+    """Render the three appendix pages of country-level R trajectories."""
 
-    rows = list(csv.DictReader((output / "eu_posterior_summary.csv").open()))
-    countries = list(dict.fromkeys(row["country"] for row in rows))
-    with PdfPages(output / "europe_R_bayesflow_cfm_mcmc.pdf") as pdf:
-        for page_countries in np.array_split(np.asarray(countries, dtype=object), 3):
-            fig, ax = plt.subplots(figsize=(9.5, 6.5))
-            y = np.arange(len(page_countries))
-            methods = (("bayesflow_cnn_lstm", "BayesFlow"), ("cfm", "CFM"), ("mcmc", "MCMC"))
-            for offset, (method, label) in enumerate(methods):
-                values = []
-                available = True
-                for country in page_countries:
-                    selected = [row for row in rows if row["country"] == country and row["method"] == method and row["target"] == "R"]
-                    if not selected:
-                        available = False
-                        break
-                    values.append(float(selected[0]["mean_width90"]))
-                if available:
-                    ax.plot(values, y + (offset - 1) * 0.16, "o", label=label)
-            ax.set_yticks(y, page_countries)
-            ax.set_xlabel("mean central 90% width for R")
-            ax.grid(axis="x", alpha=0.2)
-            ax.legend(frameon=False)
-            fig.tight_layout()
-            pdf.savefig(fig)
-            if len(countries) == 1:
-                fig.savefig(output / "smoke_preview.pdf", bbox_inches="tight")
-            plt.close(fig)
+    render_paper_figure(config, output)
 
 
 def main() -> None:

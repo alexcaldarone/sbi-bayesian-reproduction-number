@@ -10,11 +10,11 @@ import json
 from pathlib import Path
 from time import perf_counter
 
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
+import torch
 import yaml
+
+from plot import render_paper_figures
 
 from sbi_bayesianreproductionnumber.datasets import (
     epidemic_config_from_mapping,
@@ -37,6 +37,7 @@ from sbi_bayesianreproductionnumber.training.api import (
 
 
 HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
 
 
 def load_config() -> dict:
@@ -122,6 +123,29 @@ def training_settings(config: dict, horizon: int, seed: int, *, smoke: bool):
     return bayesflow, cfm
 
 
+def trainable_parameters(model) -> int:
+    """Count the optimized module parameters for the compute figure."""
+
+    candidate = getattr(model, "posterior", model)
+    candidate = getattr(candidate, "posterior_estimator", candidate)
+    return int(sum(
+        parameter.numel()
+        for parameter in candidate.parameters()
+        if parameter.requires_grad
+    ))
+
+
+def reset_peak_memory(device: str) -> None:
+    if device.startswith("cuda") and torch.cuda.is_available():
+        torch.cuda.reset_peak_memory_stats()
+
+
+def peak_memory(device: str) -> int:
+    if device.startswith("cuda") and torch.cuda.is_available():
+        return int(torch.cuda.max_memory_allocated())
+    return 0
+
+
 def train(config: dict, output: Path, *, smoke: bool) -> None:
     """Optimize 2 x horizons x seeds distinct posterior models."""
 
@@ -131,6 +155,7 @@ def train(config: dict, output: Path, *, smoke: bool) -> None:
         for seed in config["training"]["seeds"]:
             bayesflow_settings, cfm_settings = training_settings(config, horizon, int(seed), smoke=smoke)
 
+            reset_peak_memory(bayesflow_settings.device)
             started = perf_counter()
             bayesflow = train_bayesflow(batch, bayesflow_settings)
             seconds = perf_counter() - started
@@ -146,8 +171,16 @@ def train(config: dict, output: Path, *, smoke: bool) -> None:
                     training={**bayesflow_settings.to_dict(), "n_simulations": len(batch)},
                 ),
             )
-            timing_rows.append({"T": horizon, "seed": seed, "method": "bayesflow", "training_seconds": seconds})
+            timing_rows.append({
+                "T": horizon,
+                "seed": seed,
+                "method": "bayesflow",
+                "training_seconds": seconds,
+                "trainable_parameters": trainable_parameters(bayesflow),
+                "peak_gpu_memory_bytes": peak_memory(bayesflow_settings.device),
+            })
 
+            reset_peak_memory(cfm_settings.device)
             started = perf_counter()
             cfm = train_cfm(batch, cfm_settings)
             seconds = perf_counter() - started
@@ -163,7 +196,14 @@ def train(config: dict, output: Path, *, smoke: bool) -> None:
                     training={**cfm_settings.to_dict(), "n_simulations": len(batch)},
                 ),
             )
-            timing_rows.append({"T": horizon, "seed": seed, "method": "cfm", "training_seconds": seconds})
+            timing_rows.append({
+                "T": horizon,
+                "seed": seed,
+                "method": "cfm",
+                "training_seconds": seconds,
+                "trainable_parameters": trainable_parameters(cfm),
+                "peak_gpu_memory_bytes": peak_memory(cfm_settings.device),
+            })
     with (output / "training_times.csv").open("w", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=timing_rows[0].keys())
         writer.writeheader()
@@ -203,6 +243,27 @@ def evaluate(config: dict, output: Path) -> None:
                     "inference_seconds": seconds,
                     "seconds_per_case": seconds / len(batch),
                 })
+                if horizon == 308 and seed == config["training"]["seeds"][0]:
+                    swiss_path = ROOT / "experiments/05_long_period_rolling/outputs/swiss_long_observations.npz"
+                    if swiss_path.exists():
+                        with np.load(swiss_path) as swiss:
+                            observations = swiss["D"]
+                            observed_dates = swiss["dates"]
+                        if observations.size != horizon:
+                            raise ValueError(
+                                f"Swiss series has T={observations.size}; expected {horizon}"
+                            )
+                        samples = posterior.sample(observations, draws, n_steps=steps)
+                        latent_start = np.datetime64(str(observed_dates[0])) - np.timedelta64(
+                            batch.config.k_m - 1, "D"
+                        )
+                        latent_dates = latent_start + np.arange(batch.config.n_dyn)
+                        np.savez_compressed(
+                            output / f"swiss_direct_{method}.npz",
+                            dates=latent_dates.astype(str),
+                            R=np.quantile(np.exp(samples.L[0]), [0.05, 0.5, 0.95], axis=0),
+                            I=np.quantile(samples.I[0], [0.05, 0.5, 0.95], axis=0),
+                        )
     with (output / "inference_times.csv").open("w", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=timing_rows[0].keys())
         writer.writeheader()
@@ -239,65 +300,11 @@ def summarize(config: dict, output: Path) -> None:
     (output / "summary.csv").write_text(path.read_text())
 
 
-def selected_rows(rows, target: str, metric: str, method: str):
-    return sorted(
-        [row for row in rows if row["target"] == target and row["metric"] == metric and row["method"] == method],
-        key=lambda row: int(row["T"]),
-    )
-
-
 def render(config: dict, output: Path) -> None:
-    rows = list(csv.DictReader((output / "horizon_metrics.csv").open()))
-    fig, axes = plt.subplots(2, 2, figsize=(9, 7))
-    for column, target in enumerate(("L", "log1p_I")):
-        for row_index, metric in enumerate(("rmse", "coverage90")):
-            ax = axes[row_index, column]
-            for method, label in (("bayesflow", "BayesFlow"), ("cfm", "CFM")):
-                selected = selected_rows(rows, target, metric, method)
-                ax.errorbar(
-                    [int(row["T"]) for row in selected],
-                    [float(row["estimate"]) for row in selected],
-                    yerr=[float(row["standard_error"]) for row in selected],
-                    marker="o",
-                    label=label,
-                )
-            if metric == "coverage90":
-                ax.axhline(0.9, color="0.3", linestyle="--", linewidth=1)
-            ax.set(xlabel="T", ylabel=metric, title=target)
-            ax.legend(frameon=False)
-    fig.tight_layout()
-    fig.savefig(output / "posterior_recovery_by_horizon.pdf", bbox_inches="tight")
-    fig.savefig(output / "accuracy_vs_horizon_regular.pdf", bbox_inches="tight")
-    fig.savefig(output / "smoke_preview.pdf", bbox_inches="tight")
-    plt.close(fig)
+    """Render the four distinct scaling figures included in the paper."""
 
-    training = list(csv.DictReader((output / "training_times.csv").open()))
-    inference = list(csv.DictReader((output / "inference_times.csv").open()))
-    fig, axes = plt.subplots(1, 2, figsize=(9, 3.7))
-    for method, label in (("bayesflow", "BayesFlow"), ("cfm", "CFM")):
-        horizons = config["evaluation"]["horizons"]
-        axes[0].plot(horizons, [np.mean([float(row["training_seconds"]) for row in training if row["method"] == method and int(row["T"]) == T]) for T in horizons], "o-", label=label)
-        axes[1].plot(horizons, [np.mean([float(row["seconds_per_case"]) for row in inference if row["method"] == method and int(row["T"]) == T]) for T in horizons], "o-", label=label)
-    axes[0].set(xlabel="T", ylabel="training seconds")
-    axes[1].set(xlabel="T", ylabel="inference seconds / case")
-    for ax in axes:
-        ax.legend(frameon=False)
-    fig.tight_layout()
-    fig.savefig(output / "compute_vs_horizon.pdf", bbox_inches="tight")
-    plt.close(fig)
-
-    # The T=308 panel is a direct-model summary; rolling results are produced by Experiment 05.
-    comparison_horizon = 308 if 308 in config["evaluation"]["horizons"] else config["evaluation"]["horizons"][-1]
-    fig, ax = plt.subplots(figsize=(6, 3.5))
-    values = []
-    for method in ("bayesflow", "cfm"):
-        selected = [row for row in rows if int(row["T"]) == comparison_horizon and row["method"] == method and row["target"] == "L" and row["metric"] == "rmse"]
-        values.append(float(selected[0]["estimate"]))
-    ax.bar(("BayesFlow", "CFM"), values)
-    ax.set(ylabel="L RMSE", title=f"Direct posterior comparison at T={comparison_horizon}")
-    fig.tight_layout()
-    fig.savefig(output / "swiss_T0308_direct_vs_rolling_by_method_with_mcmc.pdf", bbox_inches="tight")
-    plt.close(fig)
+    rolling_output = ROOT / "experiments/05_long_period_rolling/outputs"
+    render_paper_figures(config, output, rolling_output)
 
 
 def main() -> None:

@@ -12,3 +12,6 @@ uv run python experiments/01_paired_recovery/run.py all --smoke
 ```
 
 Stages: `prepare`, `train`, `evaluate`, `summarize`, `render`, `all`.
+
+`plot.py` contains the explicit 2x2 calendar-date layout used for the paper's
+four held-out BayesFlow recovery examples. `run.py render` calls it directly.

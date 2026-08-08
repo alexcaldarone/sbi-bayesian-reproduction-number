@@ -10,11 +10,10 @@ import json
 from pathlib import Path
 from time import perf_counter
 
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
 import yaml
+
+from plot import render_paper_figure
 
 from sbi_bayesianreproductionnumber.datasets import (
     epidemic_config_from_mapping,
@@ -281,29 +280,9 @@ def summarize(config: dict, output: Path) -> None:
 
 
 def render(config: dict, output: Path) -> None:
-    """Render held-out posterior recovery from the fresh evaluation curves."""
+    """Render the exact simulated-recovery layout used in the paper."""
 
-    payload = json.loads((output / "evaluations/bayesflow_cnn_lstm.json").read_text())
-    curves = payload["curves"]["R"]
-    n_cases = min(int(config["evaluation"]["plotted_cases"]), len(curves["truth"]))
-    fig, axes = plt.subplots(n_cases, 1, figsize=(9.0, 2.6 * n_cases), squeeze=False)
-    for case in range(n_cases):
-        ax = axes[case, 0]
-        truth = np.asarray(curves["truth"][case])
-        lower = np.asarray(curves["lower"][case])
-        median = np.asarray(curves["median"][case])
-        upper = np.asarray(curves["upper"][case])
-        days = np.arange(truth.size)
-        ax.fill_between(days, lower, upper, alpha=0.25, label="central 90%")
-        ax.plot(days, median, label="posterior median")
-        ax.plot(days, truth, color="black", linewidth=1, label="truth")
-        ax.set(ylabel="$R_{e,t}$", title=f"Held-out epidemic {case + 1}")
-        ax.legend(frameon=False, ncol=3)
-    axes[-1, 0].set_xlabel("latent day")
-    fig.tight_layout()
-    fig.savefig(output / "simulated_recovery_all_methods.pdf", bbox_inches="tight")
-    fig.savefig(output / "smoke_preview.pdf", bbox_inches="tight")
-    plt.close(fig)
+    render_paper_figure(config, output)
 
 
 def main() -> None:

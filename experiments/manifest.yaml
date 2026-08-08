@@ -65,7 +65,7 @@ experiments:
       - cfm_infer_sigma
       - cfm_infer_phi
       - cfm_infer_phi_sigma
-    depends_on: []
+    depends_on: ['01', '04']
     results:
       fig:estimated-sigma-extension: inferred_sigma_extension.pdf
       fig:estimated-phi-extension: inferred_phi_extension.pdf

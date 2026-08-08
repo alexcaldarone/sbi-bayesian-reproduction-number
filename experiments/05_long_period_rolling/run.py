@@ -12,12 +12,11 @@ import json
 from pathlib import Path
 from time import perf_counter
 
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
 import torch
 import yaml
+
+from plot import render_paper_figure
 
 from sbi_bayesianreproductionnumber.datasets import (
     epidemic_config_from_mapping,
@@ -245,9 +244,13 @@ def evaluate(config: dict, output: Path) -> None:
             config=rolling_config,
         )
         quantiles = rolling.quantiles()
+        latent_start = np.datetime64(str(dates[0])) - np.timedelta64(
+            evaluation_batch.config.k_m - 1, "D"
+        )
+        latent_dates = latent_start + np.arange(quantiles["R"].shape[1])
         np.savez_compressed(
             output / f"rolling_{method}.npz",
-            dates=dates,
+            dates=latent_dates.astype(str),
             R=quantiles["R"].numpy(),
             I=quantiles["I"].numpy(),
         )
@@ -269,23 +272,9 @@ def summarize(config: dict, output: Path) -> None:
 
 
 def render(config: dict, output: Path) -> None:
-    fig, axes = plt.subplots(2, 1, figsize=(10, 6), sharex=True)
-    for method, label in (("bayesflow", "BayesFlow"), ("cfm", "CFM")):
-        with np.load(output / f"rolling_{method}.npz") as data:
-            for ax, target in ((axes[0], "R"), (axes[1], "I")):
-                values = data[target]
-                x = np.arange(values.shape[1])
-                ax.fill_between(x, values[0], values[2], alpha=0.14)
-                ax.plot(x, values[1], label=label)
-    axes[0].axhline(1.0, color="0.3", linestyle="--", linewidth=1)
-    axes[0].set_ylabel("R")
-    axes[1].set_ylabel("I")
-    axes[1].set_xlabel("calendar-aligned latent day")
-    axes[0].legend(frameon=False)
-    fig.tight_layout()
-    fig.savefig(output / "long_period_posterior_comparison_W42.pdf", bbox_inches="tight")
-    fig.savefig(output / "smoke_preview.pdf", bbox_inches="tight")
-    plt.close(fig)
+    """Render the paper's two-panel long-period Swiss comparison."""
+
+    render_paper_figure(config, output)
 
 
 def main() -> None:

@@ -16,3 +16,7 @@ Use `--smoke` on both commands for the tiny workflow. Stages: `prepare`,
 where applicable to `outputs/mcmc_manifest.csv`. Submit that file as an array to
 `scripts/run_mcmc_reference.R`, then rerun `summarize`; strictly converged reference
 fits are added to the result table and incomplete/non-converged fits remain excluded.
+
+After the assumed-Poisson MCMC rows have run, rerun `render` to include their
+posterior bands in the paper's side-by-side reproduction-number and infection
+figures. Without them the same layout is produced with the two neural methods.

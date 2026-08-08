@@ -14,11 +14,10 @@ import json
 from pathlib import Path
 import subprocess
 
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
 import yaml
+
+from plot import render_paper_figures
 
 from sbi_bayesianreproductionnumber.datasets import epidemic_config_from_mapping
 from sbi_bayesianreproductionnumber.posterior import load_posterior
@@ -153,31 +152,9 @@ def summarize(config: dict, output: Path) -> None:
 
 
 def render(config: dict, output: Path) -> None:
-    """Render one R and I trajectory panel per actual neural posterior."""
+    """Render the four square Swiss panels used by the manuscript."""
 
-    rows = list(csv.DictReader((output / "swiss_comparison.csv").open()))
-    filenames = {
-        ("bayesflow_cnn_lstm", "R"): "swiss_R_cnn_lstm_maf_vs_mcmc.pdf",
-        ("bayesflow_cnn_lstm", "I"): "swiss_I_cnn_lstm_maf_vs_mcmc.pdf",
-        ("cfm", "R"): "swiss_R_flow_matching_vs_mcmc.pdf",
-        ("cfm", "I"): "swiss_I_flow_matching_vs_mcmc.pdf",
-    }
-    for (method, target), filename in filenames.items():
-        selected = [row for row in rows if row["method"] == method and row["target"] == target]
-        x = np.arange(len(selected))
-        fig, ax = plt.subplots(figsize=(9, 3.8))
-        ax.fill_between(x, [float(row["q05"]) for row in selected], [float(row["q95"]) for row in selected], alpha=0.25)
-        ax.plot(x, [float(row["q50"]) for row in selected], label=method)
-        reference = [row for row in rows if row["method"] == "mcmc" and row["target"] == target]
-        if reference:
-            ax.plot([float(row["q50"]) for row in reference], color="black", linewidth=1, label="MCMC median")
-        ax.set(xlabel="latent day", ylabel=target, title=f"Swiss posterior: {method}")
-        ax.legend(frameon=False)
-        fig.tight_layout()
-        fig.savefig(output / filename, bbox_inches="tight")
-        if method == "bayesflow_cnn_lstm" and target == "R":
-            fig.savefig(output / "smoke_preview.pdf", bbox_inches="tight")
-        plt.close(fig)
+    render_paper_figures(config, output)
 
 
 def main() -> None:

@@ -17,6 +17,8 @@ def test_manifest_covers_nine_numbered_recipes_and_outputs():
         directory = ROOT / item["directory"]
         for filename in ("README.md", "config.yaml", "run.py", "run_slurm.sh"):
             assert (directory / filename).is_file()
+        if directory.name != "06_runtime":
+            assert (directory / "plot.py").is_file()
         assert item["results"]
         config = yaml.safe_load((directory / "config.yaml").read_text())
         assert set(item["results"].values()) <= set(config["outputs"])
@@ -38,6 +40,9 @@ def test_each_experiment_has_an_explicit_readable_entry_point():
             assert f"def {function}(" in source, f"{path} hides its {function} stage"
         if path.parent.name != "06_runtime":
             assert "def render(" in source
+            assert "from plot import" in source
+            plot_source = (path.parent / "plot.py").read_text()
+            assert "apply_publication_style" in plot_source
         if path.parent.name in training_experiments:
             assert "def train(" in source
             assert "train_bayesflow(" in source

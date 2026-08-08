@@ -19,3 +19,7 @@ Use `--smoke` on both commands for the tiny end-to-end workflow. Stages:
 Rscript scripts/run_mcmc_reference.R \
   --manifest experiments/02_interventions/outputs/mcmc_manifest.csv --task-id 0
 ```
+
+`plot.py` reproduces the paper's three-panel O4 figure: deterministic
+intervention mean, reproduction number, and infections, with BayesFlow and CFM
+overlaid on the same simulated trajectory.

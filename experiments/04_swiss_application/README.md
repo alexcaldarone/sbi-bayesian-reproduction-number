@@ -14,3 +14,6 @@ uv run python experiments/04_swiss_application/run.py render
 ```
 
 Stages: `prepare`, `evaluate`, `mcmc`, `summarize`, `render`, `all`.
+
+The local `plot.py` writes the four square panels included by the manuscript.
+Run `mcmc`, then `summarize` and `render` again, to reproduce the MCMC bands.
