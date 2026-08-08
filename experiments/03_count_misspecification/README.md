@@ -16,12 +16,11 @@ Use `--smoke` on both commands for the tiny workflow. Stages: `prepare`,
 where applicable to `outputs/mcmc_manifest.csv`. The full manifest has 275 rows:
 
 ```bash
-sbatch --array=0-274%25 scripts/run_mcmc_reference.sh \
-  experiments/03_count_misspecification/outputs/mcmc_manifest.csv
+uv run python scripts/run_mcmc.py experiments/03_count_misspecification/outputs/mcmc_manifest.csv
 ```
 
-After the array completes, add the strictly converged reference fits to the
-table and figures:
+The local runner processes those rows sequentially. After it completes, add the
+strictly converged reference fits to the table and figures:
 
 ```bash
 uv run python experiments/03_count_misspecification/run.py summarize

@@ -56,28 +56,29 @@ dependencies:
 bash experiments/submit_all_slurm.sh
 ```
 
-This command deliberately does **not** submit MCMC jobs. Experiments 02, 03, 04,
-and 09 write their MCMC manifests during `prepare`, so submit the references only
-after the corresponding neural job has finished:
+This command runs only the neural part. It never launches MCMC.
+
+## Local MCMC
+
+Experiments 02, 03, 04, and 09 write an `mcmc_manifest.csv` during `prepare`.
+After copying the neural outputs from the cluster to the same `outputs/` paths on
+the local machine, run the required MCMC experiments locally:
 
 ```bash
-sbatch --array=0 scripts/run_mcmc_reference.sh \
-  experiments/02_interventions/outputs/mcmc_manifest.csv
-
-sbatch --array=0-274%25 scripts/run_mcmc_reference.sh \
-  experiments/03_count_misspecification/outputs/mcmc_manifest.csv
-
-sbatch --array=0 scripts/run_mcmc_reference.sh \
-  experiments/04_swiss_application/outputs/mcmc_manifest.csv
-
-sbatch --array=0-29%10 scripts/run_mcmc_reference.sh \
-  experiments/09_eu_application/outputs/mcmc_manifest.csv
+uv run python scripts/run_mcmc.py experiments/02_interventions/outputs/mcmc_manifest.csv
+uv run python scripts/run_mcmc.py experiments/03_count_misspecification/outputs/mcmc_manifest.csv
+uv run python scripts/run_mcmc.py experiments/04_swiss_application/outputs/mcmc_manifest.csv
+uv run python scripts/run_mcmc.py experiments/09_eu_application/outputs/mcmc_manifest.csv
 ```
 
-The `%25` and `%10` limits only cap the number of simultaneous array tasks and
-may be reduced to match the cluster allocation. Each task runs four chains using
-four CPU cores. When every array has completed, rebuild the tables and figures so
-the MCMC rows and green posterior bands are added to the existing neural results:
+The script processes the manifest rows one at a time and writes the MCMC results
+inside that experiment's `outputs/mcmc/` directory. It is resumable: completed
+fits are skipped when the command is run again.
+
+## Plot neural and MCMC results together
+
+The first neural run creates figures containing only BayesFlow and CFM. After
+the local MCMC commands finish, rerun the relevant summary and render stages:
 
 ```bash
 uv run python experiments/02_interventions/run.py summarize
@@ -93,10 +94,10 @@ uv run python experiments/09_eu_application/run.py render
 
 Experiment 08 reuses the Swiss MCMC summary produced by Experiment 04. The
 long-period panels in Experiments 05 and 07 use the paper's older sequential
-MCMC export rather than this matched AR(1) runner. If that export is supplied as
-`experiments/05_long_period_rolling/outputs/mcmc_quantiles.csv`, rerun the
-`render` stage of Experiments 05 and 07; otherwise those panels contain the two
-neural methods only.
+MCMC export rather than the local matched AR(1) runner. If that export is
+supplied as `experiments/05_long_period_rolling/outputs/mcmc_quantiles.csv`,
+rerun the `render` stage of Experiments 05 and 07; otherwise those panels contain
+the two neural methods only.
 
 Fresh training reproduces the paper's methodology and plotting specification,
 but stochastic training can change the numerical posterior curves.

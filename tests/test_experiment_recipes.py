@@ -81,7 +81,8 @@ def test_slurm_contracts():
         subprocess.run(["/bin/bash", "-n", str(path)], check=True)
     for stem in ("simulate", "train_bayesflow", "train_cfm"):
         assert (ROOT / f"scripts/{stem}.sh").is_file()
-    assert (ROOT / "scripts/run_mcmc_reference.sh").is_file()
+    assert (ROOT / "scripts/run_mcmc.py").is_file()
+    assert not (ROOT / "scripts/run_mcmc_reference.sh").exists()
     neural_submitter = (ROOT / "experiments/submit_all_slurm.sh").read_text()
     assert "run_mcmc_reference" not in neural_submitter
 

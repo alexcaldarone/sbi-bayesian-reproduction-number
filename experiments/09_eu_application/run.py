@@ -71,8 +71,8 @@ def prepare(config: dict, output: Path, *, smoke: bool) -> None:
             writer.writerows([[value] for value in values])
         manifest.append({
             "dataset_id": country,
-            "detections_path": detection_path.resolve(),
-            "output_dir": (output / f"mcmc/{country}").resolve(),
+            "detections_path": str(detection_path.relative_to(ROOT)),
+            "output_dir": str((output / f"mcmc/{country}").relative_to(ROOT)),
             "latent_prior": "ar1",
             "obs_model": "poisson",
             "phi": simulator.phi,

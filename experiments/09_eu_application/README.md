@@ -15,8 +15,7 @@ Use `--smoke` on both commands for one country. Stages: `prepare`, `evaluate`,
 Run the 30 matched references separately, then rebuild the summary and figure:
 
 ```bash
-sbatch --array=0-29%10 scripts/run_mcmc_reference.sh \
-  experiments/09_eu_application/outputs/mcmc_manifest.csv
+uv run python scripts/run_mcmc.py experiments/09_eu_application/outputs/mcmc_manifest.csv
 uv run python experiments/09_eu_application/run.py summarize
 uv run python experiments/09_eu_application/run.py render
 ```

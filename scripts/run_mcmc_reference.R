@@ -1,6 +1,6 @@
 #!/usr/bin/env Rscript
 
-## Dataset-specific MCMC reference runner.  One Slurm task fits one dataset with
+## Dataset-specific MCMC reference runner. One invocation fits one dataset with
 ## multiple chains, extends chains that miss convergence gates, and writes a
 ## compact, language-neutral posterior bundle.
 
@@ -36,7 +36,7 @@ args <- parse_cli(commandArgs(trailingOnly=TRUE))
 
 if (!is.null(args$manifest)) {
   manifest <- read.csv(args$manifest, stringsAsFactors=FALSE, check.names=FALSE)
-  task_id <- as.integer(value_or(args, "task_id", Sys.getenv("SLURM_ARRAY_TASK_ID", "0")))
+  task_id <- as.integer(value_or(args, "task_id", "0"))
   row_id <- task_id + 1L
   if (row_id < 1 || row_id > nrow(manifest)) stop("task id is outside the manifest")
   manifest_values <- as.list(manifest[row_id, , drop=FALSE])

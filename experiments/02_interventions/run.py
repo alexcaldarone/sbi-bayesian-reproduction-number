@@ -131,9 +131,9 @@ def prepare(config: dict, output: Path, *, smoke: bool) -> None:
     mcmc = config["mcmc"]
     row = {
         "dataset_id": "O4_case_000",
-        "detections_path": (input_directory / "D.csv").resolve(),
-        "mean_path": (input_directory / "mu.csv").resolve(),
-        "output_dir": (output / "mcmc/O4_case_000").resolve(),
+        "detections_path": str((input_directory / "D.csv").relative_to(ROOT)),
+        "mean_path": str((input_directory / "mu.csv").relative_to(ROOT)),
+        "output_dir": str((output / "mcmc/O4_case_000").relative_to(ROOT)),
         "latent_prior": "ar1",
         "obs_model": "poisson",
         "phi": config["simulator"]["phi"],

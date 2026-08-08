@@ -16,7 +16,7 @@ Stages: `prepare`, `train`, `evaluate`, `summarize`, `render`, `all`.
 reference summary is available as `outputs/mcmc_quantiles.csv`, with either
 `date,target,q05,q50,q95` columns or the original paper export schema, it is
 aligned by date and included as the green MCMC posterior. This is the paper's
-older sequential MCMC export, not an output of the matched AR(1) Slurm runner.
+older sequential MCMC export, not an output of the matched AR(1) local runner.
 After placing that file, run:
 
 ```bash

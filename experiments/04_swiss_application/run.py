@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Apply the Experiment 01 posteriors to the fixed Swiss observation window.
-
-Neural training is not repeated on Swiss data.  The optional ``mcmc`` stage
-runs the matched AR(1) reference directly through ``scripts/run_mcmc_reference.R``.
-"""
+"""Apply the Experiment 01 posteriors to the fixed Swiss observation window."""
 
 from __future__ import annotations
 
@@ -12,7 +8,6 @@ import csv
 from datetime import date
 import json
 from pathlib import Path
-import subprocess
 
 import numpy as np
 import yaml
@@ -69,8 +64,8 @@ def prepare(config: dict, output: Path, *, smoke: bool) -> None:
     mcmc = config["mcmc"]
     row = {
         "dataset_id": "swiss_t100",
-        "detections_path": (output / "mcmc_detections.csv").resolve(),
-        "output_dir": (output / "mcmc").resolve(),
+        "detections_path": str((output / "mcmc_detections.csv").relative_to(ROOT)),
+        "output_dir": str((output / "mcmc").relative_to(ROOT)),
         "latent_prior": "ar1",
         "obs_model": "poisson",
         "phi": config["simulator"]["phi"],
@@ -117,18 +112,6 @@ def evaluate(config: dict, output: Path, *, smoke: bool) -> None:
         np.savez_compressed(path, L=samples.L[0], I=samples.I[0])
 
 
-def run_mcmc(output: Path) -> None:
-    """Run the vendored matched-AR(1) sampler on the prepared Swiss series."""
-
-    command = [
-        "Rscript", str(ROOT / "scripts/run_mcmc_reference.R"),
-        "--repo-root", str(ROOT),
-        "--manifest", str(output / "mcmc_manifest.csv"),
-        "--task-id", "0",
-    ]
-    subprocess.run(command, check=True, cwd=ROOT)
-
-
 def summarize(config: dict, output: Path) -> None:
     """Create tidy posterior quantiles directly from newly sampled arrays."""
 
@@ -168,7 +151,7 @@ def render(config: dict, output: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("stage", nargs="?", default="all", choices=("prepare", "evaluate", "mcmc", "summarize", "render", "all"))
+    parser.add_argument("stage", nargs="?", default="all", choices=("prepare", "evaluate", "summarize", "render", "all"))
     parser.add_argument("--smoke", action="store_true")
     args = parser.parse_args()
     config = load_config()
@@ -179,14 +162,12 @@ def main() -> None:
     stages = {
         "prepare": lambda: prepare(config, output, smoke=args.smoke),
         "evaluate": lambda: evaluate(config, output, smoke=args.smoke),
-        "mcmc": lambda: run_mcmc(output),
         "summarize": lambda: summarize(config, output),
         "render": lambda: render(config, output),
     }
     if args.stage == "all":
-        # MCMC is a separate, expensive stage and may be run before summarize/render.
-        for name in ("prepare", "evaluate", "summarize", "render"):
-            stages[name]()
+        for function in stages.values():
+            function()
     else:
         stages[args.stage]()
 

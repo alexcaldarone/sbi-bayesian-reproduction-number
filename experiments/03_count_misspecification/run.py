@@ -148,8 +148,8 @@ def prepare(config: dict, output: Path, *, smoke: bool) -> None:
                 writer.writerow(["D"])
                 writer.writerows([value] for value in detections)
             common = {
-                "detections_path": detection_path.resolve(),
-                "mean_path": mean_path.resolve(),
+                "detections_path": str(detection_path.relative_to(ROOT)),
+                "mean_path": str(mean_path.relative_to(ROOT)),
                 "latent_prior": "ar1",
                 "phi": simulator.phi,
                 "innovation_sigma": simulator.sigma,
@@ -165,7 +165,7 @@ def prepare(config: dict, output: Path, *, smoke: bool) -> None:
                 **common,
                 "obs_model": "poisson",
                 "gamma": "Inf",
-                "output_dir": (output / f"mcmc/assumed_poisson/{name}/{case:03d}").resolve(),
+                "output_dir": str((output / f"mcmc/assumed_poisson/{name}/{case:03d}").relative_to(ROOT)),
             })
             if generating_gamma is not None:
                 rows.append({
@@ -173,7 +173,7 @@ def prepare(config: dict, output: Path, *, smoke: bool) -> None:
                     **common,
                     "obs_model": "negbin",
                     "gamma": generating_gamma,
-                    "output_dir": (output / f"mcmc/oracle_negbin/{name}/{case:03d}").resolve(),
+                    "output_dir": str((output / f"mcmc/oracle_negbin/{name}/{case:03d}").relative_to(ROOT)),
                 })
     with (output / "mcmc_manifest.csv").open("w", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=rows[0].keys())

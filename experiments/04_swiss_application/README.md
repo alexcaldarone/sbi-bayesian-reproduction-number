@@ -9,11 +9,10 @@ uv run python experiments/01_paired_recovery/run.py all
 uv run python experiments/04_swiss_application/run.py all
 ```
 
-Submit the prepared one-row matched AR(1) reference separately:
+Run the prepared one-row matched AR(1) reference locally and separately:
 
 ```bash
-sbatch --array=0 scripts/run_mcmc_reference.sh \
-  experiments/04_swiss_application/outputs/mcmc_manifest.csv
+uv run python scripts/run_mcmc.py experiments/04_swiss_application/outputs/mcmc_manifest.csv
 ```
 
 Then rebuild the table and plots with both the neural and MCMC results:
@@ -23,9 +22,8 @@ uv run python experiments/04_swiss_application/run.py summarize
 uv run python experiments/04_swiss_application/run.py render
 ```
 
-Stages: `prepare`, `evaluate`, `mcmc`, `summarize`, `render`, `all`.
-The local `mcmc` stage remains available as a non-Slurm equivalent:
-`uv run python experiments/04_swiss_application/run.py mcmc`.
+Stages: `prepare`, `evaluate`, `summarize`, `render`, `all`. MCMC is not an
+experiment stage; it is handled only by the separate local script above.
 
 The local `plot.py` writes the four square panels included by the manuscript;
 the second render adds the MCMC bands to the existing neural curves.

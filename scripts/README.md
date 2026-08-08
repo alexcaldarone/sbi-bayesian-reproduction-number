@@ -26,5 +26,15 @@ uv run python scripts/evaluate.py \
 ```
 
 `simulate.sh`, `train_bayesflow.sh`, and `train_cfm.sh` are the corresponding
-Slurm wrappers. `run_mcmc_reference.R` executes one matched AR(1) reference fit,
-directly or from a manifest row.
+Slurm wrappers.
+
+MCMC is intentionally local and separate from the neural Slurm jobs. Each
+relevant experiment writes an `mcmc_manifest.csv`; run every fit in that file
+sequentially with:
+
+```bash
+uv run python scripts/run_mcmc.py path/to/mcmc_manifest.csv
+```
+
+The Python script calls `run_mcmc_reference.R` once per manifest row. Re-running
+the same command is safe because completed fits are skipped.
