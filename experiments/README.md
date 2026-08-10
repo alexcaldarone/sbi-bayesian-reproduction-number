@@ -56,7 +56,10 @@ dependencies:
 bash experiments/submit_all_slurm.sh
 ```
 
-This command runs only the neural part. It never launches MCMC.
+The submitter first runs `uv sync --frozen` once, before calling `sbatch`. The
+batch jobs then execute `.venv/bin/python` directly, so compute nodes never
+download packages or try to synchronize the environment concurrently. This
+command runs only the neural part; it never launches MCMC.
 
 ## Local MCMC
 

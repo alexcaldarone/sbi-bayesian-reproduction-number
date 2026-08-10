@@ -9,4 +9,11 @@
 #SBATCH --time=48:00:00
 #SBATCH --gpus=1
 set -euo pipefail
-uv run python experiments/01_paired_recovery/run.py "${1:-all}"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+PYTHON="$REPO_ROOT/.venv/bin/python"
+if [[ ! -x "$PYTHON" ]]; then
+  echo "Missing .venv. Run 'uv sync --frozen' from the repository root before sbatch." >&2
+  exit 1
+fi
+cd "$REPO_ROOT"
+"$PYTHON" experiments/01_paired_recovery/run.py "${1:-all}"

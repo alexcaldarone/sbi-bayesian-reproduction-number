@@ -87,6 +87,11 @@ def test_slurm_contracts():
     assert not (ROOT / "scripts/run_mcmc_reference.sh").exists()
     neural_submitter = (ROOT / "experiments/submit_all_slurm.sh").read_text()
     assert "run_mcmc_reference" not in neural_submitter
+    assert "uv sync --frozen" in neural_submitter
+    for path in (ROOT / "experiments").glob("*/run_slurm.sh"):
+        source = path.read_text()
+        assert ".venv/bin/python" in source
+        assert "uv run" not in source
 
 
 def test_mcmc_is_separate_and_experiment_local():
