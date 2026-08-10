@@ -9,7 +9,7 @@
 #SBATCH --time=24:00:00
 #SBATCH --gpus=1
 set -euo pipefail
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+REPO_ROOT="${PAPER_REPO_ROOT:-${SLURM_SUBMIT_DIR:-$PWD}}"
 PAPER_VENV="${PAPER_VENV:-$REPO_ROOT/.venv}"
 PYTHON="$PAPER_VENV/bin/python"
 if [[ ! -x "$PYTHON" ]]; then
@@ -17,4 +17,4 @@ if [[ ! -x "$PYTHON" ]]; then
   exit 1
 fi
 cd "$REPO_ROOT"
-"$PYTHON" experiments/04_swiss_application/run.py "${1:-all}"
+"$PYTHON" "$REPO_ROOT/experiments/04_swiss_application/run.py" "${1:-all}"

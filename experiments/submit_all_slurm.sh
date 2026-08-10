@@ -9,6 +9,8 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 mkdir -p logs
 
+PAPER_REPO_ROOT="$REPO_ROOT"
+export PAPER_REPO_ROOT
 PAPER_VENV="${PAPER_VENV:-$REPO_ROOT/.venv}"
 export PAPER_VENV
 printf 'Synchronizing the locked Python environment at %s...\n' "$PAPER_VENV"

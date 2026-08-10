@@ -69,7 +69,9 @@ UV_CACHE_DIR="$SCRATCH/sbi-paper/uv-cache" \
 bash experiments/submit_all_slurm.sh
 ```
 
-`PAPER_VENV` is exported to every submitted job. Scratch is temporary storage,
+`PAPER_VENV` and the absolute repository path are exported to every submitted
+job. The latter is necessary because Slurm executes a spool copy of each batch
+script rather than the file inside the repository. Scratch is temporary storage,
 so the environment may need to be recreated after Euler removes old files. The
 submit command runs only the neural part; it never launches MCMC.
 
