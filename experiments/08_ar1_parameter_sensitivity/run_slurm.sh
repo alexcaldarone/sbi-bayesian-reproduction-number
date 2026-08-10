@@ -10,9 +10,10 @@
 #SBATCH --gpus=1
 set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-PYTHON="$REPO_ROOT/.venv/bin/python"
+PAPER_VENV="${PAPER_VENV:-$REPO_ROOT/.venv}"
+PYTHON="$PAPER_VENV/bin/python"
 if [[ ! -x "$PYTHON" ]]; then
-  echo "Missing .venv. Run 'uv sync --frozen' from the repository root before sbatch." >&2
+  echo "Missing Python environment at $PAPER_VENV. Use experiments/submit_all_slurm.sh." >&2
   exit 1
 fi
 cd "$REPO_ROOT"

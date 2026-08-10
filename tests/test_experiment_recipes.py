@@ -88,9 +88,12 @@ def test_slurm_contracts():
     neural_submitter = (ROOT / "experiments/submit_all_slurm.sh").read_text()
     assert "run_mcmc_reference" not in neural_submitter
     assert "uv sync --frozen" in neural_submitter
+    assert "UV_PROJECT_ENVIRONMENT" in neural_submitter
+    assert "export PAPER_VENV" in neural_submitter
     for path in (ROOT / "experiments").glob("*/run_slurm.sh"):
         source = path.read_text()
-        assert ".venv/bin/python" in source
+        assert "PAPER_VENV" in source
+        assert 'PYTHON="$PAPER_VENV/bin/python"' in source
         assert "uv run" not in source
 
 

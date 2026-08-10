@@ -9,8 +9,10 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 mkdir -p logs
 
-printf 'Synchronizing the locked Python environment before submitting jobs...\n'
-uv sync --frozen
+PAPER_VENV="${PAPER_VENV:-$REPO_ROOT/.venv}"
+export PAPER_VENV
+printf 'Synchronizing the locked Python environment at %s...\n' "$PAPER_VENV"
+UV_PROJECT_ENVIRONMENT="$PAPER_VENV" uv sync --frozen
 
 JOB_01="$(sbatch --parsable experiments/01_paired_recovery/run_slurm.sh)"
 JOB_05="$(sbatch --parsable experiments/05_long_period_rolling/run_slurm.sh)"

@@ -57,9 +57,21 @@ bash experiments/submit_all_slurm.sh
 ```
 
 The submitter first runs `uv sync --frozen` once, before calling `sbatch`. The
-batch jobs then execute `.venv/bin/python` directly, so compute nodes never
-download packages or try to synchronize the environment concurrently. This
-command runs only the neural part; it never launches MCMC.
+batch jobs then execute that environment's Python directly, so compute nodes
+never download packages or try to synchronize the environment concurrently.
+
+On Euler, the CUDA environment may exceed the home-directory quota. Put both
+the environment and uv's cache on personal scratch storage with:
+
+```bash
+PAPER_VENV="$SCRATCH/sbi-paper/venv" \
+UV_CACHE_DIR="$SCRATCH/sbi-paper/uv-cache" \
+bash experiments/submit_all_slurm.sh
+```
+
+`PAPER_VENV` is exported to every submitted job. Scratch is temporary storage,
+so the environment may need to be recreated after Euler removes old files. The
+submit command runs only the neural part; it never launches MCMC.
 
 ## Local MCMC
 
