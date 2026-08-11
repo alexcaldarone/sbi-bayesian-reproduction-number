@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import re
+import runpy
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -91,6 +93,9 @@ def test_slurm_contracts():
     assert "UV_PROJECT_ENVIRONMENT" in neural_submitter
     assert "export PAPER_VENV" in neural_submitter
     assert "export PAPER_REPO_ROOT" in neural_submitter
+    assert "setup_output_root.sh" in neural_submitter
+    assert "check_results_slurm.sh" in neural_submitter
+    assert "JOB_CHECK" in neural_submitter
     for path in (ROOT / "experiments").glob("*/run_slurm.sh"):
         source = path.read_text()
         assert "PAPER_REPO_ROOT" in source
@@ -98,6 +103,48 @@ def test_slurm_contracts():
         assert "PAPER_VENV" in source
         assert 'PYTHON="$PAPER_VENV/bin/python"' in source
         assert "uv run" not in source
+
+
+def test_output_root_setup_moves_existing_results_and_is_idempotent(tmp_path: Path):
+    repository = tmp_path / "repository"
+    experiments = repository / "experiments"
+    experiments.mkdir(parents=True)
+    script = experiments / "setup_output_root.sh"
+    shutil.copy2(ROOT / "experiments/setup_output_root.sh", script)
+    for name in ("01_first", "02_second"):
+        output = experiments / name / "outputs"
+        output.mkdir(parents=True)
+        (output / "result.txt").write_text(name)
+
+    external = tmp_path / "external"
+    subprocess.run(["/bin/bash", str(script), str(external)], check=True)
+    subprocess.run(["/bin/bash", str(script), str(external)], check=True)
+
+    for name in ("01_first", "02_second"):
+        output = experiments / name / "outputs"
+        assert output.is_symlink()
+        assert output.resolve() == external / name
+        assert (output / "result.txt").read_text() == name
+
+
+def test_result_validator_rejects_nonfinite_json_and_csv(tmp_path: Path):
+    namespace = runpy.run_path(str(ROOT / "experiments/check_results.py"))
+    validate_json = namespace["validate_json"]
+    validate_csv = namespace["validate_csv"]
+
+    good_json = tmp_path / "good.json"
+    good_json.write_text('{"value": 1.5}')
+    bad_json = tmp_path / "bad.json"
+    bad_json.write_text('{"value": NaN}')
+    good_csv = tmp_path / "good.csv"
+    good_csv.write_text("name,value\na,1.5\n")
+    bad_csv = tmp_path / "bad.csv"
+    bad_csv.write_text("name,value\na,Infinity\n")
+
+    assert validate_json(good_json) == []
+    assert validate_json(bad_json)
+    assert validate_csv(good_csv) == []
+    assert validate_csv(bad_csv)
 
 
 def test_mcmc_is_separate_and_experiment_local():

@@ -60,6 +60,11 @@ uv run python experiments/run_all.py
 bash experiments/submit_all_slurm.sh
 ```
 
+On Euler the submitter can place the environment, package cache, and all
+experiment outputs on `$SCRATCH`; it then schedules a final validation job for
+the declared paper files. See the [cluster instructions](experiments/README.md)
+for the three environment variables and the validation command.
+
 Experiments 01, 05, 07, and 08 contain explicit `train` stages because they own
 distinct models. Experiments 02, 03, 04, 06, and 09 deliberately reuse the
 Experiment 01 checkpoints and therefore expose no fake training stage. Each local

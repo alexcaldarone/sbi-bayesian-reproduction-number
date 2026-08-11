@@ -60,20 +60,41 @@ The submitter first runs `uv sync --frozen` once, before calling `sbatch`. The
 batch jobs then execute that environment's Python directly, so compute nodes
 never download packages or try to synchronize the environment concurrently.
 
-On Euler, the CUDA environment may exceed the home-directory quota. Put both
-the environment and uv's cache on personal scratch storage with:
+On Euler, the CUDA environment and generated experiment data may exceed the
+home-directory quota. Configure all three scratch locations, then submit:
 
 ```bash
-PAPER_VENV="$SCRATCH/sbi-paper/venv" \
-UV_CACHE_DIR="$SCRATCH/sbi-paper/uv-cache" \
+export PAPER_VENV="$SCRATCH/sbi-paper/venv"
+export UV_CACHE_DIR="$SCRATCH/sbi-paper/uv-cache"
+export PAPER_OUTPUT_ROOT="$SCRATCH/sbi-paper/outputs"
+
 bash experiments/submit_all_slurm.sh
 ```
+
+When `$SCRATCH` exists, the output root defaults to the path shown above even if
+`PAPER_OUTPUT_ROOT` is not set. Before submission,
+`experiments/setup_output_root.sh` moves any existing numbered-experiment
+`outputs/` directories to that root and replaces them with absolute symlinks.
+No existing checkpoint or dataset is discarded, and all experiment code keeps
+using its readable repository-relative paths.
 
 `PAPER_VENV` and the absolute repository path are exported to every submitted
 job. The latter is necessary because Slurm executes a spool copy of each batch
 script rather than the file inside the repository. Scratch is temporary storage,
-so the environment may need to be recreated after Euler removes old files. The
-submit command runs only the neural part; it never launches MCMC.
+so the environment and results may need to be recreated after Euler removes old
+files.
+
+The submitter also creates a final `paper-check` job after all nine neural jobs.
+It fails unless every filename declared by the experiment configs exists and is
+non-empty, and unless every generated JSON and CSV file contains only finite
+numeric values. Inspect it with `sacct` or read `logs/paper_check_<job-id>.out`.
+The same validation can be run manually after the jobs finish:
+
+```bash
+"$PAPER_VENV/bin/python" experiments/check_results.py
+```
+
+The submit command runs only the neural part; it never launches MCMC.
 
 ## Local MCMC
 
@@ -106,6 +127,10 @@ If the neural experiments were already run on the cluster, copy their complete
 local machine. Do not rerun `prepare` locally in that case; copying the existing
 outputs guarantees that MCMC uses exactly the same simulated cases or real-data
 preprocessing as the neural evaluation.
+
+On a scratch-backed cluster checkout, `outputs/` is a symlink. Follow it while
+copying, for example with `rsync -aL`, so the files rather than the cluster-only
+symlink arrive on the local machine.
 
 If the canonical datasets do not exist yet, create all four locally with:
 

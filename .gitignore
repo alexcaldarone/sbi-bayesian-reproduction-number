@@ -275,7 +275,7 @@ sbi-logs/
 old_plots/
 results/
 artifacts/
-experiments/*/outputs/
+experiments/*/outputs
 experiments/*/.smoke/
 /.claude/
 neurips_workshop_paper/
