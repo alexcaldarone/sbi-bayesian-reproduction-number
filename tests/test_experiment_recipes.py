@@ -91,6 +91,7 @@ def test_slurm_contracts():
     assert "run_mcmc_reference" not in neural_submitter
     assert "uv sync --frozen" in neural_submitter
     assert "UV_PROJECT_ENVIRONMENT" in neural_submitter
+    assert "uv sync --frozen --no-config" in neural_submitter
     assert "export PAPER_VENV" in neural_submitter
     assert "export PAPER_REPO_ROOT" in neural_submitter
     assert "setup_output_root.sh" in neural_submitter
