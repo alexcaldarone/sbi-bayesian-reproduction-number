@@ -1,0 +1,18 @@
+experiment: 03_count_misspecification
+title: Poisson to negative-binomial misspecification
+paper_results: [tab:misspecification-results, fig:misspecification-gamma100, fig:misspecification-gamma10]
+seeds: {simulation: 1207, evaluation: 1208, posterior: 1209, mcmc: 1210}
+simulator:
+  observation_length: 100
+  k_m: 28
+  k_w: 12
+  lam0: 300.0
+  latent: ou
+  phi: 0.95
+  sigma: 0.08
+  mean_kind: smooth
+  observation: poisson
+evaluation: {n_cases: 25, posterior_draws: 500, interval_level: 0.90, gamma_grid: [1000, 300, 100, 30, 10]}
+smoke: {n_cases: 1, posterior_draws: 4, cfm_ode_steps: 2}
+mcmc: {chains: 4, burn_in: 1000, retained_per_chain: 20000}
+outputs: [gamma_100.pdf, gamma_10.pdf, misspecification_results.csv]

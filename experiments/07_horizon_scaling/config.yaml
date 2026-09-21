@@ -1,0 +1,67 @@
+experiment: 07_horizon_scaling
+title: Fixed-horizon scaling and long Swiss comparison
+paper_results: [fig:thesis-swiss-direct-vs-rolling, fig:thesis-accuracy-vs-horizon, fig:thesis-compute-vs-horizon, fig:thesis-recovery-vs-horizon]
+
+seeds: {simulation: 20260728, evaluation: 20260730}
+
+simulator:
+  observation_length: 100
+  k_m: 28
+  k_w: 12
+  lam0: 300.0
+  latent: ou
+  phi: 0.95
+  sigma: 0.08
+  mean_kind: smooth
+  observation: poisson
+
+training:
+  n_simulations: 100000
+  seeds: [20260729, 20260730, 20260731]
+
+bayesflow:
+  architecture: cnn_lstm
+  density_estimator: maf
+  summary_dim: 128
+  cnn_branch_channels: 32
+  lstm_hidden: 128
+  lstm_layers: 2
+  bidirectional: true
+  hidden_features: 128
+  num_transforms: 8
+  batch_size: 128
+  learning_rate: 0.0001
+  validation_fraction: 0.10
+  max_num_epochs: 100
+  stop_after_epochs: 30
+  clip_max_norm: 5.0
+  device: cuda
+
+cfm:
+  d_model: 128
+  n_heads: 4
+  n_encoder_layers: 2
+  n_vector_layers: 3
+  dim_feedforward: 256
+  dropout: 0.1
+  epochs: 100
+  batch_size: 128
+  learning_rate: 0.0001
+  device: cuda
+
+evaluation:
+  n_cases: 200
+  posterior_draws: 1000
+  interval_level: 0.90
+  cfm_ode_steps: 100
+  horizons: [100, 200, 308, 400, 500]
+
+smoke:
+  horizons: [8, 12]
+  training_seeds: [7]
+  n_simulations: 8
+  n_cases: 1
+  posterior_draws: 4
+  cfm_ode_steps: 2
+
+outputs: [swiss_T0308_direct_vs_rolling_by_method_with_mcmc.pdf, accuracy_vs_horizon_regular.pdf, compute_vs_horizon.pdf, posterior_recovery_by_horizon.pdf]

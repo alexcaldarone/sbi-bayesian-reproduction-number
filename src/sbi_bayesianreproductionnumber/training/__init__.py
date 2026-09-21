@@ -1,31 +1,5 @@
-from .custom_loops import train_flow
-from .priors import (
-    build_L_prior,
-    build_L_prior_ou,
-    build_L_tau2_prior,
-    build_logR0_prior,
-    build_tau2_prior,
-)
-from .sbi_runner import train_snle, train_snpe, train_snre
-from .simulate_dataset import (
-    simulate_L_D_batch,
-    simulate_L_I_D_batch,
-    simulate_theta_D,
-    stack_joint_L_tau2,
-)
+"""Training implementations; user-facing constructors live in :mod:`training.api`."""
 
-__all__ = [
-    "build_L_prior",
-    "build_L_prior_ou",
-    "build_L_tau2_prior",
-    "build_logR0_prior",
-    "build_tau2_prior",
-    "simulate_L_D_batch",
-    "simulate_L_I_D_batch",
-    "simulate_theta_D",
-    "stack_joint_L_tau2",
-    "train_flow",
-    "train_snle",
-    "train_snpe",
-    "train_snre",
-]
+from .sbi_runner import train_snpe
+
+__all__ = ["train_snpe"]

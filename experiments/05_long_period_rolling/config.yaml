@@ -1,0 +1,77 @@
+experiment: 05_long_period_rolling
+title: Long-period rolling Swiss analysis
+paper_results: [tab:rolling-simulation, fig:long-period-swiss]
+
+seeds: {simulation: 20260720, crop: 20260721, evaluation: 20260722}
+
+simulator:
+  observation_length: 42
+  k_m: 28
+  k_w: 12
+  lam0: 300.0
+  latent: ou
+  phi: 0.95
+  sigma: 0.08
+  mean_kind: smooth
+  observation: poisson
+
+training:
+  parent_observation_length: 100
+  n_parent_simulations: 50000
+  windows_per_parent: 2
+  boundary_fraction: 0.10
+
+bayesflow:
+  architecture: cnn_lstm
+  density_estimator: maf
+  summary_dim: 128
+  cnn_branch_channels: 32
+  lstm_hidden: 128
+  lstm_layers: 2
+  bidirectional: true
+  hidden_features: 128
+  num_transforms: 8
+  batch_size: 256
+  learning_rate: 0.0001
+  validation_fraction: 0.10
+  max_num_epochs: 2147483647
+  stop_after_epochs: 30
+  clip_max_norm: 5.0
+  device: cuda
+  seed: 20260723
+
+cfm:
+  d_model: 128
+  n_heads: 4
+  n_encoder_layers: 2
+  n_vector_layers: 3
+  dim_feedforward: 256
+  dropout: 0.1
+  epochs: 100
+  batch_size: 128
+  physical_batch_size: 128
+  learning_rate: 0.0001
+  device: cuda
+  seed: 20260724
+
+evaluation:
+  n_cases: 200
+  posterior_draws: 1000
+  interval_level: 0.90
+  cfm_ode_steps: 50
+  window: 42
+  stride: 1
+  retained_days: 21
+  swiss_start_date: 2020-08-31
+  swiss_end_date: 2021-07-04
+
+smoke:
+  window: 8
+  retained_days: 4
+  parent_observation_length: 12
+  n_parent_simulations: 4
+  n_cases: 1
+  posterior_draws: 4
+  cfm_ode_steps: 2
+
+outputs: [long_period_posterior_comparison_W42.pdf, rolling_simulation.csv]

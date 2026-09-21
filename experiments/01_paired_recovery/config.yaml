@@ -1,0 +1,85 @@
+experiment: 01_paired_recovery
+title: Paired T=100 posterior recovery
+paper_results: [tab:paired-t100, fig:bayesflow-simulated-recovery]
+
+seeds:
+  bayesflow_simulation: 1207
+  cfm_simulation: 1208
+  evaluation: 1210
+  cnn_training: 6837651
+  transformer_training: 6837652
+  cfm_training: 6837653
+
+simulator:
+  observation_length: 100
+  k_m: 28
+  k_w: 12
+  lam0: 300.0
+  latent: ou
+  phi: 0.95
+  sigma: 0.08
+  mean_kind: smooth
+  observation: poisson
+
+training:
+  n_simulations: 100000
+  cfm_minimum_length: 60
+  cfm_maximum_length: 180
+
+bayesflow:
+  density_estimator: maf
+  summary_dim: 128
+  cnn_branch_channels: 32
+  lstm_hidden: 128
+  lstm_layers: 2
+  bidirectional: true
+  transformer_d_model: 128
+  transformer_n_heads: 4
+  transformer_n_encoder_layers: 1
+  transformer_n_cross_layers: 1
+  transformer_dim_feedforward: 256
+  transformer_dropout: 0.1
+  transformer_use_delay_bias: true
+  transformer_num_summary_tokens: 1
+  transformer_use_latent_self_attention: false
+  hidden_features: 128
+  num_transforms: 8
+  batch_size: 256
+  learning_rate: 0.0001
+  validation_fraction: 0.10
+  max_num_epochs: 2147483647
+  stop_after_epochs: 30
+  clip_max_norm: 5.0
+  device: cuda
+
+cfm:
+  d_model: 128
+  n_heads: 4
+  n_encoder_layers: 2
+  n_vector_layers: 3
+  dim_feedforward: 256
+  dropout: 0.1
+  epochs: 100
+  batch_size: 128
+  physical_batch_size: 128
+  learning_rate: 0.0001
+  device: cuda
+
+evaluation:
+  n_cases: 200
+  posterior_draws: 2000
+  interval_level: 0.90
+  cfm_ode_steps: 100
+  cfm_sample_batch: 128
+  plotted_cases: 4
+
+smoke:
+  observation_length: 12
+  n_simulations: 16
+  cfm_minimum_length: 8
+  cfm_maximum_length: 14
+  n_cases: 2
+  posterior_draws: 4
+  cfm_ode_steps: 2
+
+outputs: [simulated_recovery_all_methods.pdf, paired_t100_metrics.csv]

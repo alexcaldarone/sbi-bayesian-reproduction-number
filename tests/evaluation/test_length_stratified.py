@@ -1,6 +1,6 @@
 import numpy as np
 
-from sbi_bayesianreproductionnumber.evaluation.length_stratified import (
+from sbi_bayesianreproductionnumber.evaluation.metrics import (
     horizon_index,
     per_horizon_metrics,
     right_edge_summary,
@@ -21,9 +21,12 @@ def test_per_horizon_metrics_shapes_and_calibration():
     ph = per_horizon_metrics(truth, samples)
 
     assert ph["rmse_day"].shape == (n_dyn,)
+    assert ph["width90_day"].shape == (n_dyn,)
     assert ph["crps_day"].shape == (n_dyn,)
     assert set(ph["coverage_day"]) == {0.5, 0.8, 0.9, 0.95}
     assert ph["coverage_day"][0.9].shape == (n_dyn,)
+    q05, q95 = np.quantile(samples, [0.05, 0.95], axis=1)
+    np.testing.assert_allclose(ph["width90_day"], (q95 - q05).mean(axis=0))
     # truth and samples share a law -> well calibrated
     assert abs(ph["coverage_day"][0.9].mean() - 0.9) < 0.05
 

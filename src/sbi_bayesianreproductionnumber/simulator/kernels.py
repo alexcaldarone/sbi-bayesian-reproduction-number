@@ -50,3 +50,12 @@ def get_delay_distribution(K_m: int = _K_m_DEFAULT) -> torch.Tensor:
         G_prev = G_curr
     m_arr = m_arr / m_arr.sum()
     return torch.tensor(m_arr, dtype=torch.float32)
+
+
+def get_delay_probabilities(K_m: int = _K_m_DEFAULT) -> np.ndarray:
+    """Return float64 multinomial probabilities with an exact final remainder."""
+
+    probabilities = np.asarray(get_delay_distribution(K_m), dtype=np.float64)
+    probabilities /= probabilities.sum(dtype=np.float64)
+    probabilities[-1] = 1.0 - probabilities[:-1].sum(dtype=np.float64)
+    return probabilities

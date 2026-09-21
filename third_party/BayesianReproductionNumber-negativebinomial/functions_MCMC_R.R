@@ -257,7 +257,20 @@ f.EM <- function( D, M, em.iter, psi.0){
   pi.D <- matrix(t(M)%*%psi.0,nrow=T,ncol=em.iter+1)
   # expected detections under psi
   for (n in (1:em.iter)) {
-    psi[,n+1] <- psi[,n]*(M%*%(D/pi.D[,n]))/q
+    ## Avoid 0/0 when a simulated epidemic is extinct (or when a boundary
+    ## day has no supported infection ages).  Such observations carry no
+    ## allocation information, so their E-step ratio is zero.  Rows with
+    ## q=0 are outside the observation support and remain zero.
+    ratio <- rep(0, T)
+    supported <- pi.D[,n] > 0
+    ratio[supported] <- D[supported] / pi.D[supported,n]
+    psi.next <- rep(0, length(psi[,n]))
+    supported.rows <- q > 0
+    update <- as.numeric(M %*% ratio)
+    psi.next[supported.rows] <- psi[supported.rows,n] *
+      update[supported.rows] / q[supported.rows]
+    psi.next[!is.finite(psi.next)] <- 0
+    psi[,n+1] <- psi.next
     pi.D[,n+1] <- t(M)%*%psi[,n+1]
   }
   list(psi=psi,pi.D=pi.D)
@@ -267,6 +280,8 @@ f.MCMC <- function(save.every=1, burn.in=50, n.s=1000, boost.I=1, seed,
                    D, I, B, A.1, L, w, M, m.plus, mu.0, 
                    sigma=1.5, tau, em.iter=1, trace=FALSE,
                    obs_model=c("poisson", "negbin"), gamma=Inf,
+                   latent_prior=c("rw", "ar1"), phi=0.95,
+                   innovation_sigma=0.08, mu=NULL,
                    update_I_method=c("global", "block"),
                    block_size=10, rw_sd_logI=0.15){
   ## Purpose: Gibbs sampling to estimate daily infections and
@@ -319,6 +334,7 @@ f.MCMC <- function(save.every=1, burn.in=50, n.s=1000, boost.I=1, seed,
   ## Definitions
   set.seed(seed)
   obs_model <- match.arg(obs_model)
+  latent_prior <- match.arg(latent_prior)
   update_I_method <- match.arg(update_I_method)
   if (obs_model == "negbin" && (!is.finite(gamma) || gamma <= 0)) {
     stop("For obs_model='negbin', gamma must be finite and > 0")
@@ -353,7 +369,9 @@ f.MCMC <- function(save.every=1, burn.in=50, n.s=1000, boost.I=1, seed,
   ## Gibbs iterations
   for (i in (1:iter)) {
     L.n <- update.L(L=L, I=I, w=w, sigma=sigma, tau=tau,
-                    obs_model=obs_model, gamma=gamma)
+                    obs_model=obs_model, gamma=gamma,
+                    latent_prior=latent_prior, phi=phi,
+                    innovation_sigma=innovation_sigma, mu=mu)
     if (log(runif(1)) < L.n$acc[5]) {
       L <- L.n$M
       n.acc.L <- n.acc.L + 1
@@ -441,7 +459,13 @@ update.I <- function(I, B, D, L, w, M, b, u.init, u.end, mu.0,
   for (r in (1:T)) {
     nu <- (psi.star*M[, r])[r + K.m - (1:K.m)] # omit zeroes
     pi.star[r] <- sum(nu)
-    A[r + K.m - (1:K.m),r] <- rmultinom(1, D[r], nu/pi.star[r])
+    if (D[r] > 0 && is.finite(pi.star[r]) && pi.star[r] > 0) {
+      A[r + K.m - (1:K.m),r] <- rmultinom(1, D[r], nu/pi.star[r])
+    } else {
+      ## No observed cases on this day require no allocation.  Avoid passing
+      ## NaN probabilities (0/0) to rmultinom for extinct/zero-count paths.
+      A[r + K.m - (1:K.m),r] <- 0
+    }
   }
   ## Proposal B.star = row sums of A,
   ##         I.star = B.star + cases not detected in [1,T]
@@ -510,16 +534,33 @@ update.I <- function(I, B, D, L, w, M, b, u.init, u.end, mu.0,
   for (s in (1:(T1 + K.m))) lam[s] <- sum(w*I[s + K.w - (1:K.w)])
   lam <- lam*exp(L)
   ## computing acceptance ratio
+  ## ``0 * log(0/0)`` evaluates to NaN in R.  Zero-count terms have a
+  ## well-defined contribution of zero, so evaluate weighted log-ratios only
+  ## where the corresponding count is positive.  This is important for short
+  ## or near-extinct simulated epidemics, and keeps Poisson and NegBin fits
+  ## numerically aligned with the Python simulator.
+  weighted_log_ratio <- function(weight, numerator, denominator) {
+    keep <- weight > 0
+    result <- rep(0, length(weight))
+    if (any(keep)) {
+      index <- which(keep)
+      n <- numerator[keep]
+      d <- denominator[keep]
+      both_zero <- n == 0 & d == 0
+      result[index[!both_zero]] <- log(n[!both_zero] / d[!both_zero])
+    }
+    sum(weight * result)
+  }
   if (obs_model == "poisson") {
-    p.q.star <- sum(B.star*log(lam.star/psi.star) - b*lam.star)
-    p.q.I <- sum(B*log(lam/psi) - b*lam)
+    p.q.star <- weighted_log_ratio(B.star, lam.star, psi.star) - sum(b*lam.star)
+    p.q.I <- weighted_log_ratio(B, lam, psi) - sum(b*lam)
   } else {
     p.q.star <- sum(dnbinom(B.star, size=gamma, prob=gamma/(b*lam.star + gamma), log=TRUE) -
                       dpois(B.star, b*psi.star, log=TRUE))
     p.q.I <- sum(dnbinom(B, size=gamma, prob=gamma/(b*lam + gamma), log=TRUE) -
                    dpois(B, b*psi, log=TRUE))
   }
-  q.D <- sum(D*log(pi.star/pi.I))
+  q.D <- weighted_log_ratio(D, pi.star, pi.I)
   acc <- p.q.star - p.q.I + q.D  
   list(I.star=I.star, B.star=B.star, A.1=A[2:K.m,1], acc=acc)
 }
@@ -544,7 +585,62 @@ f.psi <- function(I, L, D, M, w, mu.0, iter=1) {
   psi
 }
 
-update.L <- function(L,I,w,sigma,tau,obs_model=c("poisson", "negbin"), gamma=Inf) {
+build.L.prior <- function(nL, latent_prior=c("rw", "ar1"), sigma=1.5,
+                          tau=0.02, phi=0.95, innovation_sigma=0.08,
+                          mu=NULL) {
+  ## Return the Gaussian-prior precision Q and mean vector for L.
+  ## The AR(1) prior is stationary around a possibly time-varying deterministic
+  ## mean: L_t - mu_t = phi * (L_{t-1} - mu_{t-1}) + eps_t.
+  latent_prior <- match.arg(latent_prior)
+  if (is.null(mu)) mu <- rep(0, nL)
+  if (length(mu) == 1) mu <- rep(mu, nL)
+  if (length(mu) != nL || any(!is.finite(mu))) {
+    stop("mu must be NULL, scalar, or a finite vector with length(L)")
+  }
+  if (latent_prior == "rw") {
+    if (!is.finite(sigma) || sigma <= 0 || !is.finite(tau) || tau <= 0) {
+      stop("sigma and tau must be finite and positive for the random-walk prior")
+    }
+    Q <- diag(c(1, rep(2, max(nL - 2, 0)), if (nL > 1) 1 else NULL) / tau^2)
+    if (nL == 1) Q <- matrix(1 / tau^2, nrow=1, ncol=1)
+    Q[1, 1] <- Q[1, 1] + 1 / sigma^2
+    if (nL > 1) {
+      Q[cbind(1:(nL - 1), 2:nL)] <- -1 / tau^2
+      Q[cbind(2:nL, 1:(nL - 1))] <- -1 / tau^2
+    }
+    ## The historical prior is centred at zero. Accepting mu here would silently
+    ## change its meaning, so reject it explicitly.
+    if (any(mu != 0)) stop("a non-zero mean is only supported for latent_prior='ar1'")
+  } else {
+    if (!is.finite(phi) || abs(phi) >= 1) stop("AR(1) phi must satisfy abs(phi) < 1")
+    if (!is.finite(innovation_sigma) || innovation_sigma <= 0) {
+      stop("AR(1) innovation_sigma must be finite and positive")
+    }
+    Q <- matrix(0, nrow=nL, ncol=nL)
+    if (nL == 1) {
+      Q[1, 1] <- (1 - phi^2) / innovation_sigma^2
+    } else {
+      diag(Q) <- c(1, rep(1 + phi^2, max(nL - 2, 0)), 1) / innovation_sigma^2
+      Q[cbind(1:(nL - 1), 2:nL)] <- -phi / innovation_sigma^2
+      Q[cbind(2:nL, 1:(nL - 1))] <- -phi / innovation_sigma^2
+    }
+  }
+  list(Q=Q, mu=as.numeric(mu), natural=as.numeric(Q %*% mu))
+}
+
+log.L.prior <- function(L, latent_prior=c("rw", "ar1"), sigma=1.5,
+                        tau=0.02, phi=0.95, innovation_sigma=0.08,
+                        mu=NULL) {
+  prior <- build.L.prior(length(L), latent_prior=latent_prior, sigma=sigma,
+                         tau=tau, phi=phi,
+                         innovation_sigma=innovation_sigma, mu=mu)
+  centered <- L - prior$mu
+  -0.5 * as.numeric(t(centered) %*% prior$Q %*% centered)
+}
+
+update.L <- function(L,I,w,sigma,tau,obs_model=c("poisson", "negbin"), gamma=Inf,
+                     latent_prior=c("rw", "ar1"), phi=0.95,
+                     innovation_sigma=0.08, mu=NULL) {
   ## Purpose: Updating L given I by Metropolis-Hastings
   ##          with Gaussian proposal
   ## ---------------------------------------------------------
@@ -560,6 +656,7 @@ update.L <- function(L,I,w,sigma,tau,obs_model=c("poisson", "negbin"), gamma=Inf
   ##        p.acc = log acceptance probability (up to truncation)
   ## Author: HRK and Fabio Sigrist, 01.04.2022
   obs_model <- match.arg(obs_model)
+  latent_prior <- match.arg(latent_prior)
   if (obs_model == "negbin" && (!is.finite(gamma) || gamma <= 0)) {
     stop("For obs_model='negbin', gamma must be finite and > 0")
   }
@@ -569,27 +666,25 @@ update.L <- function(L,I,w,sigma,tau,obs_model=c("poisson", "negbin"), gamma=Inf
   for (s in (1:nL)) kappa[s] <- sum(w*I[s+K.w-(1:K.w)])
   I.obs <- I[K.w+(1:nL)]
   lam.L <- kappa*exp(L)
+  prior <- build.L.prior(nL, latent_prior=latent_prior, sigma=sigma, tau=tau,
+                         phi=phi, innovation_sigma=innovation_sigma, mu=mu)
+  p.prior.L <- -0.5 * as.numeric(t(L - prior$mu) %*% prior$Q %*% (L - prior$mu))
   if (obs_model == "poisson") {
-    p.L <- -0.5*((L[1]/sigma)^2 + sum((diff(L)/tau)^2)) +
-      sum(I.obs*L - lam.L)  # log p(L | I)
+    p.L <- p.prior.L + sum(I.obs*L - lam.L)  # log p(L | I)
   } else {
-    p.L <- -0.5*((L[1]/sigma)^2 + sum((diff(L)/tau)^2)) +
+    p.L <- p.prior.L +
       sum(I.obs*L - (I.obs + gamma)*log(lam.L + gamma)) # log p(L | I), const removed
   }
   ## drawing the new proposal M
-  Q.L <- diag(c(1,rep(2,nL-2),1)/tau^2)
-  # precision matrix contribution from Gaussian prior
-  Q.L[1,1] <- Q.L[1,1] + 1/sigma^2
-  off.diag  <- - cbind(rep(0,nL),rbind(1/tau^2*diag(nL-1),rep(0,nL-1)))
-  Q.L <- Q.L + off.diag + t(off.diag)
+  Q.L <- prior$Q
   if (obs_model == "poisson") {
     Q <- Q.L + diag(lam.L)
-    b <- I.obs - (1-L)*lam.L # defines the mean of the proposal
+    b <- prior$natural + I.obs - (1-L)*lam.L # defines the mean of the proposal
   } else {
     c1.L <- lam.L/(lam.L + gamma)
     c2.L <- gamma*lam.L/(lam.L + gamma)^2
     Q <- Q.L + diag((I.obs + gamma)*c2.L)
-    b <- I.obs - (I.obs + gamma)*(c1.L - c2.L*L)
+    b <- prior$natural + I.obs - (I.obs + gamma)*(c1.L - c2.L*L)
   }
   U <- chol(Q)
   z  <- rnorm(nL)
@@ -602,17 +697,17 @@ update.L <- function(L,I,w,sigma,tau,obs_model=c("poisson", "negbin"), gamma=Inf
   if (obs_model == "poisson") {
     Q <- Q + diag(lam.M - lam.L) # replacing lam.L by lam.M
     b <- b + (1 - L)*lam.L - (1 - M)*lam.M
-    p.M <- -0.5*((M[1]/sigma)^2 + sum((diff(M)/tau)^2)) +
-      sum(I.obs*M - lam.M)  # log p(M | I)
+    p.prior.M <- -0.5 * as.numeric(t(M - prior$mu) %*% prior$Q %*% (M - prior$mu))
+    p.M <- p.prior.M + sum(I.obs*M - lam.M)  # log p(M | I)
     U <- chol(Q)
     z <- U%*%L - backsolve(U,b,transpose=TRUE)
   } else {
     c1.M <- lam.M/(lam.M + gamma)
     c2.M <- gamma*lam.M/(lam.M + gamma)^2
     Q <- Q.L + diag((I.obs + gamma)*c2.M)
-    b.M <- I.obs - (I.obs + gamma)*(c1.M - c2.M*M)
-    p.M <- -0.5*((M[1]/sigma)^2 + sum((diff(M)/tau)^2)) +
-      sum(I.obs*M - (I.obs + gamma)*log(lam.M + gamma))
+    b.M <- prior$natural + I.obs - (I.obs + gamma)*(c1.M - c2.M*M)
+    p.prior.M <- -0.5 * as.numeric(t(M - prior$mu) %*% prior$Q %*% (M - prior$mu))
+    p.M <- p.prior.M + sum(I.obs*M - (I.obs + gamma)*log(lam.M + gamma))
     U <- chol(Q)
     z <- U%*%L - backsolve(U,b.M,transpose=TRUE)
   }

@@ -15,6 +15,7 @@ from sbi_bayesianreproductionnumber.simulator.epidemic import (
     simulate_L_D,
     simulate_L_I_D,
     simulate_epidemic,
+    simulate_epidemic_given_L_np,
     simulate_epidemic_np,
 )
 
@@ -42,6 +43,16 @@ def test_simulate_epidemic_np_is_seed_reproducible():
     for x, y in zip(a, b):
         np.testing.assert_array_equal(x, y)
     assert not np.array_equal(a[2], c[2])  # D differs across seeds
+
+
+def test_simulate_given_L_is_reproducible_and_aligned():
+    L = np.linspace(-0.1, 0.1, N_DYN)
+    first = simulate_epidemic_given_L_np(L, LAM0, T=T, rng=np.random.default_rng(19))
+    second = simulate_epidemic_given_L_np(L, LAM0, T=T, rng=np.random.default_rng(19))
+    np.testing.assert_array_equal(first[0], second[0])
+    np.testing.assert_array_equal(first[1], second[1])
+    assert first[0].shape == (N_DYN,)
+    assert first[1].shape == (T,)
 
 
 def test_negbin_observation_runs_and_requires_gamma():
