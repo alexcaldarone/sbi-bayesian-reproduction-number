@@ -29,12 +29,12 @@ and the same 100,000-retained/chain or two-hour limit.
 
 ```sh
 PYTHONPATH=src python scripts/run_reference_baseline_batch.py --pilot /path/to/pilot/pilot_summary.json --output /path/to/baseline
-PYTHONPATH=src python scripts/sample_campaign_neural.py --source-root /path/to/archive --output /path/to/neural --datasets baseline_007 baseline_016
+PYTHONPATH=src python scripts/sample_campaign_neural.py --source-root /path/to/archive --output /path/to/neural --datasets baseline25 swiss
 PYTHONPATH=src python scripts/report_reference_baseline.py --source-root /path/to/archive --batch /path/to/baseline/batch_summary.json --neural-root /path/to/neural
 ```
 
-The neural sampling command accepts all frozen dataset IDs (the two above
-illustrate its arguments). Existing valid outputs are checksummed and reused.
+The `baseline25` argument expands the frozen IDs exactly; `swiss` adds the
+canonical Swiss input. Existing valid outputs are checksummed and reused.
 The matched analysis keeps missing and failed cases visible. It supplies no
 full-cohort MCMC metric unless all25 cases qualify; any qualified-case-only
 aggregate is separately labelled. All-retained MCMC quantiles define medians

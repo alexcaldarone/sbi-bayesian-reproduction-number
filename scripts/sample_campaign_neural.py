@@ -10,17 +10,21 @@ import time
 import numpy as np
 import torch
 from sbi_bayesianreproductionnumber.evaluation.campaign_neural import load_campaign_model,draw_campaign_neural
-from sbi_bayesianreproductionnumber.evaluation.reference_contract import file_hashes
+from sbi_bayesianreproductionnumber.evaluation.reference_contract import BASELINE_IDS,file_hashes
 
 p=argparse.ArgumentParser();p.add_argument('--source-root',type=Path,required=True)
 p.add_argument('--inputs',type=Path,default=Path('review_results/inputs'))
 p.add_argument('--output',type=Path,required=True);p.add_argument('--datasets',nargs='+',required=True)
 p.add_argument('--methods',nargs='+',default=['bayesflow','transformer','cfm']);p.add_argument('--cores',type=int,default=4)
 a=p.parse_args();assert 1<=a.cores<=4;torch.set_num_threads(a.cores);torch.set_num_interop_threads(1)
+datasets=[]
+for dataset in a.datasets:
+ datasets.extend([f'baseline_{i:03d}' for i in BASELINE_IDS] if dataset=='baseline25' else [dataset])
+datasets=list(dict.fromkeys(datasets))
 for method in a.methods:
  model=None;checkpoint_hash=None;load_seconds=None
- for dataset in a.datasets:
-  mf=a.inputs/dataset/'manifest.json';manifest=json.loads(mf.read_text())
+ for dataset in datasets:
+  mf=a.inputs/dataset/'manifest.json';manifest=json.loads(mf.read_text());assert manifest['dataset_id']==dataset
   item=manifest['checkpoints'][method];checkpoint=a.source_root/item['path']
   if checkpoint_hash!=item['sha256']:
    assert file_hashes(checkpoint)['sha256']==item['sha256']
