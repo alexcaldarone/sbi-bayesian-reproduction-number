@@ -1,0 +1,20 @@
+# Baseline and boundary evidence
+
+The frozen 25-case subset is kept separate from the original 200-case neural evaluation. This analysis uses the saved 2,000-draw per-case/day metric caches and requires no new posterior sampling. It reproduces 36 cached full-cohort estimates, including KS distances, to at most 1.2e-16. It does not replace older published estimates from different neural draws without identifying that change.
+
+All 127 latent days, the final 14 days, and the preceding 113 days are reported for L and log(1+I): RMSE, CRPS, 90%/95% coverage and widths, and pooled KS distance. Uncertainty uses 2,000 bootstrap resamples of whole epidemics (seed20261129). The stored strict ranks use (rank+0.5)/2001; discrete ties are not randomized. Their multiplicities are unavailable, so no tie-corrected SBC claim or iid KS p-value is made.
+
+Across all 200 epidemics, final-14-day L coverage is 90.14% (BayesFlow), 90.29% (Transformer) and 90.18% (CFM). Corresponding log-infection coverage is 91.39%, 93.36% and 92.54%. All methods have wider intervals and larger point errors near the boundary. These results support appropriate average end-window widening under this simulator, not universal calibration for real data or agreement with a qualified reference.
+
+The existing dataset has 0.528% zero infection counts, 2.0% infection counts below five, and 12/200 epidemics with at least one zero infection. Two epidemics (IDs36,137) have all final 12 infection counts zero and are extinct under the closed renewal model. Detection zeros account for 0.46% of observed days. No cases were removed from this audit.
+
+Thirty archived horizon training records were inspected: all 15 CFM histories contain finite losses; all 15 BayesFlow histories are empty. These are a different training profile, not recovered baseline histories. Main-baseline loss histories and pre-clipping infection outputs are not supplied by the metric caches. Empirical finiteness does not settle the theoretical concern about continuous density estimation for discrete infection counts; dequantization remains deferred.
+
+The separate neural sampler saves raw log-infection outputs as well as transformed infections, records clipping frequency, and measures CPU inference time from the same canonical inputs. Its checkpoint-loading smoke check passed for all three existing estimators. These smoke draws are not used as scientific results.
+
+```sh
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 PYTHONPATH=src python scripts/report_cached_baseline.py --source-root /path/to/original/repository
+PYTHONPATH=src python scripts/sample_campaign_neural.py --source-root /path/to/original/repository --output /path/to/new-draws --datasets baseline_086 swiss
+```
+
+Comment16's simulation boundary component is addressed by the full-cohort analysis. Comment4 is addressed empirically with explicit missing-output/theoretical limitations. Comments11/13 and reference-agreement metrics remain conditional on the pilot and new matched runs; a cache-only report cannot supply MCMC results or matched CPU costs.
