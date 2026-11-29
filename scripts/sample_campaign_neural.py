@@ -3,6 +3,8 @@ import argparse
 import json
 from pathlib import Path
 import platform
+from importlib.metadata import version
+import subprocess
 import time
 
 import numpy as np
@@ -42,6 +44,9 @@ for method in a.methods:
   metadata={'dataset':dataset,'method':method,'contract':contract,'inference_seconds':elapsed,
     'checkpoint_loading_seconds':load_seconds,'timing_scope':'posterior sampling with raw-output capture; excludes loading and serialization',
     'archive_sha256':file_hashes(folder/'draws.npz')['sha256'],'audit':audit,
-    'software':{'python':platform.python_version(),'numpy':np.__version__,'torch':torch.__version__},'platform':platform.platform()}
+    'software':{'python':platform.python_version(),'numpy':np.__version__,'torch':torch.__version__,
+       **{name:version(name) for name in ['sbi','scipy','statsmodels']}},'platform':platform.platform(),
+    'code_revision':subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip(),
+    'source_sha256':{str(path):file_hashes(path)['sha256'] for path in [Path(__file__),Path('src/sbi_bayesianreproductionnumber/evaluation/campaign_neural.py')]}}
   (folder/'metadata.json').write_text(json.dumps(metadata,indent=2)+'\n')
   print('DONE',dataset,method,elapsed,audit,flush=True)

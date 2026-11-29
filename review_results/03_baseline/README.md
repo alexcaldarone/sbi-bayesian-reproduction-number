@@ -47,3 +47,14 @@ retain discrete ties and MCMC dependence; iid KS p-values are not reported.
 90% interval intersection-over-union, Wasserstein1 distances and descriptive
 two-sample KS distances on the same explicitly labelled cohorts. The
 corresponding per-case values remain available for inspection.
+
+`archived_training_audit.json` separately inventories sidecars for the three
+actual baseline checkpoints and three same-date candidate TensorBoard logs.
+No checkpoint-side training duration, hardware or loss history is recorded.
+The candidate logs have no verified link to these checkpoint hashes; their
+short histories are not substituted for the missing baseline records. This
+is distinct from the attributable horizon histories audited above.
+
+```sh
+python scripts/audit_baseline_training_records.py --source-root /path/to/archive
+```
