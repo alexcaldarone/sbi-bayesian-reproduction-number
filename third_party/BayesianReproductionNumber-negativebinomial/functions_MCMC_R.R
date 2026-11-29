@@ -1,3 +1,9 @@
+# Resolve alongside the sampler, never through a sibling repository checkout.
+.local_sampler_file <- tryCatch(sys.frame(1)$ofile, error=function(e) NULL)
+if (is.null(.local_sampler_file)) stop("source functions_MCMC_R.R from a file")
+source(file.path(dirname(normalizePath(.local_sampler_file)), "global_reference.R"))
+rm(.local_sampler_file)
+
 ############################################################################
 ##### R-functions used for Bayesian estimation of reproduction numbers #####
 ############################################################################
@@ -168,7 +174,7 @@ f.detect.const <- function(m.0,T,K.w){
   m
 }
 
-get_initial_values <- function(D, T, K.w, K.m, w, M, m.plus, mu.0) {
+get_initial_values <- function(D, T, K.w, K.m, w, M, m.plus, mu.0, lambda_cap=Inf) {
   ## Purpose: calculate quantities for initializing MCMC algorithm
   ##          when undetected infections are possible. In this case
   ##          the initial value of I is increased by 1/(1-m.plus).
@@ -211,7 +217,15 @@ get_initial_values <- function(D, T, K.w, K.m, w, M, m.plus, mu.0) {
   # occured on day s in [2,T]
   B <- floor(b * I[-(1:K.w)])
   B[1:K.m] <- B[1:K.m] + A.1
-  list(I=I, B=B, A.1=A.1[2:K.m], L=L)
+  # Generate a feasible allocation/count state. The positive floor above is
+  # only a finite starting guess for L, never a restriction on sampled counts.
+  for (attempt in seq_len(1000)) {
+    proposal <- draw_global_I(I,L,D,w,M,mu.0,lambda_cap=lambda_cap)
+    if (global_state_supported(proposal$I,proposal$B,D,L,w,M,mu.0,lambda_cap)) {
+      return(list(I=proposal$I,B=proposal$B,A.1=proposal$A.1,L=L))
+    }
+  }
+  stop("unable to construct a supported initial state")
 }
 
 bal.sample <- function(size=length(prob), prob) {
@@ -283,7 +297,7 @@ f.MCMC <- function(save.every=1, burn.in=50, n.s=1000, boost.I=1, seed,
                    latent_prior=c("rw", "ar1"), phi=0.95,
                    innovation_sigma=0.08, mu=NULL,
                    update_I_method=c("global", "block"),
-                   block_size=10, rw_sd_logI=0.15){
+                   block_size=10, rw_sd_logI=0.15, lambda_cap=Inf){
   ## Purpose: Gibbs sampling to estimate daily infections and
   ##          reproduction numbers from daily detections if there
   ##          is a positive non-detection probability.
@@ -366,12 +380,14 @@ f.MCMC <- function(save.every=1, burn.in=50, n.s=1000, boost.I=1, seed,
     A.1.sim[ , 1] <- A.1
     s.count <- 2
   }
+  cached_prior <- build.L.prior(length(L), latent_prior, sigma, tau, phi, innovation_sigma, mu)
   ## Gibbs iterations
   for (i in (1:iter)) {
     L.n <- update.L(L=L, I=I, w=w, sigma=sigma, tau=tau,
                     obs_model=obs_model, gamma=gamma,
                     latent_prior=latent_prior, phi=phi,
-                    innovation_sigma=innovation_sigma, mu=mu)
+                    innovation_sigma=innovation_sigma, mu=mu,
+                    lambda_cap=lambda_cap, prior=cached_prior)
     if (log(runif(1)) < L.n$acc[5]) {
       L <- L.n$M
       n.acc.L <- n.acc.L + 1
@@ -381,7 +397,7 @@ f.MCMC <- function(save.every=1, burn.in=50, n.s=1000, boost.I=1, seed,
                       u.init=u.init, u.end=u.end, mu.0=mu.0,
                       em.iter=em.iter, obs_model=obs_model, gamma=gamma,
                       update_method=update_I_method, block_size=block_size,
-                      rw_sd_logI=rw_sd_logI)
+                      rw_sd_logI=rw_sd_logI, lambda_cap=lambda_cap)
       if (log(runif(1)) < I.n$acc) {
         n.acc.I <- n.acc.I + 1
         I <- I.n$I.star
@@ -408,7 +424,7 @@ f.MCMC <- function(save.every=1, burn.in=50, n.s=1000, boost.I=1, seed,
 update.I <- function(I, B, D, L, w, M, b, u.init, u.end, mu.0,
                      em.iter, obs_model=c("poisson", "negbin"), gamma=Inf,
                      update_method=c("global", "block"),
-                     block_size=10, rw_sd_logI=0.15) {
+                     block_size=10, rw_sd_logI=0.15, lambda_cap=Inf) {
   ## Purpose: Updating I given L and D on [1,T] and computing initial
   ##          values of the particle filter. Undetected infections can
   ##          occur, i.e. the delay distribution can be defective. 
@@ -449,6 +465,9 @@ update.I <- function(I, B, D, L, w, M, b, u.init, u.end, mu.0,
   update_method <- match.arg(update_method)
   if (obs_model == "negbin" && (!is.finite(gamma) || gamma <= 0)) {
     stop("For obs_model='negbin', gamma must be finite and > 0")
+  }
+  if (update_method == "global" && obs_model == "poisson") {
+    return(update_I_global_poisson(I,B,D,L,w,M,mu.0,em.iter,lambda_cap))
   }
   ## computing psi.star for the new proposal I.star, given I
   psi.star <- f.psi(I, L, D, M, w, mu.0=mu.0, iter=em.iter)
@@ -565,7 +584,7 @@ update.I <- function(I, B, D, L, w, M, b, u.init, u.end, mu.0,
   list(I.star=I.star, B.star=B.star, A.1=A[2:K.m,1], acc=acc)
 }
 
-f.psi <- function(I, L, D, M, w, mu.0, iter=1) {
+f.psi <- function(I, L, D, M, w, mu.0, iter=1, lambda_cap=Inf) {
   ## computing the parameter psi[1:(K.m+T-1)] from the current value of I
   ## which is the basis for updating I
   ## First psi_s for s<1 is obtained by smoothing I whereas for s>0
@@ -579,7 +598,7 @@ f.psi <- function(I, L, D, M, w, mu.0, iter=1) {
   psi <- rep(NA,K.w+K.m+T1)
   psi[1:K.w] <- smooth.spline(1:(K.m+K.w+3),sqrt(I[1:(K.m+K.w+3)]),
                               df=5)$y[1:K.w]^2
-  for  (s in 1:(T1+K.m)) psi[K.w+s] <- exp(L[s])*sum(w*psi[K.w+s-(1:K.w)])
+  for  (s in 1:(T1+K.m)) psi[K.w+s] <- renewal_intensity(sum(w*psi[K.w+s-(1:K.w)]),L[s],lambda_cap)
   psi <- psi[(K.w+1):(T1+K.m+K.w)]
   psi <- f.EM(D,M,em.iter=iter,psi)$psi[,iter+1]
   psi
@@ -640,7 +659,7 @@ log.L.prior <- function(L, latent_prior=c("rw", "ar1"), sigma=1.5,
 
 update.L <- function(L,I,w,sigma,tau,obs_model=c("poisson", "negbin"), gamma=Inf,
                      latent_prior=c("rw", "ar1"), phi=0.95,
-                     innovation_sigma=0.08, mu=NULL) {
+                     innovation_sigma=0.08, mu=NULL, lambda_cap=Inf, prior=NULL) {
   ## Purpose: Updating L given I by Metropolis-Hastings
   ##          with Gaussian proposal
   ## ---------------------------------------------------------
@@ -665,12 +684,12 @@ update.L <- function(L,I,w,sigma,tau,obs_model=c("poisson", "negbin"), gamma=Inf
   kappa <- rep(NA,nL) #  = E( I_s | I_{s-(1:K.w)}, L)/R_s  under p
   for (s in (1:nL)) kappa[s] <- sum(w*I[s+K.w-(1:K.w)])
   I.obs <- I[K.w+(1:nL)]
-  lam.L <- kappa*exp(L)
-  prior <- build.L.prior(nL, latent_prior=latent_prior, sigma=sigma, tau=tau,
+  lam.L <- renewal_intensity(kappa,L,lambda_cap)
+  if (is.null(prior)) prior <- build.L.prior(nL, latent_prior=latent_prior, sigma=sigma, tau=tau,
                          phi=phi, innovation_sigma=innovation_sigma, mu=mu)
   p.prior.L <- -0.5 * as.numeric(t(L - prior$mu) %*% prior$Q %*% (L - prior$mu))
   if (obs_model == "poisson") {
-    p.L <- p.prior.L + sum(I.obs*L - lam.L)  # log p(L | I)
+    p.L <- p.prior.L + sum(dpois(I.obs,lam.L,log=TRUE))  # capped Poisson target
   } else {
     p.L <- p.prior.L +
       sum(I.obs*L - (I.obs + gamma)*log(lam.L + gamma)) # log p(L | I), const removed
@@ -693,12 +712,12 @@ update.L <- function(L,I,w,sigma,tau,obs_model=c("poisson", "negbin"), gamma=Inf
   # log density for proposing the move L -> M
   ## Computing other terms needed for the acceptance probability  
   ## precision matrix Q and vector b for M instead of L
-  lam.M <- kappa*exp(M) # lambda with L replaced by M
+  lam.M <- renewal_intensity(kappa,M,lambda_cap)
   if (obs_model == "poisson") {
     Q <- Q + diag(lam.M - lam.L) # replacing lam.L by lam.M
     b <- b + (1 - L)*lam.L - (1 - M)*lam.M
     p.prior.M <- -0.5 * as.numeric(t(M - prior$mu) %*% prior$Q %*% (M - prior$mu))
-    p.M <- p.prior.M + sum(I.obs*M - lam.M)  # log p(M | I)
+    p.M <- p.prior.M + sum(dpois(I.obs,lam.M,log=TRUE))
     U <- chol(Q)
     z <- U%*%L - backsolve(U,b,transpose=TRUE)
   } else {

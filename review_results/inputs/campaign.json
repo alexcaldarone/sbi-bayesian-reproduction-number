@@ -1,0 +1,188 @@
+{
+  "subset_seed": 20261129,
+  "baseline_ids": [
+    7,
+    16,
+    28,
+    39,
+    41,
+    46,
+    49,
+    65,
+    73,
+    86,
+    99,
+    103,
+    107,
+    114,
+    129,
+    142,
+    143,
+    144,
+    147,
+    154,
+    155,
+    169,
+    170,
+    182,
+    197
+  ],
+  "datasets": [
+    {
+      "id": "baseline_007",
+      "manifest": "baseline_007/manifest.json",
+      "sha256": "1d6f9314550d74ff3fcbd650a3d8f13f1e22dd815f114719d2d549dd34bfce4c",
+      "md5": "d6416a773465896d03045febf30cd268"
+    },
+    {
+      "id": "baseline_016",
+      "manifest": "baseline_016/manifest.json",
+      "sha256": "e514fd657c6b2c88896cde1b3ad91c18b64d1a827d17f907c6541305a8f380f3",
+      "md5": "3eddb1d4068ccc9c21f14096611c12f5"
+    },
+    {
+      "id": "baseline_028",
+      "manifest": "baseline_028/manifest.json",
+      "sha256": "83b86de886cc7e6e8f97f972a90c345e8a663bf9b402ae7ca86e6f5f74479763",
+      "md5": "19f6766d2a73ba46d84ab45068e19778"
+    },
+    {
+      "id": "baseline_039",
+      "manifest": "baseline_039/manifest.json",
+      "sha256": "b7bdd3c7282f9022a4094f35e39efdb2b842e29eaee4b7040fc14c8432ad2485",
+      "md5": "4d85dffdcacc053c5b0b07df7eb42a9e"
+    },
+    {
+      "id": "baseline_041",
+      "manifest": "baseline_041/manifest.json",
+      "sha256": "ff56a0d66b3540ae5c21528e7e646d0009bc319b24e46f878094309252d4a145",
+      "md5": "bbac83cd4564fa9513e8ea34285aa9e0"
+    },
+    {
+      "id": "baseline_046",
+      "manifest": "baseline_046/manifest.json",
+      "sha256": "edaf3f99fb0c3b8f88fc86ec978b8856c4ca06870b86e5d80bdbfc79c29246d8",
+      "md5": "30a542888e2bd309b86849bf64f5c439"
+    },
+    {
+      "id": "baseline_049",
+      "manifest": "baseline_049/manifest.json",
+      "sha256": "6528729c33758ccf89e7cac320abeea807b9cbbdd542b7d6488d4222ae6f765c",
+      "md5": "b576c52e8c592116496b5f1d0d3b1cb6"
+    },
+    {
+      "id": "baseline_065",
+      "manifest": "baseline_065/manifest.json",
+      "sha256": "1fe3f8e99490e3dc9c00d238d6465e44cc25de9c0cb362873c226258964e425f",
+      "md5": "268e72dda5f93ace6d54b4283f92c6e6"
+    },
+    {
+      "id": "baseline_073",
+      "manifest": "baseline_073/manifest.json",
+      "sha256": "c0fa5ccea33f8353b2fc205d1dcd8576fddd9768dc744ec7ae306cfb0588a6dd",
+      "md5": "b8271ce79b65f5adf5dce59e7bfeaaf0"
+    },
+    {
+      "id": "baseline_086",
+      "manifest": "baseline_086/manifest.json",
+      "sha256": "aab60314fb4e5760a37c313c10065a70e4fb42d65bdd62b30aadb72f94d72c49",
+      "md5": "ac1c979851dfc8147c7ecf3c2b420b59"
+    },
+    {
+      "id": "baseline_099",
+      "manifest": "baseline_099/manifest.json",
+      "sha256": "0e43dc4d75fbe3b4734eb55ef16fc0673066ec790eaa9725fdbd4fc8f2b4ceda",
+      "md5": "f741dc2348c060764c83b03926706f84"
+    },
+    {
+      "id": "baseline_103",
+      "manifest": "baseline_103/manifest.json",
+      "sha256": "f385290e33c396ac8f06941737c235d9f9564c0142363b089aad61a285d0f1fa",
+      "md5": "7c6c9a3b766187aee61f4a2493ff670a"
+    },
+    {
+      "id": "baseline_107",
+      "manifest": "baseline_107/manifest.json",
+      "sha256": "4a8087221724c607b5cfd9c4968485c2c8026fb007513fd142a5c882c05862e8",
+      "md5": "5d4077048dab1c495a6086da8281cc74"
+    },
+    {
+      "id": "baseline_114",
+      "manifest": "baseline_114/manifest.json",
+      "sha256": "6e5173cb34522b0daf5cb7c717df2bf0c0726a5a7e99e2d717ceba7c67af4ff1",
+      "md5": "0c2a6954a60e13709da17161669a9fab"
+    },
+    {
+      "id": "baseline_129",
+      "manifest": "baseline_129/manifest.json",
+      "sha256": "46192c520ca2ccd4b0d0f1506fcc471c0512528b46563f891ea4844ed04b7e75",
+      "md5": "fe9bb8017a4e4f15c0f9d7b7e5397b10"
+    },
+    {
+      "id": "baseline_142",
+      "manifest": "baseline_142/manifest.json",
+      "sha256": "fa44b48600f529ed56f006a7e9bceb99f275e365b12488114b8d6b52e9cc4685",
+      "md5": "ad6b322b885de60640d923aa171df4af"
+    },
+    {
+      "id": "baseline_143",
+      "manifest": "baseline_143/manifest.json",
+      "sha256": "da0a37604736d3d605eaca73581ebf385764e43d6d147b695b2c6b11907ce794",
+      "md5": "06fca8c2b2518331b357f815c87b54e1"
+    },
+    {
+      "id": "baseline_144",
+      "manifest": "baseline_144/manifest.json",
+      "sha256": "c190be6b8fdddf0a5ee7e1b008e7cb583ac4f87c3504ffead2591f13680e4e3d",
+      "md5": "32d080e24398cba21b286f75292f4db4"
+    },
+    {
+      "id": "baseline_147",
+      "manifest": "baseline_147/manifest.json",
+      "sha256": "c846dd5dd1a3ef2f67d2b333bf89a50783145e70cb74b2fe7aa3170f36e117b4",
+      "md5": "997a9b244a0985eb61b79d5007f9b7cb"
+    },
+    {
+      "id": "baseline_154",
+      "manifest": "baseline_154/manifest.json",
+      "sha256": "b35e2ae6effd14f8cde4bd421371c14ed79644e3e0781baa15fbd7304c10e8a0",
+      "md5": "013bf722bbf92cbbbfe036ff69567cc2"
+    },
+    {
+      "id": "baseline_155",
+      "manifest": "baseline_155/manifest.json",
+      "sha256": "c2d4f2510c63fbc7ce676f617cf4d4b21a8a5fd395659ce96e83ea9c1e5c92ab",
+      "md5": "9bc9191a3171fcc6e3e0a06740011abb"
+    },
+    {
+      "id": "baseline_169",
+      "manifest": "baseline_169/manifest.json",
+      "sha256": "8abb7c1d33fcc7fcfb388f2cda116797014e3b876ba34b518e48610469af7894",
+      "md5": "270a71679ccf0ac1add915407b2e68d7"
+    },
+    {
+      "id": "baseline_170",
+      "manifest": "baseline_170/manifest.json",
+      "sha256": "512f03bc41e6a3e896f6e5c82b354ca779abd13793af8c7013e0f7e6dc989301",
+      "md5": "afeb2119384e880b28774c3ab38a9542"
+    },
+    {
+      "id": "baseline_182",
+      "manifest": "baseline_182/manifest.json",
+      "sha256": "293c5c4a4e3021c8bb50ac9a594f4d7f3692373797ad74ca5bb249c2cce2d71f",
+      "md5": "ef111375834b0551ffbd48cd7b37b824"
+    },
+    {
+      "id": "baseline_197",
+      "manifest": "baseline_197/manifest.json",
+      "sha256": "233f3b06f0b0108bef59803c24a41cffe11f115c34fc2da834f1937b570fcc71",
+      "md5": "b9756dd514fc772f6aa78e1f5b230b1e"
+    },
+    {
+      "id": "swiss",
+      "manifest": "swiss/manifest.json",
+      "sha256": "2523ba58ef5dfb3943bb443a0a336479dbb58ed807340e0b26096bf372fd26da",
+      "md5": "96f6ce1f89ccc67f9da60f108ba1f33d"
+    }
+  ]
+}
