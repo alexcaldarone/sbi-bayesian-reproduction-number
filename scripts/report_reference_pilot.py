@@ -2,6 +2,7 @@
 import argparse
 import csv
 import json
+import math
 from pathlib import Path
 
 p=argparse.ArgumentParser();p.add_argument('--pilot',type=Path,required=True)
@@ -19,12 +20,18 @@ for report in reports:
   try:return not(float(d['rhat'])<1.01 and min(float(d['ess_bulk']),float(d['ess_tail']))>=400)
   except ValueError:return True
  bad=[d for d in diagnostic if failed(d)]
+ def defined(d):
+  if d['deterministic']=='TRUE':return True
+  try:return all(math.isfinite(float(d[k])) for k in ('rhat','ess_bulk','ess_tail'))
+  except ValueError:return False
+ all_defined=bool(diagnostic) and all(defined(d) for d in diagnostic)
  chains=list(csv.DictReader((folder/'chain_summary.csv').open())) if (folder/'chain_summary.csv').exists() else []
  row={'dataset':report['dataset'],'boost_I':report.get('config',{}).get('boost_I',report.get('boost_I')),
    'qualified':bool(report.get('passed')),'stop_reason':report.get('stop_reason',report.get('error')),
    'retained_per_chain':report.get('common_retained'),'elapsed_seconds':report.get('elapsed_seconds'),
    'max_rhat':report.get('max_rhat'),'min_bulk_tail_ess':report.get('min_bulk_tail_ess'),
    'minimum_ess_per_second':report.get('min_ess_per_second'),
+   'all_coordinate_diagnostics_defined':all_defined,
    'failing_coordinates':len(bad) if diagnostic else None,
    'failing_final14_coordinates':sum(int(d['variable'].rsplit('_',1)[1])>=113 for d in bad) if diagnostic else None}
  for target in ('L','I'):
@@ -41,9 +48,11 @@ with (a.output/'pilot_outcomes.csv').open('w') as f:
 lines=[r'\begin{table}[ht!]',r'\centering\small',r'\begin{tabular}{lrrrrrl}',r'\toprule',r'Data set & $I$ updates & Retained & Minutes & Max $\widehat R$ & Min ESS & Qualified \\',r'\midrule']
 for r in rows:
  label=r['dataset'].replace('baseline_','Case ').replace('swiss','Swiss')
- def value(key,fmt):return '--' if r[key] is None else format(int(r[key]) if fmt==',d' else float(r[key]),fmt)
+ def value(key,fmt):
+  if r[key] is None or (key in ('max_rhat','min_bulk_tail_ess') and not r['all_coordinate_diagnostics_defined']):return '--'
+  return format(int(r[key]) if fmt==',d' else float(r[key]),fmt)
  minutes='--' if r['elapsed_seconds'] is None else f'{r["elapsed_seconds"]/60:.2f}'
  lines.append(f'{label} & {r["boost_I"]} & {value("retained_per_chain",",d")} & {minutes} & {value("max_rhat",".4f")} & {value("min_bulk_tail_ess",".1f")} & '+('Yes' if r['qualified'] else 'No')+r' \\')
-lines += [r'\bottomrule',r'\end{tabular}',r'\caption{Global-reference pilot on four parallel CPU chains (Apple M4). Retained iterations are per chain, following 2,000 warm-up iterations. Minimum ESS is the minimum of bulk and tail ESS across all non-deterministic reported coordinates. Time includes sampling and diagnostic overhead; failed fits remain visible.}',r'\label{tab:reference-pilot}',r'\end{table}']
+lines += [r'\bottomrule',r'\end{tabular}',r'\caption{Global-reference pilot on four parallel CPU chains (Apple M4). Retained iterations are per chain, following 2,000 warm-up iterations. Minimum ESS is the minimum of bulk and tail ESS across all non-deterministic reported coordinates. Time includes sampling and diagnostic overhead; failed fits remain visible. Dashes indicate undefined diagnostics, which fail qualification.}',r'\label{tab:reference-pilot}',r'\end{table}']
 (a.output/'pilot_table.tex').write_text('\n'.join(lines)+'\n')
 print(json.dumps({'finished':finished,'completed_fits':len(rows),'qualified_fits':sum(r['qualified'] for r in rows)},indent=2))

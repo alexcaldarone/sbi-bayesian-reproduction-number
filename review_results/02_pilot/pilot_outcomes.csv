@@ -1,3 +1,4 @@
-dataset,boost_I,qualified,stop_reason,retained_per_chain,elapsed_seconds,max_rhat,min_bulk_tail_ess,minimum_ess_per_second,failing_coordinates,failing_final14_coordinates,acceptance_L_min,acceptance_L_max,acceptance_I_min,acceptance_I_max
-baseline_099,1,False,iteration_limit,100000,1157.548,1.03394924330848,163.515089901678,0.141259878555082,94,17,0.729774509803922,0.730656862745098,0.0443039215686275,0.0505294117647059
-baseline_099,5,True,diagnostics_passed,90000,2465.955,1.00819670513905,439.54171628943,0.178244013491499,0,0,0.726304347826087,0.731467391304348,0.0458391304347826,0.046995652173913
+dataset,boost_I,qualified,stop_reason,retained_per_chain,elapsed_seconds,max_rhat,min_bulk_tail_ess,minimum_ess_per_second,all_coordinate_diagnostics_defined,failing_coordinates,failing_final14_coordinates,acceptance_L_min,acceptance_L_max,acceptance_I_min,acceptance_I_max
+baseline_099,1,False,iteration_limit,100000,1157.548,1.03394924330848,163.515089901678,0.141259878555082,True,94,17,0.729774509803922,0.730656862745098,0.0443039215686275,0.0505294117647059
+baseline_099,5,True,diagnostics_passed,90000,2465.955,1.00819670513905,439.54171628943,0.178244013491499,True,0,0,0.726304347826087,0.731467391304348,0.0458391304347826,0.046995652173913
+baseline_099,10,True,diagnostics_passed,60000,2742.82,1.00913598082763,437.360353764661,0.159456454949527,True,0,0,0.726354838709677,0.73441935483871,0.0451387096774194,0.047291935483871

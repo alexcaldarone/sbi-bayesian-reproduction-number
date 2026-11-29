@@ -18,9 +18,12 @@ With five infection updates, case 99 qualified at 90,000 retained draws per
 chain: maximum Rhat 1.008197, minimum ESS 439.542, elapsed 2465.955 s. Its minimum
 effective-sample rate was 0.178244 per second. Increasing infection-update
 frequency therefore produced a usable fit for this case within the agreed
-budget. The ten-update candidate and the representative low-count,
-high-count and Swiss checks remain necessary before selecting a production
-protocol. A passing case 99 alone does not open the 25-case batch.
+budget. The ten-update candidate also qualified, at 60,000 retained draws per chain
+(maximum Rhat 1.009136, minimum ESS 437.360, elapsed 2742.820 s). Its minimum
+effective-sample rate was 0.159456 per second, below the five-update setting's
+0.178244. Five infection updates are therefore selected for the representative
+checks on cases 86/143 and Switzerland. Those checks are ongoing; passing
+case 99 alone does not open the 25-case batch.
 
 The four saved historical simulated fits and 30 European fits all carry
 failed diagnostic flags. They used other data, 17,500 retained draws and

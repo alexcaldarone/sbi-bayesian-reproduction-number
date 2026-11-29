@@ -1,0 +1,86 @@
+[
+  {
+    "path": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/review_20261129/pilot/baseline_099_boost10/chain_1.rds",
+    "bytes": 121926072,
+    "sha256": "8996b7d4a4eb7056067159bedc9fe6c5ca106aa6c334cca8abae4465a524514c",
+    "md5": "61dc11e6bf19016281e42702d309c440"
+  },
+  {
+    "path": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/review_20261129/pilot/baseline_099_boost10/chain_2.rds",
+    "bytes": 121926072,
+    "sha256": "0a534505cb23a01c12eab6b411ecd10ee1636c127b08333adb8c410bae6d638c",
+    "md5": "ec08dc580ab9d8f4b9d58f1838f3da51"
+  },
+  {
+    "path": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/review_20261129/pilot/baseline_099_boost10/chain_3.rds",
+    "bytes": 121926072,
+    "sha256": "ac185b26ee25f83d6c2a56ff7c03d5f56698ae17da3d64e89efa30eab5ad87e3",
+    "md5": "c1a30e01bc4a2e40e2fdcb661eaff9dd"
+  },
+  {
+    "path": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/review_20261129/pilot/baseline_099_boost10/chain_4.rds",
+    "bytes": 121926072,
+    "sha256": "fd8787329edf13e4200f98f0c016dbfd72e7ead100324b22bd10af113f04bb89",
+    "md5": "974999202f595e5960ab65b56aaab846"
+  },
+  {
+    "path": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/review_20261129/pilot/baseline_099_boost10/chain_diagnostics.csv",
+    "bytes": 17247,
+    "sha256": "527a0819219efc33db39ee649d778ec83eb1c95f9f34cbe8f6f0e09f4ed6507e",
+    "md5": "3847ca2fd691ce8bb5ffb02a6aa185d7"
+  },
+  {
+    "path": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/review_20261129/pilot/baseline_099_boost10/chain_summary.csv",
+    "bytes": 342,
+    "sha256": "4ed72af2a3bd8572ad7cfd6dfeb701d645d377c92fcaafcb110960e40442d0a1",
+    "md5": "107f7b57a0750433e1ed306ab682757b"
+  },
+  {
+    "path": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/review_20261129/pilot/baseline_099_boost10/completed.flag",
+    "bytes": 19,
+    "sha256": "c4787d2663f05e7aefedba2f81cff57b7ac3479c3803c8784088d38e462e30a2",
+    "md5": "5a6ebfe0ca1b6376550fee6b2d05ecb8"
+  },
+  {
+    "path": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/review_20261129/pilot/baseline_099_boost10/config.rds",
+    "bytes": 362,
+    "sha256": "638665e20e5598c8568f30e2c33c1fd2bfaf3ee45ede1eec86249037f86d6296",
+    "md5": "a80f3add6767ee963f1ea237b649336e"
+  },
+  {
+    "path": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/review_20261129/pilot/baseline_099_boost10/diagnostics_passed.flag",
+    "bytes": 10,
+    "sha256": "f1734a68232317c6dc71cbf33eb5858bf56b703bc1aafd29b7ba4cf893da3f70",
+    "md5": "acf64fa8920d96964bc3a5b8ae8f8cb8"
+  },
+  {
+    "path": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/review_20261129/pilot/baseline_099_boost10/elapsed.rds",
+    "bytes": 39,
+    "sha256": "22b803e38519f0cd771df2c875c35d1bb7a66a0dcb2f85e15b64737779fa64c3",
+    "md5": "dc37cf1cb9efbcee2df61063dabae9b4"
+  },
+  {
+    "path": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/review_20261129/pilot/baseline_099_boost10/metadata.json",
+    "bytes": 1842,
+    "sha256": "0ff12d0ecd9dcfdfcc787cbf554b066a8197ad351d497878cdbc2b13c1c75453",
+    "md5": "e1bf418ad9e69c2c7bf8ae3760fd19ca"
+  },
+  {
+    "path": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/review_20261129/pilot/baseline_099_boost10/posterior_I.csv.gz",
+    "bytes": 440936,
+    "sha256": "6e8f3fe838f1cf09de08de82e1e67d43e81c1ae7a6d4367d15d301112489da5f",
+    "md5": "e472a34c3d69273caf51cddce23a8195"
+  },
+  {
+    "path": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/review_20261129/pilot/baseline_099_boost10/posterior_L.csv.gz",
+    "bytes": 2136073,
+    "sha256": "f47bcdbc738760430f96e02981102d95b7f32b08b11720d3df0d4fdb26e98d40",
+    "md5": "ed70b842378f769ae27772e70b501cf6"
+  },
+  {
+    "path": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/review_20261129/pilot/baseline_099_boost10/quantiles_all_retained.csv",
+    "bytes": 40821,
+    "sha256": "e595e9c57f2a94aa6fb7216a2697354e7d00676dc726f84ca851049220b68292",
+    "md5": "c51ea46773095b19d25f46474bb6758a"
+  }
+]

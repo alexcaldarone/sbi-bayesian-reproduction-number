@@ -128,6 +128,70 @@
         }
       ],
       "output": "/private/tmp/sbi-review-20261129/pilot/baseline_099_boost5"
+    },
+    {
+      "dataset": "baseline_099",
+      "passed": true,
+      "completed": true,
+      "stop_reason": "diagnostics_passed",
+      "max_rhat": 1.00913598082763,
+      "min_bulk_tail_ess": 437.360353764661,
+      "min_ess_per_second": 0.159456454949527,
+      "elapsed_seconds": 2742.82,
+      "retained_per_chain": [
+        60000,
+        60000,
+        60000,
+        60000
+      ],
+      "common_retained": 60000,
+      "config": {
+        "seed": 20261129,
+        "boost_I": 10,
+        "chains": 4,
+        "cores": 4,
+        "warmup": 2000,
+        "block": 5000,
+        "max_retained": 100000,
+        "max_seconds": 7200,
+        "rhat_threshold": 1.01,
+        "ess_threshold": 400,
+        "manifest_md5": "f741dc2348c060764c83b03926706f84",
+        "sampler_md5": "a5a07d0340b3843fc1b7ec4b375b17e5",
+        "helper_md5": "0fada95b1b86fec51ce085c30fc260c6",
+        "protocol_md5": "5cef0fbabcda3ffbaefb926b9719fa4a"
+      },
+      "hardware": {
+        "sysname": "Darwin",
+        "release": "24.6.0",
+        "version": "Darwin Kernel Version 24.6.0: Wed Nov  5 21:34:00 PST 2025; root:xnu-11417.140.69.705.2~1/RELEASE_ARM64_T8132",
+        "nodename": "Alexs-MacBook-Pro.local",
+        "machine": "arm64",
+        "login": "root",
+        "user": "alexcaldarone",
+        "effective_user": "alexcaldarone"
+      },
+      "R": "R version 4.5.2 (2025-10-31)",
+      "posterior_version": "1.8.1",
+      "archives": [
+        {
+          "path": "/private/tmp/sbi-review-20261129/pilot/baseline_099_boost10/chain_1.rds",
+          "md5": "61dc11e6bf19016281e42702d309c440"
+        },
+        {
+          "path": "/private/tmp/sbi-review-20261129/pilot/baseline_099_boost10/chain_2.rds",
+          "md5": "ec08dc580ab9d8f4b9d58f1838f3da51"
+        },
+        {
+          "path": "/private/tmp/sbi-review-20261129/pilot/baseline_099_boost10/chain_3.rds",
+          "md5": "c1a30e01bc4a2e40e2fdcb661eaff9dd"
+        },
+        {
+          "path": "/private/tmp/sbi-review-20261129/pilot/baseline_099_boost10/chain_4.rds",
+          "md5": "974999202f595e5960ab65b56aaab846"
+        }
+      ],
+      "output": "/private/tmp/sbi-review-20261129/pilot/baseline_099_boost10"
     }
   ],
   "production_qualified": false,
