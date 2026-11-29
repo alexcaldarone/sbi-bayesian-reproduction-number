@@ -14,10 +14,9 @@ from sbi_bayesianreproductionnumber.simulator.data import load_ch_window,stl_smo
 p=argparse.ArgumentParser();p.add_argument('--source-root',type=Path,required=True)
 p.add_argument('--output',type=Path,default=Path('review_results/06_joint'))
 a=p.parse_args();root=a.source_root;out=a.output;out.mkdir(parents=True,exist_ok=True)
-bf_run=Path('results/2026-07-14-1600-sbi-ou-li-smooth-7084000')
-cfm_run=Path('results/2026-08-07-1101-flow-matching-ou-li-infer-phi_sigma-9966452')
-paths={'bayesflow':Path('results/paper_artifacts/cache/bayesflow_real_samples_2026-07-14-1600-sbi-ou-li-smooth-7084000.npz'),
-       'cfm':cfm_run/'posterior_real_D.npz'}
+sources=json.loads((Path(__file__).resolve().parents[1]/'review_results/06_joint/sources.json').read_text())
+bf_run=Path(sources['bayesflow']['run']);cfm_run=Path(sources['cfm']['run'])
+paths={method:Path(item['swiss_draws']) for method,item in sources.items()}
 samples={};provenance={};rows=[]
 def hash_file(path):return hashlib.sha256(path.read_bytes()).hexdigest()
 for method,path in paths.items():
