@@ -1,0 +1,60 @@
+# Review campaign: evidence and reproduction
+
+This campaign implements the agreed 25-baseline-plus-Swiss comparison without
+block updates, neural retraining or Euler. Results are separate from historical
+outputs. A finished process is not a qualified reference, and unavailable or
+failed results cannot support the paper's existing claims.
+
+| Change | Recipe | Compact evidence |
+|---|---|---|
+| Global target and input identity | `prepare_reference_campaign.py`, `validate_global_reference.R` | `inputs/`, `01_target_validation.*` |
+| Resumable diagnostics and economical pilot | `run_validated_reference.R`, `run_reference_pilot.py` | `02_protocol.md`, `02_pilot/`, hardware/dependency/profile records |
+| Saved horizon accuracy | `report_saved_horizons.py` | `05_horizons/` |
+| Saved joint-hyperparameter evidence | `report_saved_joint.py` | `06_joint/` |
+
+All scripts are in `scripts/`. The baseline and Swiss companion changes add
+cached boundary analysis and matched comparison recipes. Each change has a
+linked code/paper PR; see the paper repository's `revision_responses.md` for
+numbered responses and unresolved limitations.
+
+## Inputs and software
+
+Use Python 3.12/3.13 with the repository environment and the R dependencies
+pinned in `renv.lock`. The actual local run used R 4.5.2 and posterior 1.8.1;
+`02_loaded_R_packages.json` records loaded package versions. Set `R_LIBS_USER`
+if restored R dependencies reside outside the default library. The campaign
+used an Apple M4 CPU and at most four cores, with one BLAS thread per process.
+Old GPU training/inference timings retain their separate hardware provenance.
+
+```sh
+export PYTHONPATH=src
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
+python scripts/prepare_reference_campaign.py --source-root /path/to/archived-repository --output review_results/inputs
+Rscript --vanilla scripts/validate_global_reference.R
+python scripts/run_reference_pilot.py --output /path/to/new-pilot
+python scripts/report_saved_horizons.py --source-root /path/to/archived-repository
+python scripts/report_saved_joint.py --source-root /path/to/archived-repository
+```
+
+Inspect `--help` and the individual report READMEs for output arguments and
+source registries. Input arrays and checkpoints are identified by hashes; the
+input builder refuses to replace differing frozen contracts. Existing
+checkpoint files and archived caches must be available at the recorded
+relative paths under the supplied source root.
+
+## Storage and qualification
+
+Individual RDS chains, RNG states and raw neural draw archives stay outside
+ordinary Git history. Compact archive indexes record their durable locations,
+sizes and SHA256 checksums. `scripts/archive_reference_results.py` validates
+completed archives against their final chain hashes, refuses to replace
+different files, and copies compact evidence separately. Keep the complete
+fit directory, including its
+`config.rds`, to resume under an identical statistical configuration.
+
+The case 99 pilot compares one, five and ten infection updates per L update.
+Only qualifying settings are eligible; the best minimum effective-sample rate
+must also qualify on cases 86/143 and Switzerland. Failure closes production
+expansion, rather than triggering replacement cases or weaker diagnostics.
+The new all-coordinate checks must not be equated with the older diagnostic
+flags when discussing historical runs.

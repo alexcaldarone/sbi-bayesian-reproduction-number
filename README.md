@@ -45,6 +45,12 @@ Public objects include `EpidemicConfig`, `EpidemicBatch`, `BayesFlowEstimator`, 
 
 ## Reproduce the paper
 
+The November 2026 review campaign has a separate [evidence and reproduction
+index](review_results/README.md). It validates the corrected global reference,
+requires pilot qualification before expanding to the frozen25 baseline cases,
+and reuses saved horizon and joint-hyperparameter results. Historical MCMC
+outputs are not automatically qualified references.
+
 Every reported result has a numbered executable recipe under `experiments/`,
 with resolved settings and explicit output filenames. The plain-language index
 in `experiments/README.md` maps the paper results to those recipes.

@@ -1,0 +1,137 @@
+{
+  "finished": false,
+  "summary": [
+    {
+      "dataset": "baseline_099",
+      "passed": false,
+      "completed": true,
+      "stop_reason": "iteration_limit",
+      "max_rhat": 1.03394924330848,
+      "min_bulk_tail_ess": 163.515089901678,
+      "min_ess_per_second": 0.141259878555082,
+      "elapsed_seconds": 1157.548,
+      "retained_per_chain": [
+        100000,
+        100000,
+        100000,
+        100000
+      ],
+      "common_retained": 100000,
+      "config": {
+        "seed": 20261129,
+        "boost_I": 1,
+        "chains": 4,
+        "cores": 4,
+        "warmup": 2000,
+        "block": 5000,
+        "max_retained": 100000,
+        "max_seconds": 7200,
+        "rhat_threshold": 1.01,
+        "ess_threshold": 400,
+        "manifest_md5": "f741dc2348c060764c83b03926706f84",
+        "sampler_md5": "a5a07d0340b3843fc1b7ec4b375b17e5",
+        "helper_md5": "0fada95b1b86fec51ce085c30fc260c6",
+        "protocol_md5": "5cef0fbabcda3ffbaefb926b9719fa4a"
+      },
+      "hardware": {
+        "sysname": "Darwin",
+        "release": "24.6.0",
+        "version": "Darwin Kernel Version 24.6.0: Wed Nov  5 21:34:00 PST 2025; root:xnu-11417.140.69.705.2~1/RELEASE_ARM64_T8132",
+        "nodename": "Alexs-MacBook-Pro.local",
+        "machine": "arm64",
+        "login": "root",
+        "user": "alexcaldarone",
+        "effective_user": "alexcaldarone"
+      },
+      "R": "R version 4.5.2 (2025-10-31)",
+      "posterior_version": "1.8.1",
+      "archives": [
+        {
+          "path": "/private/tmp/sbi-review-20261129/pilot/baseline_099_boost1/chain_1.rds",
+          "md5": "b5699ccfce07891596a3a4c3d30fd1cb"
+        },
+        {
+          "path": "/private/tmp/sbi-review-20261129/pilot/baseline_099_boost1/chain_2.rds",
+          "md5": "300d9e3d3334fa33603e7809facb7abc"
+        },
+        {
+          "path": "/private/tmp/sbi-review-20261129/pilot/baseline_099_boost1/chain_3.rds",
+          "md5": "bc434767eb58f02464bf6f4faa74eaae"
+        },
+        {
+          "path": "/private/tmp/sbi-review-20261129/pilot/baseline_099_boost1/chain_4.rds",
+          "md5": "91d030c18c366abc7e3043a69c492bc5"
+        }
+      ],
+      "output": "/private/tmp/sbi-review-20261129/pilot/baseline_099_boost1"
+    },
+    {
+      "dataset": "baseline_099",
+      "passed": true,
+      "completed": true,
+      "stop_reason": "diagnostics_passed",
+      "max_rhat": 1.00819670513905,
+      "min_bulk_tail_ess": 439.54171628943,
+      "min_ess_per_second": 0.178244013491499,
+      "elapsed_seconds": 2465.955,
+      "retained_per_chain": [
+        90000,
+        90000,
+        90000,
+        90000
+      ],
+      "common_retained": 90000,
+      "config": {
+        "seed": 20261129,
+        "boost_I": 5,
+        "chains": 4,
+        "cores": 4,
+        "warmup": 2000,
+        "block": 5000,
+        "max_retained": 100000,
+        "max_seconds": 7200,
+        "rhat_threshold": 1.01,
+        "ess_threshold": 400,
+        "manifest_md5": "f741dc2348c060764c83b03926706f84",
+        "sampler_md5": "a5a07d0340b3843fc1b7ec4b375b17e5",
+        "helper_md5": "0fada95b1b86fec51ce085c30fc260c6",
+        "protocol_md5": "5cef0fbabcda3ffbaefb926b9719fa4a"
+      },
+      "hardware": {
+        "sysname": "Darwin",
+        "release": "24.6.0",
+        "version": "Darwin Kernel Version 24.6.0: Wed Nov  5 21:34:00 PST 2025; root:xnu-11417.140.69.705.2~1/RELEASE_ARM64_T8132",
+        "nodename": "Alexs-MacBook-Pro.local",
+        "machine": "arm64",
+        "login": "root",
+        "user": "alexcaldarone",
+        "effective_user": "alexcaldarone"
+      },
+      "R": "R version 4.5.2 (2025-10-31)",
+      "posterior_version": "1.8.1",
+      "archives": [
+        {
+          "path": "/private/tmp/sbi-review-20261129/pilot/baseline_099_boost5/chain_1.rds",
+          "md5": "971d8de686fb98c5d64009103b9d42e9"
+        },
+        {
+          "path": "/private/tmp/sbi-review-20261129/pilot/baseline_099_boost5/chain_2.rds",
+          "md5": "43d103047ada832066042711679b2048"
+        },
+        {
+          "path": "/private/tmp/sbi-review-20261129/pilot/baseline_099_boost5/chain_3.rds",
+          "md5": "ba91c832e1c9e8eee005c1fc6727c8f9"
+        },
+        {
+          "path": "/private/tmp/sbi-review-20261129/pilot/baseline_099_boost5/chain_4.rds",
+          "md5": "c13359703d18251e34d0e4533ea23eb6"
+        }
+      ],
+      "output": "/private/tmp/sbi-review-20261129/pilot/baseline_099_boost5"
+    }
+  ],
+  "production_qualified": false,
+  "timing_scope": "Initialization, warmup, sampling, checkpointing and diagnostics; excludes final posterior-summary export.",
+  "qualification": "All non-deterministic reported L/log1pI coordinates: rank-normalized split Rhat<1.01, bulk and tail ESS>=400.",
+  "historical_comparison": "Archived old flags use different datasets, retained lengths and diagnostics; not a matched old-versus-new experiment."
+}
