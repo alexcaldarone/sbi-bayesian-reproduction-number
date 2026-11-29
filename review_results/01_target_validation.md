@@ -25,3 +25,5 @@ PYTHONPATH=src python -m pytest tests/evaluation/test_mcmc_r.py tests/evaluation
 - **11/13:** baseline accuracy and runtime results remain pending. No production results are claimed by this validation.
 
 Historical positive-count or unmatched-kernel global outputs are superseded for this campaign. Misspecification-dominance claims are softened because the required matched comparisons are deferred.
+
+CI portability: historical checkpoint paths live in `reference_checkpoint_registry.json`, preserving the repository's rule that executable recipes do not hard-code archived run names. R-dependent tests follow the existing skip policy when Rscript is unavailable; they were executed successfully locally. An explicit invariant assertion in CFM's joint-global update resolves a pre-existing optional-value type-check error without changing valid sampling behavior.

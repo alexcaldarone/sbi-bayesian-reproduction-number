@@ -447,6 +447,7 @@ class LIFlowMatchingPosterior(nn.Module):
                 s, z, encoded_rep, theta_mask, d_mask, d_lengths, global_z,
             )
             if self.n_global:
+                assert global_z is not None
                 trajectory_velocity, global_velocity = velocity
                 global_z = global_z + dt * global_velocity
             else:

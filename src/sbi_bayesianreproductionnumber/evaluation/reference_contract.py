@@ -17,11 +17,6 @@ from ..simulator.latent_process import prior_mean_curve
 SUBSET_SEED = 20261129
 BASELINE_IDS = (7, 16, 28, 39, 41, 46, 49, 65, 73, 86, 99, 103, 107,
                 114, 129, 142, 143, 144, 147, 154, 155, 169, 170, 182, 197)
-CHECKPOINTS = {
-    "bayesflow": "results/2026-06-28-0945-sbi-ou-li-smooth-cnn_maf/checkpoints/posterior.pkl",
-    "transformer": "results/2026-07-13-0223-sbi-ou-li-smooth-6909948/checkpoints/posterior.pkl",
-    "cfm": "results/2026-07-12-1745-flow-matching-ou-li-6837651/checkpoints/flow_matching_li.pt",
-}
 
 
 def file_hashes(path: Path) -> dict[str, str]:
@@ -73,11 +68,13 @@ def write_contract(output: Path, detections: np.ndarray, *, dataset_id: str,
 
 
 def prepare_campaign(source_root: Path, output: Path) -> dict:
+    registry = Path(__file__).resolve().parents[3] / "review_results/reference_checkpoint_registry.json"
+    checkpoint_paths = json.loads(registry.read_text())
     selected = tuple(sorted(np.random.default_rng(SUBSET_SEED).choice(200, 25, replace=False).tolist()))
     if selected != BASELINE_IDS:
         raise RuntimeError("subset generator differs from the frozen selection")
     checkpoints = {key: {"path": path, **file_hashes(source_root / path)}
-                   for key, path in CHECKPOINTS.items()}
+                   for key, path in checkpoint_paths.items()}
     shared = source_root / "results/paired_t100/paired_t100_shared_test_set.npz"
     manifests = []
     with np.load(shared) as data:

@@ -2,6 +2,7 @@ from datetime import date
 from pathlib import Path
 import json
 import subprocess
+import shutil
 
 import numpy as np
 import pytest
@@ -31,6 +32,7 @@ def test_contract_rejects_noncanonical_counts(tmp_path,d):
     with pytest.raises(ValueError): write_contract(tmp_path,np.array(d),dataset_id="bad")
 
 
+@pytest.mark.skipif(shutil.which("Rscript") is None, reason="Rscript is unavailable")
 def test_capped_L_acceptance_against_scipy():
     code = f'''source("{SAMPLER}");set.seed(7)
     I<-c(0,2,0,4,1,0); L<-c(-.3,.2,1,-.7); w<-c(.7,.3); mu<-c(.1,.2,.1,0)
@@ -51,6 +53,7 @@ def test_capped_L_acceptance_against_scipy():
     np.testing.assert_allclose(r["acc"][-1],expected,atol=1e-10)
 
 
+@pytest.mark.skipif(shutil.which("Rscript") is None, reason="Rscript is unavailable")
 def test_frozen_runner_rejects_modified_input(tmp_path):
     write_contract(tmp_path,np.ones(30),dataset_id="test")
     (tmp_path/"detections.csv").write_text("detections\n"+"2\n"*30)
