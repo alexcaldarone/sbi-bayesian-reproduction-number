@@ -1,0 +1,212 @@
+[
+  {
+    "path": "results/horizon_scaling/models/T0100/bayesflow/seed0/training_metrics.json",
+    "sha256": "d3eb4652382b0343104050aca489a32cb377e0edfb19a7e8d5e78354143ae2e2",
+    "history_records": 0,
+    "loss_values": 0,
+    "all_finite": null
+  },
+  {
+    "path": "results/horizon_scaling/models/T0100/bayesflow/seed1/training_metrics.json",
+    "sha256": "749c5a42787676337942b07e0aa50b4168f3c222df6461c8d2817a3d42c9a15d",
+    "history_records": 0,
+    "loss_values": 0,
+    "all_finite": null
+  },
+  {
+    "path": "results/horizon_scaling/models/T0100/bayesflow/seed2/training_metrics.json",
+    "sha256": "695a96c8df711fd2a29dde7d8b8764120ea99729c9c2727ffb22c897486614fb",
+    "history_records": 0,
+    "loss_values": 0,
+    "all_finite": null
+  },
+  {
+    "path": "results/horizon_scaling/models/T0100/cfm/seed0/training_metrics.json",
+    "sha256": "c4e5d32a29bf12c4c73d00aebf4dc94271636f7dd96e73600e68ffa398c8d866",
+    "history_records": 100,
+    "loss_values": 200,
+    "all_finite": true
+  },
+  {
+    "path": "results/horizon_scaling/models/T0100/cfm/seed1/training_metrics.json",
+    "sha256": "2cfb98c883ae6963cc7c3e460f455311ba0dc968a4e126a48b7b916c09756993",
+    "history_records": 100,
+    "loss_values": 200,
+    "all_finite": true
+  },
+  {
+    "path": "results/horizon_scaling/models/T0100/cfm/seed2/training_metrics.json",
+    "sha256": "9f52eb927cd9a317a65b17b4a620cc9528f951f3e8a4102a284567ed26c19142",
+    "history_records": 100,
+    "loss_values": 200,
+    "all_finite": true
+  },
+  {
+    "path": "results/horizon_scaling/models/T0200/bayesflow/seed0/training_metrics.json",
+    "sha256": "307dc6c5349305befa664ea5c56e875a0e88f58a656a4fd9ff69ddc8f7ea3589",
+    "history_records": 0,
+    "loss_values": 0,
+    "all_finite": null
+  },
+  {
+    "path": "results/horizon_scaling/models/T0200/bayesflow/seed1/training_metrics.json",
+    "sha256": "53e697ff32e170b63d20a89263a9da0bb68add57d903801298c0bd8f687c07ae",
+    "history_records": 0,
+    "loss_values": 0,
+    "all_finite": null
+  },
+  {
+    "path": "results/horizon_scaling/models/T0200/bayesflow/seed2/training_metrics.json",
+    "sha256": "4c3e3ebf9ddef11014773fbd2a156e36d7e956087533daeed5dc5d93dc0dde82",
+    "history_records": 0,
+    "loss_values": 0,
+    "all_finite": null
+  },
+  {
+    "path": "results/horizon_scaling/models/T0200/cfm/seed0/training_metrics.json",
+    "sha256": "09b1f09f246dd54fe99e1a20e89ab2879a9ba3e21741470d36117029176a3b71",
+    "history_records": 100,
+    "loss_values": 200,
+    "all_finite": true
+  },
+  {
+    "path": "results/horizon_scaling/models/T0200/cfm/seed1/training_metrics.json",
+    "sha256": "2541cc8c4a183e87e30d6ee15de82bb9d4d1b9e91bd5a63015590c754b8e3db1",
+    "history_records": 100,
+    "loss_values": 200,
+    "all_finite": true
+  },
+  {
+    "path": "results/horizon_scaling/models/T0200/cfm/seed2/training_metrics.json",
+    "sha256": "1724a6120aa31211da7c3438e46fd6958f22930afa9d18a459c476634836d1b3",
+    "history_records": 100,
+    "loss_values": 200,
+    "all_finite": true
+  },
+  {
+    "path": "results/horizon_scaling/models/T0308/bayesflow/seed0/training_metrics.json",
+    "sha256": "dc61f15adb6aa35ff3ff72cb084e8364501502a10311ba752012b47097e8d418",
+    "history_records": 0,
+    "loss_values": 0,
+    "all_finite": null
+  },
+  {
+    "path": "results/horizon_scaling/models/T0308/bayesflow/seed1/training_metrics.json",
+    "sha256": "da7766cad6572cb2f329ffa912f25bbacafc529993810b1f54947b963e99e6e4",
+    "history_records": 0,
+    "loss_values": 0,
+    "all_finite": null
+  },
+  {
+    "path": "results/horizon_scaling/models/T0308/bayesflow/seed2/training_metrics.json",
+    "sha256": "d56791e2d323867401342de00049354396692f7ae4f383d322097aa29c456f79",
+    "history_records": 0,
+    "loss_values": 0,
+    "all_finite": null
+  },
+  {
+    "path": "results/horizon_scaling/models/T0308/cfm/seed0/training_metrics.json",
+    "sha256": "d6168a096b7b0045031ca1bfea947899032cfac78780f03026725fe52e782801",
+    "history_records": 100,
+    "loss_values": 200,
+    "all_finite": true
+  },
+  {
+    "path": "results/horizon_scaling/models/T0308/cfm/seed1/training_metrics.json",
+    "sha256": "1d2a605e9a9e44edbb9e0a0548f44a03f912ce33c7009a336a38f00553e66d6c",
+    "history_records": 100,
+    "loss_values": 200,
+    "all_finite": true
+  },
+  {
+    "path": "results/horizon_scaling/models/T0308/cfm/seed2/training_metrics.json",
+    "sha256": "dc2eee91401e0c80a4a5e96a95376c32589876ada575ddaac0bf2525850f953f",
+    "history_records": 100,
+    "loss_values": 200,
+    "all_finite": true
+  },
+  {
+    "path": "results/horizon_scaling/models/T0400/bayesflow/seed0/training_metrics.json",
+    "sha256": "004f75856065e2ec27acb4d1514f1f47917e1c2454fc91d6da007254adefa173",
+    "history_records": 0,
+    "loss_values": 0,
+    "all_finite": null
+  },
+  {
+    "path": "results/horizon_scaling/models/T0400/bayesflow/seed1/training_metrics.json",
+    "sha256": "0b33352444a6ccca8fc04185d95e83c2b85854c89f4d799c4e62611790c08d98",
+    "history_records": 0,
+    "loss_values": 0,
+    "all_finite": null
+  },
+  {
+    "path": "results/horizon_scaling/models/T0400/bayesflow/seed2/training_metrics.json",
+    "sha256": "7d5b37ee400b39b0b17dd55bf68f5edd204fce2543a640255a37f57e398cb3b1",
+    "history_records": 0,
+    "loss_values": 0,
+    "all_finite": null
+  },
+  {
+    "path": "results/horizon_scaling/models/T0400/cfm/seed0/training_metrics.json",
+    "sha256": "170b11adc38f3ebb09ea40709a49154fca9110639ecf5383bfa88e2b301f16b2",
+    "history_records": 100,
+    "loss_values": 200,
+    "all_finite": true
+  },
+  {
+    "path": "results/horizon_scaling/models/T0400/cfm/seed1/training_metrics.json",
+    "sha256": "ec789e64a48bf8556382823e2f833136cf77e11e7eae4718e159e0ebb8f0d88c",
+    "history_records": 100,
+    "loss_values": 200,
+    "all_finite": true
+  },
+  {
+    "path": "results/horizon_scaling/models/T0400/cfm/seed2/training_metrics.json",
+    "sha256": "7d94fbf37dbedaeb165bbc39d71e016506dd1ccbca39799bfaf4d823297935d7",
+    "history_records": 100,
+    "loss_values": 200,
+    "all_finite": true
+  },
+  {
+    "path": "results/horizon_scaling/models/T0500/bayesflow/seed0/training_metrics.json",
+    "sha256": "056669556bdc949b5b093fc6bc117e90516883337c62e9aea594f520099840f7",
+    "history_records": 0,
+    "loss_values": 0,
+    "all_finite": null
+  },
+  {
+    "path": "results/horizon_scaling/models/T0500/bayesflow/seed1/training_metrics.json",
+    "sha256": "66c129e8224d281205b0224b880c5e3a2c871b40a98415baf61f8f37042e42ad",
+    "history_records": 0,
+    "loss_values": 0,
+    "all_finite": null
+  },
+  {
+    "path": "results/horizon_scaling/models/T0500/bayesflow/seed2/training_metrics.json",
+    "sha256": "11c3205e0f80e30ba60895676a4446af822e4d73aad5d700679335fa0f4e34e4",
+    "history_records": 0,
+    "loss_values": 0,
+    "all_finite": null
+  },
+  {
+    "path": "results/horizon_scaling/models/T0500/cfm/seed0/training_metrics.json",
+    "sha256": "1d6eb4592489162b4a3339523dee22de6fb6a7729ceb2a58d4f00bb073bcb8ef",
+    "history_records": 100,
+    "loss_values": 200,
+    "all_finite": true
+  },
+  {
+    "path": "results/horizon_scaling/models/T0500/cfm/seed1/training_metrics.json",
+    "sha256": "316545a9bcc6404097edd98b4e5d979a699aa807db6fd82a95010f54467186e5",
+    "history_records": 100,
+    "loss_values": 200,
+    "all_finite": true
+  },
+  {
+    "path": "results/horizon_scaling/models/T0500/cfm/seed2/training_metrics.json",
+    "sha256": "6eb780f43a5818bf0a6f9fa4db5133e378ce1d2712c45fa5a57678ef2d7a9300",
+    "history_records": 100,
+    "loss_values": 200,
+    "all_finite": true
+  }
+]

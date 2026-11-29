@@ -9,11 +9,12 @@ failed results cannot support the paper's existing claims.
 |---|---|---|
 | Global target and input identity | `prepare_reference_campaign.py`, `validate_global_reference.R` | `inputs/`, `01_target_validation.*` |
 | Resumable diagnostics and economical pilot | `run_validated_reference.R`, `run_reference_pilot.py` | `02_protocol.md`, `02_pilot/`, hardware/dependency/profile records |
+| Cached baseline boundaries and training-record audit | `report_cached_baseline.py`, `audit_baseline_training_records.py` | `03_baseline/` |
+| Gated reference expansion and matched metrics | `run_reference_baseline_batch.py`, `sample_campaign_neural.py`, `report_reference_baseline.py` | `03_baseline/README.md`; large draws outside Git |
 | Saved horizon accuracy | `report_saved_horizons.py` | `05_horizons/` |
 | Saved joint-hyperparameter evidence | `report_saved_joint.py` | `06_joint/` |
 
-All scripts are in `scripts/`. The baseline and Swiss companion changes add
-cached boundary analysis and matched comparison recipes. Each change has a
+All scripts are in `scripts/`. The Swiss companion change adds the matched real-data comparison recipe. Each change has a
 linked code/paper PR; see the paper repository's `revision_responses.md` for
 numbered responses and unresolved limitations.
 

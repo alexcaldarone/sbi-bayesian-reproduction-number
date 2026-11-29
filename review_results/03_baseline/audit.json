@@ -1,0 +1,19 @@
+{
+  "epidemics": 200,
+  "latent_days": 127,
+  "observed_days": 100,
+  "I_zero_fraction": 0.005275590551181103,
+  "I_below5_fraction": 0.02,
+  "D_zero_fraction": 0.0046,
+  "D_below5_fraction": 0.01985,
+  "epidemics_with_any_zero_I": 12,
+  "epidemics_extinct_at_end": 2,
+  "extinct_ids": [
+    36,
+    137
+  ],
+  "extinction_definition": "All final K_w=12 infection counts are zero; no imported infections in the renewal model.",
+  "metric_availability": "Per-day metric/rank caches do not contain raw neural log-infection outputs or tie multiplicities. They cannot distinguish raw negative log1p outputs from clipping.",
+  "rank_rule": "Strict count r=sum(samples < truth), normalized as (r+0.5)/2001 to match archived metrics; ties are not randomized. Pooled KS distances descriptive, without iid p-values.",
+  "bootstrap": "Whole epidemics, 2000 repetitions, NumPy default_rng seed20261129; seed variability not assessed for this single-checkpoint baseline."
+}

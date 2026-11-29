@@ -1,0 +1,354 @@
+{
+  "checkpoints": [
+    {
+      "method": "bayesflow",
+      "checkpoint": "results/2026-06-28-0945-sbi-ou-li-smooth-cnn_maf/checkpoints/posterior.pkl",
+      "checkpoint_sha256": "e66ce7ca14936ae9b062f98a314f2997e46bff855ac22aeb97aea1240629c183",
+      "sidecar_records": [
+        {
+          "path": "results/2026-06-28-0945-sbi-ou-li-smooth-cnn_maf/config.json",
+          "sha256": "9cde1fc8944de9b130651cf4d1bb1c3395d8999770587b6b5e0a3ed44721ee33",
+          "keys": [
+            "n_sims",
+            "phi",
+            "sigma",
+            "mean_kind",
+            "observation",
+            "gamma",
+            "lam0",
+            "density_estimator",
+            "embedding",
+            "summary_dim",
+            "cnn_branch_channels",
+            "lstm_hidden",
+            "lstm_layers",
+            "bidirectional",
+            "d_model",
+            "n_heads",
+            "n_encoder_layers",
+            "n_cross_layers",
+            "dim_feedforward",
+            "dropout",
+            "use_delay_bias",
+            "hidden_features",
+            "num_transforms",
+            "batch_size",
+            "learning_rate",
+            "stop_after_epochs",
+            "clip_max_norm",
+            "max_num_epochs",
+            "n_test",
+            "n_test_shown",
+            "n_post_samples",
+            "device",
+            "seed",
+            "tag",
+            "real_data",
+            "smoke",
+            "_extras",
+            "_written_at"
+          ]
+        },
+        {
+          "path": "results/2026-06-28-0945-sbi-ou-li-smooth-cnn_maf/sbc_ou_li_metrics.json",
+          "sha256": "9762e9e3a09e0eb3c4005858acf4cd8625ea5076c1425b2ea66652f0f04f2116",
+          "keys": [
+            "n_sims",
+            "n_test",
+            "n_post_samples",
+            "phi",
+            "sigma",
+            "mean_kind",
+            "n_dyn",
+            "T",
+            "target",
+            "target_dim",
+            "embedding",
+            "density_estimator",
+            "L",
+            "I"
+          ]
+        },
+        {
+          "path": "results/2026-06-28-0945-sbi-ou-li-smooth-cnn_maf/metrics.csv",
+          "sha256": "86e9657532ed4dc211898851c1af5da2bb4e62843b659f650047e1065ba503db"
+        }
+      ],
+      "attributable_training_duration_seconds": null,
+      "attributable_training_hardware": null,
+      "attributable_training_loss_history": null
+    },
+    {
+      "method": "transformer",
+      "checkpoint": "results/2026-07-13-0223-sbi-ou-li-smooth-6909948/checkpoints/posterior.pkl",
+      "checkpoint_sha256": "7254cd598be933c135629d6fde105f04bc3e70c737f079d2c6059d3e3742a147",
+      "sidecar_records": [
+        {
+          "path": "results/2026-07-13-0223-sbi-ou-li-smooth-6909948/sbc_ou_li_metrics.json",
+          "sha256": "ba7c908cab46a90fa23e3edb3c8a0b602baf859bc2af43b9b3dae70b54339c2e",
+          "keys": [
+            "n_sims",
+            "n_test",
+            "n_post_samples",
+            "phi",
+            "sigma",
+            "mean_kind",
+            "n_dyn",
+            "T",
+            "target",
+            "target_dim",
+            "embedding",
+            "density_estimator",
+            "L",
+            "I"
+          ]
+        },
+        {
+          "path": "results/2026-07-13-0223-sbi-ou-li-smooth-6909948/metrics.csv",
+          "sha256": "d370223964c1518da3948c475cbbfd40cbbd9b5cdfd5d2e186bc3c1284ec808f"
+        }
+      ],
+      "attributable_training_duration_seconds": null,
+      "attributable_training_hardware": null,
+      "attributable_training_loss_history": null
+    },
+    {
+      "method": "cfm",
+      "checkpoint": "results/2026-07-12-1745-flow-matching-ou-li-6837651/checkpoints/flow_matching_li.pt",
+      "checkpoint_sha256": "d81bbae2490a9271c7d7ebd3ec3ef0a26725fb7f90e1c24de737a7be0de55d0c",
+      "sidecar_records": [
+        {
+          "path": "results/2026-07-12-1745-flow-matching-ou-li-6837651/config.json",
+          "sha256": "333e1b3174dbdf5714030c03be9c0d587a503d2ef2d492c426b03987cc48863b",
+          "keys": [
+            "n_sims",
+            "n_test",
+            "min_T",
+            "max_T",
+            "phi",
+            "sigma",
+            "mean_kind",
+            "lam0",
+            "observation",
+            "gamma",
+            "d_model",
+            "n_heads",
+            "n_encoder_layers",
+            "n_vector_layers",
+            "dim_feedforward",
+            "dropout",
+            "n_epochs",
+            "lr",
+            "batch_size",
+            "n_post_samples",
+            "sample_batch",
+            "n_ode_steps",
+            "device",
+            "seed",
+            "tag",
+            "from_checkpoint",
+            "real_data",
+            "smoke",
+            "_extras",
+            "_written_at"
+          ]
+        },
+        {
+          "path": "results/2026-07-12-1745-flow-matching-ou-li-6837651/flow_matching_metrics.json",
+          "sha256": "02e5b42c19fc15a6d4f702704d2ef7c45f593bcab1e23fbb335718adf16950cc",
+          "keys": [
+            "L",
+            "I",
+            "n_sims",
+            "n_test",
+            "n_post_samples",
+            "min_T",
+            "max_T",
+            "phi",
+            "sigma",
+            "mean_kind",
+            "n_ode_steps",
+            "posterior_at_real_D"
+          ]
+        }
+      ],
+      "attributable_training_duration_seconds": null,
+      "attributable_training_hardware": null,
+      "attributable_training_loss_history": null
+    }
+  ],
+  "candidate_event_logs": [
+    {
+      "directory": "sbi-logs/NPE_C/2026-06-28T09_32_01.097662",
+      "files": [
+        {
+          "path": "sbi-logs/NPE_C/2026-06-28T09_32_01.097662/events.out.tfevents.1782631921.math-guest-core-vpn-1-a-235.intern.ethz.ch.24197.0",
+          "sha256": "60e07e49b5c697067e60fbb1915718518060644c3ca69c1f3f9642e36edb8915"
+        }
+      ],
+      "scalars": {
+        "epochs_trained": {
+          "records": 1,
+          "first": 39.0,
+          "last": 39.0,
+          "minimum": 39.0,
+          "maximum": 39.0,
+          "first_wall_time": 1782631952.629921,
+          "last_wall_time": 1782631952.629921
+        },
+        "best_validation_loss": {
+          "records": 1,
+          "first": -100.6510009765625,
+          "last": -100.6510009765625,
+          "minimum": -100.6510009765625,
+          "maximum": -100.6510009765625,
+          "first_wall_time": 1782631952.629948,
+          "last_wall_time": 1782631952.629948
+        },
+        "validation_loss": {
+          "records": 39,
+          "first": 224.42190551757812,
+          "last": -97.0050048828125,
+          "minimum": -100.6510009765625,
+          "maximum": 224.42190551757812,
+          "first_wall_time": 1782631952.630027,
+          "last_wall_time": 1782631952.631234
+        },
+        "training_loss": {
+          "records": 39,
+          "first": 258.009765625,
+          "last": -212.76441955566406,
+          "minimum": -212.76441955566406,
+          "maximum": 258.009765625,
+          "first_wall_time": 1782631952.631265,
+          "last_wall_time": 1782631952.6322718
+        },
+        "epoch_durations_sec": {
+          "records": 39,
+          "first": 0.796597957611084,
+          "last": 0.8072769641876221,
+          "minimum": 0.7647707462310791,
+          "maximum": 0.8528988361358643,
+          "first_wall_time": 1782631952.632298,
+          "last_wall_time": 1782631952.633297
+        }
+      },
+      "checkpoint_attribution": "unverified; not used as evidence for the frozen baseline checkpoints"
+    },
+    {
+      "directory": "sbi-logs/NPE_C/2026-07-12T20_49_50.181347",
+      "files": [
+        {
+          "path": "sbi-logs/NPE_C/2026-07-12T20_49_50.181347/events.out.tfevents.1783882190.math-guest-core-vpn-1-a-132.intern.ethz.ch.37481.0",
+          "sha256": "515b5099fe654c4bfb7c74f32894e71528b829a926a30d8ebabaee66470939b2"
+        }
+      ],
+      "scalars": {
+        "epochs_trained": {
+          "records": 1,
+          "first": 3.0,
+          "last": 3.0,
+          "minimum": 3.0,
+          "maximum": 3.0,
+          "first_wall_time": 1783882190.665249,
+          "last_wall_time": 1783882190.665249
+        },
+        "best_validation_loss": {
+          "records": 1,
+          "first": -4.989306449890137,
+          "last": -4.989306449890137,
+          "minimum": -4.989306449890137,
+          "maximum": -4.989306449890137,
+          "first_wall_time": 1783882190.6652741,
+          "last_wall_time": 1783882190.6652741
+        },
+        "validation_loss": {
+          "records": 3,
+          "first": 29.22467613220215,
+          "last": -4.989306449890137,
+          "minimum": -4.989306449890137,
+          "maximum": 29.22467613220215,
+          "first_wall_time": 1783882190.6653109,
+          "last_wall_time": 1783882190.665329
+        },
+        "training_loss": {
+          "records": 3,
+          "first": 45.729705810546875,
+          "last": -11.161457061767578,
+          "minimum": -11.161457061767578,
+          "maximum": 45.729705810546875,
+          "first_wall_time": 1783882190.665334,
+          "last_wall_time": 1783882190.6653419
+        },
+        "epoch_durations_sec": {
+          "records": 3,
+          "first": 0.15196800231933594,
+          "last": 0.1503438949584961,
+          "minimum": 0.1503438949584961,
+          "maximum": 0.15235304832458496,
+          "first_wall_time": 1783882190.6653461,
+          "last_wall_time": 1783882190.665353
+        }
+      },
+      "checkpoint_attribution": "unverified; not used as evidence for the frozen baseline checkpoints"
+    },
+    {
+      "directory": "sbi-logs/NPE_C/2026-07-12T20_49_51.175592",
+      "files": [
+        {
+          "path": "sbi-logs/NPE_C/2026-07-12T20_49_51.175592/events.out.tfevents.1783882191.math-guest-core-vpn-1-a-132.intern.ethz.ch.37481.1",
+          "sha256": "771e3ccc0573bc45835d91f4785ff3f3c229995b6dfa367376eba1e59080d20b"
+        }
+      ],
+      "scalars": {
+        "epochs_trained": {
+          "records": 1,
+          "first": 3.0,
+          "last": 3.0,
+          "minimum": 3.0,
+          "maximum": 3.0,
+          "first_wall_time": 1783882191.6242151,
+          "last_wall_time": 1783882191.6242151
+        },
+        "best_validation_loss": {
+          "records": 1,
+          "first": 263.6533203125,
+          "last": 263.6533203125,
+          "minimum": 263.6533203125,
+          "maximum": 263.6533203125,
+          "first_wall_time": 1783882191.624235,
+          "last_wall_time": 1783882191.624235
+        },
+        "validation_loss": {
+          "records": 3,
+          "first": 264.58349609375,
+          "last": 263.6533203125,
+          "minimum": 263.6533203125,
+          "maximum": 264.58349609375,
+          "first_wall_time": 1783882191.624298,
+          "last_wall_time": 1783882191.624305
+        },
+        "training_loss": {
+          "records": 3,
+          "first": 260.46051025390625,
+          "last": 261.6436767578125,
+          "minimum": 260.46051025390625,
+          "maximum": 261.6436767578125,
+          "first_wall_time": 1783882191.624309,
+          "last_wall_time": 1783882191.624314
+        },
+        "epoch_durations_sec": {
+          "records": 3,
+          "first": 0.14945411682128906,
+          "last": 0.1410980224609375,
+          "minimum": 0.13682103157043457,
+          "maximum": 0.14945411682128906,
+          "first_wall_time": 1783882191.624316,
+          "last_wall_time": 1783882191.624321
+        }
+      },
+      "checkpoint_attribution": "unverified; not used as evidence for the frozen baseline checkpoints"
+    }
+  ],
+  "interpretation": "Checkpoint-side files do not record training duration/hardware or loss histories. Candidate event logs are not linked to the frozen checkpoint identities; calendar proximity alone is insufficient. Their durations/losses are not substituted for the baseline training records."
+}
