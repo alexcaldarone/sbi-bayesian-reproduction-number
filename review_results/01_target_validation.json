@@ -1,0 +1,23 @@
+{
+  "passed": true,
+  "seed": 20261129,
+  "density_checks": 309,
+  "impossible_proposals_rejected": 291,
+  "max_log_acceptance_error": 2.99760216648792e-15,
+  "enumeration": {
+    "max_count": 20,
+    "truncation_probability_bound": 6.01048437049838e-24,
+    "quantities": ["seed_mean", "first_latent_mean", "seed_zero_probability", "first_latent_zero_probability"],
+    "exact": [0.645057193891604, 0.0892746514466526, 0.532313149654709, 0.920309541896255],
+    "estimated": [0.651, 0.0901666666666667, 0.532333333333333, 0.92025],
+    "mcse": [0.0082027493564097, 0.00304897138158136, 0.00497677295136644, 0.00255510327335638],
+    "ess": [10164.5489220322, 11192.2089561105, 10052.1882818065, 11242.3161439813],
+    "retained_draws": 12000,
+    "acceptance": 0.950428571428571
+  },
+  "zero_infections_preserved": true,
+  "overflow_safe_cap": true,
+  "sampler_md5": "a5a07d0340b3843fc1b7ec4b375b17e5",
+  "helper_md5": "0fada95b1b86fec51ce085c30fc260c6",
+  "r_version": "R version 4.5.2 (2025-10-31)"
+}

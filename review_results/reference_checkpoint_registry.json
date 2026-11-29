@@ -1,0 +1,5 @@
+{
+  "bayesflow": "results/2026-06-28-0945-sbi-ou-li-smooth-cnn_maf/checkpoints/posterior.pkl",
+  "transformer": "results/2026-07-13-0223-sbi-ou-li-smooth-6909948/checkpoints/posterior.pkl",
+  "cfm": "results/2026-07-12-1745-flow-matching-ou-li-6837651/checkpoints/flow_matching_li.pt"
+}

@@ -39,6 +39,28 @@ script_path <- if (length(script_arg)) sub("^--file=", "", script_arg[[1]]) else
 repo_root <- normalizePath(value_or(args, "repo_root", file.path(dirname(script_path), "..")), mustWork=TRUE)
 source(file.path(repo_root, "third_party", "BayesianReproductionNumber-negativebinomial", "functions_MCMC_R.R"))
 
+manifest <- NULL
+manifest_path <- value_or(args, "manifest")
+if (!is.null(manifest_path)) {
+  manifest <- jsonlite::read_json(manifest_path, simplifyVector=TRUE)
+  if (manifest$schema_version != 1 || manifest$target != "poisson_ar1_capped_v1") stop("unsupported manifest")
+  for (entry in manifest$files) {
+    f <- file.path(dirname(manifest_path), entry$path)
+    if (!file.exists(f) || unname(tools::md5sum(f)) != entry$md5) stop("input contract hash mismatch")
+  }
+  settings <- list(dataset_id=manifest$dataset_id, latent_prior="ar1",obs_model="poisson",
+    phi=manifest$phi,innovation_sigma=manifest$innovation_sigma,lam0=manifest$lam0,
+    lambda_cap=manifest$lambda_cap,k_w=manifest$k_w,k_m=manifest$k_m)
+  for (key in names(settings)) {
+    if (!is.null(args[[key]]) && as.character(args[[key]]) != as.character(settings[[key]])) {
+      stop(paste("argument conflicts with frozen manifest:",key))
+    }
+    args[[key]] <- settings[[key]]
+  }
+  args$detections_path <- file.path(dirname(manifest_path),manifest$files$detections$path)
+  args$mean_path <- file.path(dirname(manifest_path),manifest$files$mean$path)
+}
+
 detections_path <- value_or(args, "detections_path")
 output_dir <- value_or(args, "output_dir")
 if (is.null(detections_path) || is.null(output_dir)) {
@@ -52,7 +74,9 @@ if (as_bool(value_or(args, "resume", "true"), TRUE) && file.exists(complete_path
 }
 
 D <- as.numeric(read.csv(detections_path, check.names=FALSE)[[1]])
-D <- as.integer(round(pmax(D, 0)))
+if (any(!is.finite(D)) || any(D < 0) || any(D != floor(D))) {
+  stop("detections must already be finite nonnegative integers; preprocessing belongs in the input contract")
+}
 T <- length(D)
 K.w <- as.integer(value_or(args, "k_w", 12))
 K.m <- as.integer(value_or(args, "k_m", 28))
@@ -66,6 +90,7 @@ innovation_sigma <- as.numeric(value_or(args, "innovation_sigma", 0.08))
 sigma_rw <- as.numeric(value_or(args, "sigma_rw", 0.2562050461))
 tau_rw <- as.numeric(value_or(args, "tau_rw", 0.0810191494))
 lam0 <- as.numeric(value_or(args, "lam0", max(mean(head(D, min(7, T))), 1)))
+lambda_cap <- as.numeric(value_or(args,"lambda_cap",1e7))
 boost_I <- as.integer(value_or(args, "boost_i", 1))
 em_iter <- as.integer(value_or(args, "em_iter", 1))
 burn_in <- as.integer(value_or(args, "burn_in", 2000))
@@ -95,8 +120,15 @@ if (latent_prior == "ar1") {
   mu <- rep(0, nL)
 }
 
-w <- f.infect(K.w=K.w)$w
-m <- f.delay.const(K.m=K.m)$m.0
+if (is.null(manifest)) {
+  w <- f.infect(K.w=K.w)$w
+  m <- f.delay.const(K.m=K.m)$m.0
+} else {
+  w <- as.numeric(read.csv(file.path(dirname(manifest_path),manifest$files$infectivity$path))[[1]])
+  m <- as.numeric(read.csv(file.path(dirname(manifest_path),manifest$files$delay$path))[[1]])
+  if (length(w) != K.w || length(m) != K.m || any(w < 0) || any(m < 0) ||
+      any(!is.finite(c(w,m))) || abs(sum(m)-1) > 1e-12) stop("invalid exported kernels")
+}
 ## For a fixed full observation window M contains unconditional detection
 ## probabilities.  f.detect.cond is reserved for the sequential MCMC routine,
 ## where the state is conditioned on not having been detected previously.
@@ -107,7 +139,7 @@ mu.0 <- rep(lam0, K.w)
 initial_values <- function(chain_id) {
   set.seed(seed + 1009L * chain_id)
   init <- get_initial_values(D=D, T=T, K.w=K.w, K.m=K.m, w=w, M=M,
-                             m.plus=m.plus, mu.0=mu.0)
+                             m.plus=m.plus, mu.0=mu.0, lambda_cap=lambda_cap)
   init$L <- init$L + rnorm(length(init$L), sd=0.02)
   init
 }
@@ -124,7 +156,7 @@ run_segment <- function(state, chain_id, draws, warmup) {
       latent_prior=latent_prior, phi=phi,
       innovation_sigma=innovation_sigma, mu=mu,
       update_I_method=update_I_method, block_size=block_size,
-      rw_sd_logI=rw_sd_logI
+      rw_sd_logI=rw_sd_logI, lambda_cap=lambda_cap
     )
   })
   keep <- tail(seq_len(ncol(fit$L.sim)), draws)
