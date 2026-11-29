@@ -90,7 +90,10 @@ innovation_sigma <- as.numeric(value_or(args, "innovation_sigma", 0.08))
 sigma_rw <- as.numeric(value_or(args, "sigma_rw", 0.2562050461))
 tau_rw <- as.numeric(value_or(args, "tau_rw", 0.0810191494))
 lam0 <- as.numeric(value_or(args, "lam0", max(mean(head(D, min(7, T))), 1)))
-lambda_cap <- as.numeric(value_or(args,"lambda_cap",1e7))
+lambda_cap <- as.numeric(value_or(args,"lambda_cap",if (obs_model == "poisson") 1e7 else Inf))
+if (obs_model != "poisson" && is.finite(lambda_cap)) {
+  stop("the capped reference target is implemented only for Poisson counts")
+}
 boost_I <- as.integer(value_or(args, "boost_i", 1))
 em_iter <- as.integer(value_or(args, "em_iter", 1))
 burn_in <- as.integer(value_or(args, "burn_in", 2000))

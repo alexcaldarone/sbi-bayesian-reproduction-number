@@ -1,0 +1,308 @@
+[
+  {
+    "source": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/simulated_mcmc_comparison/mcmc/index_010/metadata.json",
+    "sha256": "2bff6b07bcc59cdfc0a55e6644f902050c2aff88c5b7d4e46990a90b714fc5d2",
+    "dataset": "index_010",
+    "converged": false,
+    "retained_per_chain": 17500,
+    "max_rhat": 2.4547,
+    "min_ess": 13.6062
+  },
+  {
+    "source": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/simulated_mcmc_comparison/mcmc/index_060/metadata.json",
+    "sha256": "20f7af36ac27aeca5dac6a3dc51c7d4f52085cc8648f08a5c54cb54688a2a11a",
+    "dataset": "index_060",
+    "converged": false,
+    "retained_per_chain": 17500,
+    "max_rhat": 1.3787,
+    "min_ess": 33.3308
+  },
+  {
+    "source": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/simulated_mcmc_comparison/mcmc/index_110/metadata.json",
+    "sha256": "895c70b9489927c8b2b771427ec2e43524b40f66ff5af8d10dc7c6cb196593eb",
+    "dataset": "index_110",
+    "converged": false,
+    "retained_per_chain": 17500,
+    "max_rhat": 24.5529,
+    "min_ess": 2.3366
+  },
+  {
+    "source": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/simulated_mcmc_comparison/mcmc/index_160/metadata.json",
+    "sha256": "ace92f7a4a81111fa0ab333a4c0c57d2f414a8ecf9c2af6e2ad3162407edf438",
+    "dataset": "index_160",
+    "converged": false,
+    "retained_per_chain": 17500,
+    "max_rhat": "Inf",
+    "min_ess": 0
+  },
+  {
+    "source": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/eu_mcmc_bayesflow/mcmc/Austria/metadata.json",
+    "sha256": "ffc02c0119dc7d75c8436d7ec43cc85424ee59b34ad6243251144008468ec465",
+    "dataset": "Austria",
+    "converged": false,
+    "retained_per_chain": 17500,
+    "max_rhat": 1.5516,
+    "min_ess": 35.0434
+  },
+  {
+    "source": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/eu_mcmc_bayesflow/mcmc/Belgium/metadata.json",
+    "sha256": "36036afcb22e2a43cf3731ddfeb74b35b678bd033e723252e722f8d2bf0308b5",
+    "dataset": "Belgium",
+    "converged": false,
+    "retained_per_chain": 17500,
+    "max_rhat": "Inf",
+    "min_ess": 0
+  },
+  {
+    "source": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/eu_mcmc_bayesflow/mcmc/Bulgaria/metadata.json",
+    "sha256": "d876e7286b4bb0f4bf9eb0f423b225b6cfb1cd59ab6188d3e6ece98ca9b96a7f",
+    "dataset": "Bulgaria",
+    "converged": false,
+    "retained_per_chain": 17500,
+    "max_rhat": 3.8853,
+    "min_ess": 8.748
+  },
+  {
+    "source": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/eu_mcmc_bayesflow/mcmc/Croatia/metadata.json",
+    "sha256": "6c8c84edf06dd3c906fa9b2a9e73bd142dbc7fc1dabdc87e0c58f76a96726cc9",
+    "dataset": "Croatia",
+    "converged": false,
+    "retained_per_chain": 17500,
+    "max_rhat": 1.5637,
+    "min_ess": 22.3065
+  },
+  {
+    "source": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/eu_mcmc_bayesflow/mcmc/Cyprus/metadata.json",
+    "sha256": "e5ce2fc3fae42ee5d4b33e89e1409921c0fc3818f2095159c70cf687f9a8dfa6",
+    "dataset": "Cyprus",
+    "converged": false,
+    "retained_per_chain": 17500,
+    "max_rhat": "Inf",
+    "min_ess": 0
+  },
+  {
+    "source": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/eu_mcmc_bayesflow/mcmc/Czechia/metadata.json",
+    "sha256": "e2877e527cacd0ccb8e6f63847d0b54cc28df896ef833c2ff0732f677f0819a2",
+    "dataset": "Czechia",
+    "converged": false,
+    "retained_per_chain": 17500,
+    "max_rhat": "Inf",
+    "min_ess": 0
+  },
+  {
+    "source": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/eu_mcmc_bayesflow/mcmc/Denmark/metadata.json",
+    "sha256": "ee544a49f0e4e2c0bb1407925374fc653bed8633a352c83f1b79999e684bd589",
+    "dataset": "Denmark",
+    "converged": false,
+    "retained_per_chain": 17500,
+    "max_rhat": 2.5952,
+    "min_ess": 21.1617
+  },
+  {
+    "source": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/eu_mcmc_bayesflow/mcmc/Estonia/metadata.json",
+    "sha256": "0c8f3edad4fb52c5e0e76ceee7ea2a512deeb4c600ed925d94f8c5dbd19bbc22",
+    "dataset": "Estonia",
+    "converged": false,
+    "retained_per_chain": 17500,
+    "max_rhat": 1.0471,
+    "min_ess": 68.8449
+  },
+  {
+    "source": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/eu_mcmc_bayesflow/mcmc/Finland/metadata.json",
+    "sha256": "ac3f634d6a9f5b861365b9de0615bffde905ecef7dcb860f5450ba9830398a0c",
+    "dataset": "Finland",
+    "converged": false,
+    "retained_per_chain": 17500,
+    "max_rhat": 3.1289,
+    "min_ess": 34.1909
+  },
+  {
+    "source": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/eu_mcmc_bayesflow/mcmc/France/metadata.json",
+    "sha256": "736dc18a28d471c714c6e4213bd94222289b78c66e25f0171c3ecced346485d6",
+    "dataset": "France",
+    "converged": false,
+    "retained_per_chain": 17500,
+    "max_rhat": "Inf",
+    "min_ess": 0
+  },
+  {
+    "source": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/eu_mcmc_bayesflow/mcmc/Germany/metadata.json",
+    "sha256": "7ee41622b8175db9a44337c3c124c3cba7fb305e0bbac90e4ff7b0b297292fa8",
+    "dataset": "Germany",
+    "converged": false,
+    "retained_per_chain": 17500,
+    "max_rhat": 2.8254,
+    "min_ess": 6.4873
+  },
+  {
+    "source": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/eu_mcmc_bayesflow/mcmc/Greece/metadata.json",
+    "sha256": "98d2e2f79ec2f0504d179737285606ea7fd388060db0be9f9f4d94de4ca512ee",
+    "dataset": "Greece",
+    "converged": false,
+    "retained_per_chain": 17500,
+    "max_rhat": 1.8863,
+    "min_ess": 29.8865
+  },
+  {
+    "source": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/eu_mcmc_bayesflow/mcmc/Hungary/metadata.json",
+    "sha256": "8459f77cb00d55d763ccf52298555de140a5c9579b75c43adc44d0a6d1b67340",
+    "dataset": "Hungary",
+    "converged": false,
+    "retained_per_chain": 17500,
+    "max_rhat": "Inf",
+    "min_ess": 0
+  },
+  {
+    "source": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/eu_mcmc_bayesflow/mcmc/Iceland/metadata.json",
+    "sha256": "c0e6c1cf14d6bad9922821450ad19527f93070a7ca8218478c24f2753378476a",
+    "dataset": "Iceland",
+    "converged": false,
+    "retained_per_chain": 17500,
+    "max_rhat": "Inf",
+    "min_ess": 0
+  },
+  {
+    "source": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/eu_mcmc_bayesflow/mcmc/Ireland/metadata.json",
+    "sha256": "8fdaca86bc7c58d37b4449879482207506afcbe87486fb259d8e04ee3351da78",
+    "dataset": "Ireland",
+    "converged": false,
+    "retained_per_chain": 17500,
+    "max_rhat": "Inf",
+    "min_ess": 0
+  },
+  {
+    "source": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/eu_mcmc_bayesflow/mcmc/Italy/metadata.json",
+    "sha256": "68e699f5fe3f99ed99b79192e12dc91dd7352dab251285013af21ca0e53f77ff",
+    "dataset": "Italy",
+    "converged": false,
+    "retained_per_chain": 17500,
+    "max_rhat": 4.1669,
+    "min_ess": 5.3024
+  },
+  {
+    "source": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/eu_mcmc_bayesflow/mcmc/Latvia/metadata.json",
+    "sha256": "2a006c987a9ec7d3a6dc45aeb5cbdf20955f8eb43babf6375fa53b8e3cb5022c",
+    "dataset": "Latvia",
+    "converged": false,
+    "retained_per_chain": 17500,
+    "max_rhat": "Inf",
+    "min_ess": 0
+  },
+  {
+    "source": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/eu_mcmc_bayesflow/mcmc/Liechtenstein/metadata.json",
+    "sha256": "3d38efa18ec33e837655d80162a9ce97ea6cd5e55f69958063628b8410777207",
+    "dataset": "Liechtenstein",
+    "converged": false,
+    "retained_per_chain": 17500,
+    "max_rhat": "Inf",
+    "min_ess": 0
+  },
+  {
+    "source": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/eu_mcmc_bayesflow/mcmc/Lithuania/metadata.json",
+    "sha256": "c6503acaf80a9b4114724d820aeda7df93b64199bd80062bc7329f34d9debf9b",
+    "dataset": "Lithuania",
+    "converged": false,
+    "retained_per_chain": 17500,
+    "max_rhat": 2.4134,
+    "min_ess": 21.0359
+  },
+  {
+    "source": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/eu_mcmc_bayesflow/mcmc/Luxembourg/metadata.json",
+    "sha256": "8202c04aa905090b63a2341ee5d21dd34e8b9004a4e5cc2e35493c916798bfa8",
+    "dataset": "Luxembourg",
+    "converged": false,
+    "retained_per_chain": 17500,
+    "max_rhat": "Inf",
+    "min_ess": 0
+  },
+  {
+    "source": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/eu_mcmc_bayesflow/mcmc/Malta/metadata.json",
+    "sha256": "b65cafe5bd528d3876e6b1ea1902f55bbc5ba49ef746b673e310a116873f6639",
+    "dataset": "Malta",
+    "converged": false,
+    "retained_per_chain": 17500,
+    "max_rhat": 1.5587,
+    "min_ess": 39.002
+  },
+  {
+    "source": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/eu_mcmc_bayesflow/mcmc/Netherlands/metadata.json",
+    "sha256": "20aa441f9f37fa16d1e0696271a944f7fb35d4616c5c05b69155bfbc443286c1",
+    "dataset": "Netherlands",
+    "converged": false,
+    "retained_per_chain": 17500,
+    "max_rhat": "Inf",
+    "min_ess": 0
+  },
+  {
+    "source": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/eu_mcmc_bayesflow/mcmc/Norway/metadata.json",
+    "sha256": "86ca45f9fddf72eef8ff55cdf6fe5a2c730370f4333709487e592d92b8f2110e",
+    "dataset": "Norway",
+    "converged": false,
+    "retained_per_chain": 17500,
+    "max_rhat": 1.1929,
+    "min_ess": 47.8223
+  },
+  {
+    "source": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/eu_mcmc_bayesflow/mcmc/Poland/metadata.json",
+    "sha256": "82c99c21e42be6884313056aa0e23aadb0ffa5d663624cac3ec32954fb1e8a9c",
+    "dataset": "Poland",
+    "converged": false,
+    "retained_per_chain": 17500,
+    "max_rhat": "Inf",
+    "min_ess": 0
+  },
+  {
+    "source": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/eu_mcmc_bayesflow/mcmc/Portugal/metadata.json",
+    "sha256": "1e375d279cb2a8e765dd4f9e124bf9b33373a569ee6139df8645355698382f9f",
+    "dataset": "Portugal",
+    "converged": false,
+    "retained_per_chain": 17500,
+    "max_rhat": 3.065,
+    "min_ess": 9.9792
+  },
+  {
+    "source": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/eu_mcmc_bayesflow/mcmc/Romania/metadata.json",
+    "sha256": "1b7621e4365b73a1ee7bd28244d1e527a85e702fbdcc0edca238fe0e4b06588c",
+    "dataset": "Romania",
+    "converged": false,
+    "retained_per_chain": 17500,
+    "max_rhat": "Inf",
+    "min_ess": 0
+  },
+  {
+    "source": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/eu_mcmc_bayesflow/mcmc/Slovakia/metadata.json",
+    "sha256": "290e3145ad71321110c97fbcffc77e477ced43b0f6990e851280a0ade45dc9d7",
+    "dataset": "Slovakia",
+    "converged": false,
+    "retained_per_chain": 17500,
+    "max_rhat": 8.6652,
+    "min_ess": 59.5501
+  },
+  {
+    "source": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/eu_mcmc_bayesflow/mcmc/Slovenia/metadata.json",
+    "sha256": "c582b0db495cdb94ba5b3145cd2977068a3cf2e7b825cc2af799f7d3341adc3b",
+    "dataset": "Slovenia",
+    "converged": false,
+    "retained_per_chain": 17500,
+    "max_rhat": 1.3194,
+    "min_ess": 19.766
+  },
+  {
+    "source": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/eu_mcmc_bayesflow/mcmc/Spain/metadata.json",
+    "sha256": "082efc2502dac4fcf5b4ad309f5dfebc65263b7ab5fc197cb7b216cfb486c235",
+    "dataset": "Spain",
+    "converged": false,
+    "retained_per_chain": 17500,
+    "max_rhat": "Inf",
+    "min_ess": 0
+  },
+  {
+    "source": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/eu_mcmc_bayesflow/mcmc/Sweden/metadata.json",
+    "sha256": "61517d9013d1d043b1d20aae81ccce7ca7160f1832b1762b86598920eefafcc2",
+    "dataset": "Sweden",
+    "converged": false,
+    "retained_per_chain": 17500,
+    "max_rhat": "Inf",
+    "min_ess": 0
+  }
+]

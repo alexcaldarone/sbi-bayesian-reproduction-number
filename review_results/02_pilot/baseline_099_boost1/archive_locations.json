@@ -1,0 +1,22 @@
+[
+  {
+    "path": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/review_20261129/pilot/baseline_099_boost1/chain_1.rds",
+    "bytes": 203206072,
+    "sha256": "ecd42a008965318028e822436c2db74d69f205da3c8b8b6314cc2199e84bff9a"
+  },
+  {
+    "path": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/review_20261129/pilot/baseline_099_boost1/chain_2.rds",
+    "bytes": 203206072,
+    "sha256": "333adb2b6c6c9912ec09d4dc6335085ba0e0bbdd5fd9bb89875540ed2ac7cc4c"
+  },
+  {
+    "path": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/review_20261129/pilot/baseline_099_boost1/chain_3.rds",
+    "bytes": 203206072,
+    "sha256": "c2c61c5163a877fbf26c2b8d1488cca29310f5fc535c980cf0fb6226daf5f88b"
+  },
+  {
+    "path": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/review_20261129/pilot/baseline_099_boost1/chain_4.rds",
+    "bytes": 203206072,
+    "sha256": "005057ae9f7f196657f87eabc02c629bba211dd58a3f87c910cb359611ada62f"
+  }
+]

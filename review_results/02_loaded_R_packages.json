@@ -1,0 +1,70 @@
+{
+  "compiler": {
+    "Package": "compiler",
+    "Version": "4.5.2"
+  },
+  "backports": {
+    "Package": "backports",
+    "Version": "1.5.0"
+  },
+  "magrittr": {
+    "Package": "magrittr",
+    "Version": "2.0.4"
+  },
+  "generics": {
+    "Package": "generics",
+    "Version": "0.1.4"
+  },
+  "cli": {
+    "Package": "cli",
+    "Version": "3.6.5"
+  },
+  "pillar": {
+    "Package": "pillar",
+    "Version": "1.11.1"
+  },
+  "glue": {
+    "Package": "glue",
+    "Version": "1.8.0"
+  },
+  "abind": {
+    "Package": "abind",
+    "Version": "1.4-8"
+  },
+  "posterior": {
+    "Package": "posterior",
+    "Version": "1.8.1"
+  },
+  "tibble": {
+    "Package": "tibble",
+    "Version": "3.3.1"
+  },
+  "vctrs": {
+    "Package": "vctrs",
+    "Version": "0.7.1"
+  },
+  "checkmate": {
+    "Package": "checkmate",
+    "Version": "2.3.4"
+  },
+  "tensorA": {
+    "Package": "tensorA",
+    "Version": "0.36.2.1"
+  },
+  "lifecycle": {
+    "Package": "lifecycle",
+    "Version": "1.0.5"
+  },
+  "pkgconfig": {
+    "Package": "pkgconfig",
+    "Version": "2.0.3"
+  },
+  "rlang": {
+    "Package": "rlang",
+    "Version": "1.1.7"
+  },
+  "distributional": {
+    "Package": "distributional",
+    "Version": "0.9.0"
+  }
+}
