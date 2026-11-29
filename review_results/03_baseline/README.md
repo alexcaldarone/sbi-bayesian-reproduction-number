@@ -42,3 +42,8 @@ and intervals; a reproducible 2,000-draw export defines CRPS and descriptive
 rank/sample distances. Whole-epidemic bootstrap intervals preserve dependence
 between days but do not measure finite-chain Monte Carlo error. Strict ranks
 retain discrete ties and MCMC dependence; iid KS p-values are not reported.
+
+`matched_agreement.csv` aggregates RMS posterior-median differences, mean
+90% interval intersection-over-union, Wasserstein1 distances and descriptive
+two-sample KS distances on the same explicitly labelled cohorts. The
+corresponding per-case values remain available for inspection.

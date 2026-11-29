@@ -114,6 +114,22 @@ for cohort,ids in cohorts.items():
             summary.append({'cohort':cohort,'n_epidemics':len(ids),'method':method,'target':target,'region':region,'metric':name,
                 'estimate':point,'bootstrap_se':float(b.std(ddof=1)),'ci025':float(np.quantile(b,.025)),'ci975':float(np.quantile(b,.975))})
 pd.DataFrame(summary).to_csv(a.output/'matched_metrics.csv',index=False)
+agreement_summary=[]
+if agreement:
+    agreement_frame=pd.DataFrame(agreement)
+    for cohort,ids in cohorts.items():
+        for (method,target,region),group in agreement_frame.groupby(['method','target','region']):
+            group=group.set_index('case_id')
+            if not set(ids).issubset(group.index):continue
+            bootstrap=rng.integers(0,len(ids),size=(a.bootstrap_reps,len(ids)))
+            for metric in ('median_mse','interval_iou90','wasserstein1','two_sample_ks'):
+                arr=group.loc[ids,metric].to_numpy();point=arr.mean();b=arr[bootstrap].mean(axis=1);name=metric
+                if metric=='median_mse':point=np.sqrt(point);b=np.sqrt(b);name='rms_median_difference'
+                agreement_summary.append({'cohort':cohort,'n_epidemics':len(ids),'method':method,'target':target,'region':region,
+                    'metric':name,'estimate':point,'bootstrap_se':float(b.std(ddof=1)),
+                    'ci025':float(np.quantile(b,.025)),'ci975':float(np.quantile(b,.975))})
+pd.DataFrame(agreement_summary).to_csv(a.output/'matched_agreement.csv',index=False)
+
 (a.output/'provenance.json').write_text(json.dumps({'sources':provenance,'batch_sha256':file_hashes(a.batch)['sha256'],
     'frozen_ids':list(BASELINE_IDS),'qualified_ids':qualified_ids,'full_reference_comparison_available':len(qualified_ids)==25,
     'MCMC_summary':'Medians and intervals from all pooled retained draws; CRPS, ranks and sample distances use 2000 reproducibly selected retained draws.',
