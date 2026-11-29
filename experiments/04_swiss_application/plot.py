@@ -28,8 +28,8 @@ from sbi_bayesianreproductionnumber.evaluation.publication import (
 FIGURES = (
     ("bayesflow_cnn_lstm", "BayesFlow CNN–LSTM–MAF", BAYESFLOW_COLOR, "R", "swiss_R_cnn_lstm_maf_vs_mcmc.pdf"),
     ("bayesflow_cnn_lstm", "BayesFlow CNN–LSTM–MAF", BAYESFLOW_COLOR, "I", "swiss_I_cnn_lstm_maf_vs_mcmc.pdf"),
-    ("cfm", "conditional flow matching", CFM_COLOR, "R", "swiss_R_flow_matching_vs_mcmc.pdf"),
-    ("cfm", "conditional flow matching", CFM_COLOR, "I", "swiss_I_flow_matching_vs_mcmc.pdf"),
+    ("cfm", "Conditional flow matching", CFM_COLOR, "R", "swiss_R_flow_matching_vs_mcmc.pdf"),
+    ("cfm", "Conditional flow matching", CFM_COLOR, "I", "swiss_I_flow_matching_vs_mcmc.pdf"),
 )
 
 
@@ -41,13 +41,13 @@ def _rows(all_rows: list[dict[str, str]], method: str, target: str) -> list[dict
 
 
 def render_paper_figures(config: dict, output: Path) -> list[Path]:
-    """Write the four square Swiss panels included by the manuscript."""
+    """Write the legacy-layout panels; the revised manuscript uses report_matched_swiss.py."""
 
     apply_publication_style()
     with (output / "swiss_comparison.csv").open() as handle:
         all_rows = list(csv.DictReader(handle))
     latent_start = date.fromisoformat(str(config["evaluation"]["start_date"])) - timedelta(
-        days=int(config["simulator"]["k_m"]) - 1
+        days=int(config["simulator"]["k_m"])
     )
     outputs = []
     for method, label, color, target, filename in FIGURES:
@@ -64,25 +64,26 @@ def render_paper_figures(config: dict, output: Path) -> list[Path]:
         lower = np.asarray([float(row["q05"]) for row in method_rows])
         median = np.asarray([float(row["q50"]) for row in method_rows])
         upper = np.asarray([float(row["q95"]) for row in method_rows])
-        ax.fill_between(dates, lower, upper, color=color, alpha=0.18, linewidth=0)
-        ax.plot(dates, median, color=color, linewidth=1.8, label=f"{label} median")
+        ax.fill_between(dates, lower, upper, color=color, alpha=0.18, linewidth=0, zorder=2)
+        ax.plot(dates, median, color=color, linewidth=1.8, zorder=3, label=f"{label} median")
         if mcmc_rows:
             lower = np.asarray([float(row["q05"]) for row in mcmc_rows])
             median = np.asarray([float(row["q50"]) for row in mcmc_rows])
             upper = np.asarray([float(row["q95"]) for row in mcmc_rows])
             ax.fill_between(
-                dates, lower, upper, color=MCMC_COLOR, alpha=0.16, linewidth=0
+                dates, lower, upper, color=MCMC_COLOR, alpha=0.10, linewidth=0, zorder=1
             )
             ax.plot(
                 dates,
                 median,
                 color=MCMC_COLOR,
-                linewidth=2.2,
+                linewidth=0.9,
+                linestyle="--",
                 label="MCMC median",
-                zorder=5,
+                zorder=1,
             )
-        ax.set_ylabel(r"$R_{e,t}$" if target == "R" else "infections")
-        ax.set_xlabel("date")
+        ax.set_ylabel(r"$R_{e,t}$" if target == "R" else "Infections")
+        ax.set_xlabel("Date")
         ax.legend(ncol=1, loc="upper left")
         ax.set_box_aspect(1)
         format_date_axis(ax, min_ticks=4, max_ticks=7)

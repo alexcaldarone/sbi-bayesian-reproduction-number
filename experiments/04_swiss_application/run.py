@@ -15,6 +15,7 @@ import yaml
 from plot import render_paper_figures
 
 from sbi_bayesianreproductionnumber.datasets import epidemic_config_from_mapping
+from sbi_bayesianreproductionnumber.evaluation.reference_contract import file_hashes
 from sbi_bayesianreproductionnumber.posterior import load_posterior
 from sbi_bayesianreproductionnumber.simulator.data import load_ch_window, stl_smooth
 
@@ -54,12 +55,14 @@ def prepare(config: dict, output: Path) -> None:
     raw = load_ch_window(SWISS_DATA, start, T=simulator.observation_length)
     smoothed, method = stl_smooth(raw, period=7)
     output.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(output / "swiss_observations.npz", raw=raw.numpy(), D=smoothed.numpy())
+    canonical = np.rint(np.maximum(smoothed.numpy().astype(np.float64), 0))
+    np.savez_compressed(output / "swiss_observations.npz", raw=raw.numpy(), D=canonical)
     (output / "preprocessing.json").write_text(json.dumps({
         "source": str(SWISS_DATA.relative_to(ROOT)),
         "start_date": str(start),
         "observation_length": simulator.observation_length,
         "method": method,
+        "canonical_counts": "nonnegative rounding once, shared by every estimator",
     }, indent=2) + "\n")
 
 
@@ -81,17 +84,29 @@ def evaluate(config: dict, output: Path, *, smoke: bool) -> None:
         samples = posterior.sample(observations, draws, n_steps=steps)
         path = output / f"posteriors/{method}.npz"
         path.parent.mkdir(parents=True, exist_ok=True)
-        np.savez_compressed(path, L=samples.L[0], I=samples.I[0])
+        np.savez_compressed(path, L=samples.L[0], I=samples.I[0], D=observations,
+                            observation_start=str(config["evaluation"]["start_date"]),
+                            checkpoint_sha256=file_hashes(checkpoint)["sha256"])
 
 
 def summarize(config: dict, output: Path) -> None:
     """Create tidy posterior quantiles directly from newly sampled arrays."""
 
+    with np.load(output / "swiss_observations.npz") as observations:
+        detections = observations["D"]
+    if not np.isfinite(detections).all() or np.any(detections < 0) or np.any(detections != np.rint(detections)):
+        raise ValueError("prepare canonical nonnegative integer detections before comparison")
     rows = []
     for path in sorted((output / "posteriors").glob("*.npz")):
         with np.load(path) as samples:
+            if "D" not in samples or not np.array_equal(samples["D"], detections):
+                raise ValueError(f"unverified or mismatched Swiss neural input: {path}")
+            if samples["observation_start"].item() != str(config["evaluation"]["start_date"]):
+                raise ValueError(f"mismatched Swiss observation dates: {path}")
             targets = {"R": np.exp(samples["L"]), "I": samples["I"]}
             for target, values in targets.items():
+                if values.ndim != 2 or values.shape[1] != len(detections) + int(config["simulator"]["k_m"]) - 1:
+                    raise ValueError("Swiss posterior latent geometry differs from the observation window")
                 quantiles = np.quantile(values, [0.05, 0.5, 0.95], axis=0)
                 for index in range(values.shape[1]):
                     rows.append({
@@ -102,11 +117,33 @@ def summarize(config: dict, output: Path) -> None:
                         "q50": quantiles[1, index],
                         "q95": quantiles[2, index],
                     })
-    mcmc_quantiles = output / "mcmc/quantiles.csv"
-    if mcmc_quantiles.exists():
-        for row in csv.DictReader(mcmc_quantiles.open()):
+    reference = output / "mcmc"
+    mcmc_quantiles = reference / "quantiles_all_retained.csv"
+    if any((reference / name).exists() for name in ("metadata.json", "quantiles.csv", "quantiles_all_retained.csv")):
+        if not (reference / "metadata.json").exists():
+            raise ValueError("Swiss reference export has no validated dataset metadata")
+        metadata = json.loads((reference / "metadata.json").read_text())
+        if not metadata.get("passed") or metadata.get("dataset") != "swiss_t100":
+            raise ValueError("Swiss reference must be dataset-specific and diagnostically qualified")
+        contract = output / "reference_contract/manifest.json"
+        if metadata["config"]["manifest_md5"] != file_hashes(contract)["md5"]:
+            raise ValueError("Swiss reference input/model contract differs")
+        manifest = json.loads(contract.read_text())
+        detection_file = contract.parent / manifest["files"]["detections"]["path"]
+        if file_hashes(detection_file)["sha256"] != manifest["files"]["detections"]["sha256"]:
+            raise ValueError("Swiss reference detections changed")
+        if not np.array_equal(np.loadtxt(detection_file, skiprows=1), detections):
+            raise ValueError("Swiss reference and neural detections differ")
+        if not (reference / "diagnostics_passed.flag").exists() or not mcmc_quantiles.exists():
+            raise ValueError("missing qualified all-retained Swiss reference export")
+        reference_rows = list(csv.DictReader(mcmc_quantiles.open()))
+        for target in ("R", "I"):
+            indices = sorted(int(row["index"]) for row in reference_rows if row["target"] == target)
+            if indices != list(range(manifest["n_latent"])):
+                raise ValueError("Swiss reference does not cover every declared latent coordinate")
+        for row in reference_rows:
             if row["target"] in {"R", "I"}:
-                rows.append({"method": "mcmc", **row})
+                rows.append({"method": "mcmc", **{key: row[key] for key in ("target", "index", "q05", "q50", "q95")}})
     path = output / "swiss_comparison.csv"
     with path.open("w", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=("method", "target", "index", "q05", "q50", "q95"))
@@ -116,7 +153,7 @@ def summarize(config: dict, output: Path) -> None:
 
 
 def render(config: dict, output: Path) -> None:
-    """Render the four square Swiss panels used by the manuscript."""
+    """Render the four legacy-layout Swiss panels for this fresh-training recipe."""
 
     render_paper_figures(config, output)
 
