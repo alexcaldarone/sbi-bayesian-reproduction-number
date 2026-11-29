@@ -7,7 +7,7 @@ Run `scripts/run_validated_reference.R`, rather than the historical runner, for 
 - Four chains and at most four CPU cores; BLAS threads per process are one. The local host is an Apple M4 with 32 GiB RAM. Original GPU timings are not substituted for local timings.
 - Warm-up 2,000; retained blocks 5,000; strict rank-normalized split Rhat<1.01 and both bulk/tail ESS>=400 for **all** reported L and log1p(I) coordinates.
 - Only model-proven zero infection coordinates are exempt. Constant traces alone fail. A restart test reproduces the uninterrupted draws and RNG state exactly.
-- Initialization, warm-up, sampling, checkpointing and diagnostics are included in elapsed cost. No proportional warm-up timing estimate is presented as a measured phase time.
+- Initialization, warm-up, sampling, checkpointing and diagnostics are included in elapsed cost; the final export of derived posterior summaries is excluded. No proportional warm-up timing estimate is presented as a measured phase time.
 - Individual chain archives remain outside ordinary Git; compact metadata, diagnostics, checksums and reports are committed. Successful-fit quantiles use all retained draws; a reproducibly selected 2,000-draw export supports matched neural metric calculations.
 - The case-99 configurations use infection-update ratios 1,5,10. Selection requires diagnostic qualification and maximizes minimum bulk/tail ESS per elapsed second. Cases86,143 and Switzerland validate the selected ratio. No easier replacement cases or relaxed thresholds.
 - The pilot campaign has eight elapsed hours. Each candidate fit has 100,000 retained draws/chain or two hours. The whole pilot controls production expansion. Failed attempts remain visible.
