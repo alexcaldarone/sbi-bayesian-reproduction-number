@@ -1,0 +1,5 @@
+method,parameter,draws,q05,median,q95,phi_below_0_82,origin,outside_prior_fraction
+bayesflow,phi,2000,0.8157641083002091,0.878404051065445,0.94336396753788,0.0715,recomputed from archived Swiss draws,0.0
+bayesflow,sigma,2000,0.1117290049791336,0.16157210618257523,0.2234998472034931,0.0715,recomputed from archived Swiss draws,0.0
+cfm,phi,1000,0.8046373128890991,0.86369389295578,0.9403188765048981,0.165,recomputed from archived Swiss draws,0.0
+cfm,sigma,1000,0.11754254028201103,0.16670846194028854,0.22812904492020608,0.165,recomputed from archived Swiss draws,0.0
