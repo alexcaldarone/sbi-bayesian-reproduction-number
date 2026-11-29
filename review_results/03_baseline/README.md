@@ -18,3 +18,27 @@ PYTHONPATH=src python scripts/sample_campaign_neural.py --source-root /path/to/o
 ```
 
 Comment16's simulation boundary component is addressed by the full-cohort analysis. Comment4 is addressed empirically with explicit missing-output/theoretical limitations. Comments11/13 and reference-agreement metrics remain conditional on the pilot and new matched runs; a cache-only report cannot supply MCMC results or matched CPU costs.
+
+## Gated reference expansion and matched analysis
+
+`run_reference_baseline_batch.py` refuses to expand unless the pilot summary
+qualifies the selected setting on case99, cases86/143 and Switzerland. It
+reuses qualifying pilot chains, records failures for the frozen25 cohort and
+never substitutes cases. Each production dataset uses four parallel chains
+and the same 100,000-retained/chain or two-hour limit.
+
+```sh
+PYTHONPATH=src python scripts/run_reference_baseline_batch.py --pilot /path/to/pilot/pilot_summary.json --output /path/to/baseline
+PYTHONPATH=src python scripts/sample_campaign_neural.py --source-root /path/to/archive --output /path/to/neural --datasets baseline_007 baseline_016
+PYTHONPATH=src python scripts/report_reference_baseline.py --source-root /path/to/archive --batch /path/to/baseline/batch_summary.json --neural-root /path/to/neural
+```
+
+The neural sampling command accepts all frozen dataset IDs (the two above
+illustrate its arguments). Existing valid outputs are checksummed and reused.
+The matched analysis keeps missing and failed cases visible. It supplies no
+full-cohort MCMC metric unless all25 cases qualify; any qualified-case-only
+aggregate is separately labelled. All-retained MCMC quantiles define medians
+and intervals; a reproducible 2,000-draw export defines CRPS and descriptive
+rank/sample distances. Whole-epidemic bootstrap intervals preserve dependence
+between days but do not measure finite-chain Monte Carlo error. Strict ranks
+retain discrete ties and MCMC dependence; iid KS p-values are not reported.
