@@ -8,6 +8,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
+from matplotlib.lines import Line2D
+from scipy.ndimage import gaussian_filter
 from sbi_bayesianreproductionnumber.evaluation.publication import apply_publication_style, MODEL_COLORS, format_date_axis, save_pdf
 from sbi_bayesianreproductionnumber.simulator.data import load_ch_window,stl_smooth
 
@@ -79,7 +81,6 @@ provenance['decisions']={'boundary_region':'phi < 0.82; threshold fixed before t
  'archived_profile':'T=100 observations 2020-08-31 through 2020-12-08; Python unrounded STL, smooth mean, lambda0=300. Separate from the rounded fixed-parameter campaign.',
  'limits':'No hierarchical MCMC, wider-prior sensitivity experiment or retraining. Boundary mass diagnoses proximity; it does not measure sensitivity to changing the prior.',
  'log1p_I_errors':'Unavailable; cannot transform raw-I RMSE into log1p-I RMSE.'}
-(out/'provenance.json').write_text(json.dumps(provenance,indent=2)+'\n')
 apply_publication_style();dates=np.array([date(2020,8,3)+timedelta(days=i) for i in range(127)])
 fig,axes=plt.subplots(1,2,figsize=(7.2,3.3),layout='constrained')
 for method,label in [('bayesflow','BayesFlow'),('cfm','CFM')]:
@@ -90,12 +91,65 @@ for method,label in [('bayesflow','BayesFlow'),('cfm','CFM')]:
   ax.plot(dates[keep],q[1,keep],label=label,color=MODEL_COLORS[method]);ax.fill_between(dates[keep],q[0,keep],q[2,keep],color=MODEL_COLORS[method],alpha=.16)
 for ax,label in zip(axes,('Reproduction number','Infections')):ax.set(ylabel=label);format_date_axis(ax)
 axes[0].legend();save_pdf(fig,out/'joint_trajectories.pdf')
-fig,axes=plt.subplots(1,2,figsize=(7.2,3.2),sharex=True,sharey=True,layout='constrained')
-for ax,(method,label) in zip(axes,[('bayesflow','BayesFlow'),('cfm','CFM')]):
- s=samples[method];ax.scatter(s['phi'],s['sigma'],s=4,alpha=.15,color=MODEL_COLORS[method],rasterized=True)
- ax.axvspan(.8,.82,color='#888888',alpha=.12);ax.axvline(.82,color='#666666',linestyle='--',linewidth=1)
- ax.set(xlabel=r'$\phi$',ylabel=r'$\sigma$',title=f'{label}: P(φ < 0.82) = {np.mean(s["phi"]<.82):.1%}',xlim=(.795,.995),ylim=(.025,.255))
-save_pdf(fig,out/'joint_phi_sigma.pdf')
+# Estimate highest-density regions on the bounded (phi, sigma) scale. Use the
+# same bin edges and bandwidth for the two methods so the panels are comparable.
+bounds = np.array([[.80, .99], [.03, .25]])
+bin_count = 128
+bin_width = np.diff(bounds).ravel() / bin_count
+pairs = {
+    method: np.column_stack((draws['phi'], draws['sigma']))
+    for method, draws in samples.items()
+}
+pooled = np.vstack(list(pairs.values()))
+# A common diagonal Scott bandwidth in two dimensions, using the smaller sample size.
+bandwidth = pooled.std(axis=0, ddof=1) * min(map(len, pairs.values())) ** (-1 / 6)
+fig, axes = plt.subplots(1, 2, figsize=(7.2, 3.15), sharex=True, sharey=True,
+                         layout='constrained')
+contour_checks = []
+for ax, (method, label) in zip(axes, [('bayesflow', 'BayesFlow'), ('cfm', 'CFM')]):
+    points = pairs[method]
+    counts, x_edges, y_edges = np.histogram2d(*points.T, bins=bin_count, range=bounds)
+    if counts.sum() != len(points):
+        raise ValueError(f'{method} draws extend beyond the documented prior bounds')
+    mass = gaussian_filter(counts, bandwidth / bin_width, mode='reflect')
+    mass /= mass.sum()
+    descending = np.sort(mass.ravel())[::-1]
+    cumulative = np.cumsum(descending)
+    levels = []
+    for probability in (.90, .50):
+        level = descending[np.searchsorted(cumulative, probability)]
+        enclosed = float(mass[mass >= level].sum())
+        if not probability - 1e-12 <= enclosed <= probability + mass.max() + 1e-12:
+            raise ValueError(f'Inconsistent joint contour mass for {method}')
+        levels.append(level)
+        contour_checks.append({'method': method, 'nominal_mass': probability,
+                               'enclosed_grid_mass': enclosed})
+
+    # Extend the edge cell values to the actual boundary for drawing only.
+    x = np.r_[x_edges[0], (x_edges[:-1] + x_edges[1:]) / 2, x_edges[-1]]
+    y = np.r_[y_edges[0], (y_edges[:-1] + y_edges[1:]) / 2, y_edges[-1]]
+    surface = np.pad(mass.T, 1, mode='edge')
+    color = MODEL_COLORS[method]
+    ax.axvspan(.8, .82, color='.92', zorder=0)
+    for threshold, alpha in zip(levels, (.15, .32)):
+        ax.contourf(x, y, surface, levels=[threshold, surface.max() + 1e-12],
+                    colors=[color], alpha=alpha)
+    ax.contour(x, y, surface, levels=levels, colors=[color],
+               linestyles=['dashed', 'solid'], linewidths=1.4)
+    ax.axvline(.82, color='.45', linestyle=':', linewidth=.9)
+    ax.set(xlabel=r'$\phi$', title=label, xlim=tuple(bounds[0]), ylim=tuple(bounds[1]),
+           xticks=[.8, .85, .9, .95, .99])
+axes[0].set_ylabel(r'$\sigma$')
+handles = [Line2D([], [], color='.25', linestyle=style, label=label)
+           for style, label in [('solid', '50% region'), ('dashed', '90% region')]]
+axes[0].legend(handles=handles, loc='lower left', frameon=False)
+save_pdf(fig, out/'joint_phi_sigma.pdf')
+provenance['joint_density_contours'] = {
+    'estimator': 'Gaussian-smoothed histogram with reflecting prior boundaries',
+    'bins_per_dimension': bin_count, 'bandwidth_phi_sigma': bandwidth.tolist(),
+    'coordinate_scale': ['phi', 'sigma'], 'grid_mass_checks': contour_checks,
+}
+(out/'provenance.json').write_text(json.dumps(provenance, indent=2)+'\n')
 print(pd.DataFrame(rows).to_string(index=False));print(pd.DataFrame(metrics).to_string(index=False));print('Raw L check',raw_result)
 
 lines=[r'\begin{table}[ht!]',r'\centering\small',r'\begin{tabular}{llrrr}',r'\toprule',r'Estimator & Target & RMSE & 90\% coverage & KS distance \\',r'\midrule']

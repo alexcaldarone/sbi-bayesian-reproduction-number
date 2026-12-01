@@ -45,5 +45,39 @@
     "archived_profile": "T=100 observations 2020-08-31 through 2020-12-08; Python unrounded STL, smooth mean, lambda0=300. Separate from the rounded fixed-parameter campaign.",
     "limits": "No hierarchical MCMC, wider-prior sensitivity experiment or retraining. Boundary mass diagnoses proximity; it does not measure sensitivity to changing the prior.",
     "log1p_I_errors": "Unavailable; cannot transform raw-I RMSE into log1p-I RMSE."
+  },
+  "joint_density_contours": {
+    "estimator": "Gaussian-smoothed histogram with reflecting prior boundaries",
+    "bins_per_dimension": 128,
+    "bandwidth_phi_sigma": [
+      0.01257368829101324,
+      0.010635792277753353
+    ],
+    "coordinate_scale": [
+      "phi",
+      "sigma"
+    ],
+    "grid_mass_checks": [
+      {
+        "method": "bayesflow",
+        "nominal_mass": 0.9,
+        "enclosed_grid_mass": 0.9000015033276099
+      },
+      {
+        "method": "bayesflow",
+        "nominal_mass": 0.5,
+        "enclosed_grid_mass": 0.5000032544444478
+      },
+      {
+        "method": "cfm",
+        "nominal_mass": 0.9,
+        "enclosed_grid_mass": 0.9000108114979786
+      },
+      {
+        "method": "cfm",
+        "nominal_mass": 0.5,
+        "enclosed_grid_mass": 0.500142109896567
+      }
+    ]
   }
 }

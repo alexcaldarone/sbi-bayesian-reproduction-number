@@ -2,6 +2,8 @@
 
 The new figures use only the saved joint (L, I, phi, sigma) draws. The fixed-parameter MCMC overlay has been removed because it targets a different posterior. BayesFlow has 2,000 Swiss draws and CFM has 1,000; no new fitting or sampling is performed.
 
+Solid and dashed contours enclose 50% and 90% of each estimated joint posterior on the original parameter scale. Both panels use a 128 by 128 histogram with Gaussian smoothing and reflection at the prior bounds. The methods share a bandwidth, and the numerical enclosed masses are recorded in provenance.json.
+
 The predefined region phi<0.82 contains 7.15% of BayesFlow draws and 16.5% of CFM draws. No saved Swiss hyperparameter draw is outside its prior range. This measures proximity to the boundary, not sensitivity to changing it. A wider-prior experiment remains deferred.
 
 Archived 200-case simulation results show 90% phi/sigma coverage of 81.5%/83.5% for BayesFlow and 89.5%/82.5% for CFM. These undercoverage results qualify calibration claims. L and raw-count I metrics are reported on their original scales; log(1+I) errors are unavailable and cannot be reconstructed from aggregate raw-I RMSE. BayesFlow L median RMSE and coverage were independently recomputed from its raw test draws and match the saved summary. Other simulation values are explicitly archived summaries, not newly recomputed metrics. The two methods' test sets are not claimed to be identical.
