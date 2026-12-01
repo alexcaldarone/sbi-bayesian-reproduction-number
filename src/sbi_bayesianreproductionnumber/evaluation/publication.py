@@ -19,7 +19,7 @@ from matplotlib.figure import Figure
 # manuscript and appendix.
 BAYESFLOW_COLOR = "#0072B2"
 CFM_COLOR = "#D55E00"
-MCMC_COLOR = "#009E73"
+MCMC_COLOR = "#777777"
 TRANSFORMER_COLOR = "#CC79A7"
 SIMFORMER_COLOR = "#56B4E9"
 TRUTH_COLOR = "#222222"
@@ -112,3 +112,12 @@ def save_pdf(
         fig.savefig(output)
     plt.close(fig)
     return output
+
+
+METHOD_ORDER = ("bayesflow", "transformer", "cfm", "mcmc")
+
+def method_line_style(method: str) -> dict:
+    """Stable line identity for matched comparison figures."""
+    return {"color": MODEL_COLORS[method], "linestyle": "--" if method == "mcmc" else "-",
+            "linewidth": 0.9 if method == "mcmc" else 1.5,
+            "zorder": 2 if method == "mcmc" else 3}

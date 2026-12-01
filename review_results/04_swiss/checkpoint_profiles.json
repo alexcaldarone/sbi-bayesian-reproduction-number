@@ -1,0 +1,50 @@
+{
+  "bayesflow": {
+    "path": "results/2026-06-28-0945-sbi-ou-li-smooth-cnn_maf/config.json",
+    "sha256": "9cde1fc8944de9b130651cf4d1bb1c3395d8999770587b6b5e0a3ed44721ee33",
+    "settings": {
+      "phi": 0.95,
+      "sigma": 0.08,
+      "mean_kind": "smooth",
+      "lam0": 300.0,
+      "observation": "poisson"
+    }
+  },
+  "cfm": {
+    "path": "results/2026-07-12-1745-flow-matching-ou-li-6837651/config.json",
+    "sha256": "333e1b3174dbdf5714030c03be9c0d587a503d2ef2d492c426b03987cc48863b",
+    "settings": {
+      "phi": 0.95,
+      "sigma": 0.08,
+      "mean_kind": "smooth",
+      "lam0": 300.0,
+      "observation": "poisson",
+      "min_T": 60,
+      "max_T": 180
+    }
+  },
+  "transformer_saved_metrics": {
+    "path": "results/2026-07-13-0223-sbi-ou-li-smooth-6909948/sbc_ou_li_metrics.json",
+    "sha256": "ba7c908cab46a90fa23e3edb3c8a0b602baf859bc2af43b9b3dae70b54339c2e",
+    "settings": {
+      "T": 100,
+      "phi": 0.95,
+      "sigma": 0.08,
+      "mean_kind": "smooth",
+      "n_dyn": 127
+    }
+  },
+  "transformer_paired_evaluation": {
+    "path": "results/paired_t100_all_methods/config.json",
+    "sha256": "45746ced86794c4976da5943f729a87f4d982b3a1f6fc29fccb22bd7118a6ee0",
+    "settings": {
+      "T": 100,
+      "phi": 0.95,
+      "sigma": 0.08,
+      "mean_kind": "smooth",
+      "lam0": 300.0,
+      "observation": "poisson"
+    }
+  },
+  "interpretation": "The two saved training configs specify the Poisson renewal and seed mean of 300. The Transformer run records the AR(1) parameters, smooth mean and trajectory length. The paired evaluation config identifies its checkpoint, renewal and seed mean. Its own training config is missing, so renewal and initialization at training time are supported indirectly."
+}

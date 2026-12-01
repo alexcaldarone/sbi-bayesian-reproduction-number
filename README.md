@@ -51,9 +51,10 @@ requires pilot qualification before expanding to the frozen25 baseline cases,
 and reuses saved horizon and joint-hyperparameter results. Historical MCMC
 outputs are not automatically qualified references.
 
-Every reported result has a numbered executable recipe under `experiments/`,
-with resolved settings and explicit output filenames. The plain-language index
-in `experiments/README.md` maps the paper results to those recipes.
+The original experiment suite has numbered executable recipes under
+`experiments/`, with resolved settings and explicit output filenames. The
+plain-language index in `experiments/README.md` maps that suite to its outputs;
+the review-campaign index above identifies the revised paper artifacts.
 
 ```bash
 # Tiny end-to-end runs with real optimization, checkpoint reloads and posterior draws

@@ -16,7 +16,7 @@ panels blank so that layout regressions remain visible.
 | `01_paired_recovery` | Paired T=100 recovery | `paired_t100_metrics.csv`, `simulated_recovery_all_methods.pdf` |
 | `02_interventions` | Eight intervention settings | `intervention_results.csv`, `intervention_O4_method_comparison.pdf` |
 | `03_count_misspecification` | Count-model misspecification | `misspecification_results.csv`, `gamma_100.pdf`, `gamma_10.pdf` |
-| `04_swiss_application` | Fixed-period Swiss comparison | `swiss_comparison.csv`, four Swiss posterior PDFs |
+| `04_swiss_application` | Fresh-training Swiss recipe; revised paper uses the [frozen-checkpoint workflow](04_swiss_application/README.md) | `swiss_comparison.csv`, four compatibility panels |
 | `05_long_period_rolling` | Long-period rolling analysis | `rolling_simulation.csv`, `long_period_posterior_comparison_W42.pdf` |
 | `06_runtime` | Computational-cost table | `computational_cost.csv` |
 | `07_horizon_scaling` | Horizon scaling and direct-vs-rolling comparison | Four horizon-scaling PDFs |
@@ -151,7 +151,7 @@ corresponding numbered experiment directory.
 |---|---|---|
 | 02 interventions | `outputs/datasets/O4.npz` | `outputs/mcmc_inputs/O4_case_000.csv` and `O4_mean.csv` |
 | 03 misspecification | `outputs/datasets/*.npz` | one detection CSV per case and `mu.csv` |
-| 04 Swiss | `outputs/swiss_observations.npz` | `outputs/mcmc_inputs/swiss_t100.csv` |
+| 04 Swiss | `outputs/swiss_observations.npz` | `outputs/reference_contract/manifest.json` and exported arrays |
 | 09 EU | `outputs/eu_observations.npz` | one CSV per country |
 
 Use the full `outputs/` datasets, not `.smoke/`; smoke data are development
@@ -183,16 +183,20 @@ time. The expected number of local fits and their result locations are:
 
 The model assumptions, seeds, AR(1) parameters, chain counts, warm-up, retained
 samples, and output paths are explicit in the experiment's `run_mcmc.py` and
-`config.yaml`. There is no generated MCMC configuration file.
+`config.yaml`. Experiment04 additionally writes a frozen input contract
+with Python-exported kernels; its individual RDS chains support exact restart.
 
-Each completed fit contains `quantiles.csv`, `metadata.json`,
+The historical runners for Experiments02/03/09 write `quantiles.csv`, `metadata.json`,
 `chain_diagnostics.csv`, `chain_summary.csv`, `posterior_L.csv.gz`,
 `posterior_I.csv.gz`, and `completed.flag`. `metadata.json` records the fully
 resolved MCMC settings and whether the convergence gates passed. The terminal
 also reports `converged=true` or `converged=false`.
 
-The script is resumable: if it is interrupted, run the identical command again
-and fits with `completed.flag` are skipped.
+The historical batch scripts skip directories with `completed.flag`. The
+Experiment04 runner instead resumes saved individual chain/RNG states and
+records qualification separately in `diagnostics_passed.flag`. Its summaries
+use `quantiles_all_retained.csv`; completion alone is insufficient, and its
+Swiss summarizer rejects unqualified or mismatched references.
 
 To list completed fits, for example for Experiment 03:
 
@@ -225,7 +229,7 @@ uv run python experiments/02_interventions/run.py render
 uv run python experiments/03_count_misspecification/run.py summarize
 uv run python experiments/03_count_misspecification/run.py render
 
-# Experiment 04: adds MCMC to the Swiss table and four Swiss figures
+# Experiment 04 fresh-training recipe: qualified reference in four compatibility panels
 uv run python experiments/04_swiss_application/run.py summarize
 uv run python experiments/04_swiss_application/run.py render
 
@@ -258,3 +262,8 @@ methods.
 
 Fresh training reproduces the paper's methodology and plotting specification,
 but stochastic training can change the numerical posterior curves.
+
+The revised fixed-parameter Swiss paper comparison uses the frozen manifest,
+validated global pilot and `scripts/report_matched_swiss.py`, as documented
+in [Experiment04](04_swiss_application/README.md). Its two-panel figure and
+canonical rounded inputs supersede the historical Swiss artifact workflow.

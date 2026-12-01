@@ -1,0 +1,42 @@
+{
+  "dataset": "swiss",
+  "passed": false,
+  "completed": true,
+  "stop_reason": "iteration_limit",
+  "max_rhat": 1.07060443114542,
+  "min_bulk_tail_ess": 58.4509470244372,
+  "min_ess_per_second": 0.0187698684507024,
+  "elapsed_seconds": 3114.084,
+  "retained_per_chain": [
+    100000,
+    100000,
+    100000,
+    100000
+  ],
+  "common_retained": 100000,
+  "config": {
+    "seed": 20261129,
+    "boost_I": 5,
+    "chains": 4,
+    "cores": 4,
+    "warmup": 2000,
+    "block": 5000,
+    "max_retained": 100000,
+    "max_seconds": 7200,
+    "rhat_threshold": 1.01,
+    "ess_threshold": 400,
+    "manifest_md5": "96f6ce1f89ccc67f9da60f108ba1f33d",
+    "sampler_md5": "a5a07d0340b3843fc1b7ec4b375b17e5",
+    "helper_md5": "0fada95b1b86fec51ce085c30fc260c6",
+    "protocol_md5": "5cef0fbabcda3ffbaefb926b9719fa4a"
+  },
+  "R": "R version 4.5.2 (2025-10-31)",
+  "posterior_version": "1.8.1",
+  "hardware": {
+    "cpu": "Apple M4",
+    "cores_used": 4,
+    "sysname": "Darwin",
+    "release": "24.6.0",
+    "machine": "arm64"
+  }
+}

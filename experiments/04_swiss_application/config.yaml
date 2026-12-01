@@ -1,5 +1,8 @@
 experiment: 04_swiss_application
 title: Fixed-period Swiss posterior comparison
+profile: fresh-training-compatibility
+revised_paper_recipe: scripts/report_matched_swiss.py
+paper_results_status: historical layout superseded for the revised manuscript
 paper_results:
   - tab:swiss-comparison
   - fig:swiss-r-bayesflow
@@ -13,13 +16,13 @@ simulator:
   observation_length: 100
   k_m: 28
   k_w: 12
-  lam0: 298.85714285714283
+  lam0: 300.0
   latent: ou
   phi: 0.95
   sigma: 0.08
   mean_kind: smooth
   observation: poisson
 evaluation: {posterior_draws: 2000, interval_level: 0.90, start_date: 2020-08-31, cfm_ode_steps: 100}
-mcmc: {chains: 4, cores: 4, burn_in: 1000, retained_per_chain: 20000, max_retained: 40000, pooled_draws: 2000}
+mcmc: {chains: 4, cores: 4, warmup: 2000, block: 5000, max_retained: 100000, max_seconds: 7200, boost_I: 5}
 smoke: {posterior_draws: 4, cfm_ode_steps: 2}
 outputs: [swiss_R_cnn_lstm_maf_vs_mcmc.pdf, swiss_I_cnn_lstm_maf_vs_mcmc.pdf, swiss_R_flow_matching_vs_mcmc.pdf, swiss_I_flow_matching_vs_mcmc.pdf, swiss_comparison.csv]

@@ -1,0 +1,5 @@
+"chain","proposals_L_including_warmup","accepted_L_including_warmup","proposals_I_including_warmup","accepted_I_including_warmup","smallest_retained_dynamic_I","retained_dynamic_zero_counts"
+1,102000,78788,510000,12923,139,0
+2,102000,78605,510000,12355,140,0
+3,102000,78603,510000,12794,139,0
+4,102000,78502,510000,13676,149,0

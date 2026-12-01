@@ -1,0 +1,63 @@
+{
+  "root": "results/review_20261201_swiss",
+  "previous": "results/review_20261129/STOPPED_BY_USER.json",
+  "previous_stop_ledger_sha256": "36c49639baced9fc05bba0c2c146af2e5c64a25d08af033ac4177173f83b45a2",
+  "files": {
+    "reference/chain_1.rds": {
+      "sha256": "fdb915eecf9cba57ec15ffa70f5c4c32bfce6eea09a90e278dd5fc7f7f09c986",
+      "bytes": 203206072
+    },
+    "reference/chain_2.rds": {
+      "sha256": "2333d125fe99eff9d38be50c677e63623d87eab6270dc9ddcf6f5976889df548",
+      "bytes": 203206072
+    },
+    "reference/chain_3.rds": {
+      "sha256": "393c102b8217b1c67f482fd01e1facd92720634201dfa10a096e4424226e2412",
+      "bytes": 203206072
+    },
+    "reference/chain_4.rds": {
+      "sha256": "f367e439388b4df211c68db23259582bf3ac4329d487becfc00b211fc9b78b94",
+      "bytes": 203206072
+    },
+    "reference/config.rds": {
+      "sha256": "663e8858849d7c2e5d124bece088554602e072b376e8110e0630cf3327e8afdd",
+      "bytes": 361
+    },
+    "reference/elapsed.rds": {
+      "sha256": "d86dbb183bcd270d3e4278a46778be515b4ecb981abb0a61cd7a635febc2d526",
+      "bytes": 39
+    },
+    "neural/swiss/bayesflow/draws.npz": {
+      "sha256": "8dfec5464d904ddc456eaed1c3d3ffc6993f8b63c6aca6f78e601dda63cf6250",
+      "bytes": 2729237
+    },
+    "neural/swiss/bayesflow/metadata.json": {
+      "sha256": "fb0614b9608ca83d8d44f2a6c79ef056b8158207bd50f6f8e0d737bfc8a27f6b",
+      "bytes": 1490
+    },
+    "neural/swiss/cfm/draws.npz": {
+      "sha256": "95b9c299c1d3ee2c49953893ad0c98d3c33e0f08353e6ad905e91be13108eda2",
+      "bytes": 2727723
+    },
+    "neural/swiss/cfm/metadata.json": {
+      "sha256": "88141ea71c177e992a7dec26d6dd05e75b1f7a1bcd1430ad4ab2c19144464f96",
+      "bytes": 1486
+    },
+    "neural/swiss/transformer/draws.npz": {
+      "sha256": "e3f632bb8d79fe4bf52bbccfef8264e7930a5f50c3b038c782d2c5e8bb43987c",
+      "bytes": 2735963
+    },
+    "neural/swiss/transformer/metadata.json": {
+      "sha256": "ffc95743124847d0857bb7a5b0a19567ba1d55fb95012737382f5616e4171f6f",
+      "bytes": 1493
+    },
+    "reference/metadata.json": {
+      "sha256": "e2bf2046648b5978ece4b25691e9c755f427e7082403851e244894d66d20e5f2",
+      "bytes": 2019
+    },
+    "execution.json": {
+      "sha256": "0f9a57bc96d127ee154c488cb2f50a4e174fc1a8b1319335d84c7b2b474c1d78",
+      "bytes": 1472
+    }
+  }
+}

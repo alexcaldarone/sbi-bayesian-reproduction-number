@@ -1,9 +1,9 @@
 # Review campaign: evidence and reproduction
 
-This campaign implements the agreed 25-baseline-plus-Swiss comparison without
-block updates, neural retraining or Euler. Results are separate from historical
-outputs. A finished process is not a qualified reference, and unavailable or
-failed results cannot support the paper's existing claims.
+The planned comparison includes 25 frozen baseline datasets and Switzerland.
+Only the Swiss analysis resumed after the pilot. The representative baseline
+failures keep the 25-case batch closed. The individual reports record which
+inputs, model checkpoints and retained chains support each result.
 
 | Change | Recipe | Compact evidence |
 |---|---|---|
@@ -11,10 +11,11 @@ failed results cannot support the paper's existing claims.
 | Resumable diagnostics and economical pilot | `run_validated_reference.R`, `run_reference_pilot.py` | `02_protocol.md`, `02_pilot/`, hardware/dependency/profile records |
 | Cached baseline boundaries and training-record audit | `report_cached_baseline.py`, `audit_baseline_training_records.py` | `03_baseline/` |
 | Gated reference expansion and matched metrics | `run_reference_baseline_batch.py`, `sample_campaign_neural.py`, `report_reference_baseline.py` | `03_baseline/README.md`; large draws outside Git |
+| Fixed-parameter Swiss comparison | `run_validated_reference.R`, `sample_campaign_neural.py`, `report_matched_swiss.py` | [Swiss results and diagnostics](04_swiss/README.md) |
 | Saved horizon accuracy | `report_saved_horizons.py` | `05_horizons/` |
 | Saved joint-hyperparameter evidence | `report_saved_joint.py` | `06_joint/` |
 
-All scripts are in `scripts/`. The Swiss companion change adds the matched real-data comparison recipe. Each change has a
+All scripts are in `scripts/`. Each change has a
 linked code/paper PR; see the paper repository's `revision_responses.md` for
 numbered responses and unresolved limitations.
 

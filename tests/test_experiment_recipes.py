@@ -159,7 +159,8 @@ def test_mcmc_is_separate_and_experiment_local():
         mcmc_source = (ROOT / f"experiments/{experiment}/run_mcmc.py").read_text()
         assert "mcmc_manifest" not in neural_source
         assert "mcmc_inputs" not in neural_source
-        assert "run_mcmc_reference.R" in mcmc_source
+        runner = "run_validated_reference.R" if experiment == "04_swiss_application" else "run_mcmc_reference.R"
+        assert runner in mcmc_source
         assert 'OUTPUT = HERE / "outputs"' in mcmc_source
 
 

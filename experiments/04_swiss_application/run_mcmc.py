@@ -1,91 +1,48 @@
 #!/usr/bin/env python3
-"""Run the Experiment 04 Swiss MCMC reference locally."""
-
+"""Run the fresh-training Swiss recipe through the validated global sampler."""
 from __future__ import annotations
-
-import csv
+from datetime import date
 from pathlib import Path
 import shutil
 import subprocess
-
 import numpy as np
 import yaml
-
-from sbi_bayesianreproductionnumber.datasets import epidemic_config_from_mapping
-
+from sbi_bayesianreproductionnumber.evaluation.reference_contract import write_contract
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 OUTPUT = HERE / "outputs"
-R_RUNNER = ROOT / "scripts/run_mcmc_reference.R"
-
+R_RUNNER = ROOT / "scripts/run_validated_reference.R"
 
 def main() -> None:
     config = yaml.safe_load((HERE / "config.yaml").read_text())
     observations_path = OUTPUT / "swiss_observations.npz"
     if not observations_path.exists():
-        raise FileNotFoundError(
-            "first run: uv run python experiments/04_swiss_application/run.py prepare"
-        )
-
+        raise FileNotFoundError("first run: uv run python experiments/04_swiss_application/run.py prepare")
     rscript = shutil.which("Rscript")
     if rscript is None:
         raise RuntimeError("Rscript is not installed or is not on PATH")
-
     with np.load(observations_path) as data:
-        detections = np.rint(data["D"]).clip(min=0).astype(int)
-    detections_path = OUTPUT / "mcmc_inputs/swiss_t100.csv"
-    detections_path.parent.mkdir(parents=True, exist_ok=True)
-    with detections_path.open("w", newline="") as handle:
-        writer = csv.writer(handle)
-        writer.writerow(["D"])
-        writer.writerows([[value] for value in detections])
-
-    simulator = epidemic_config_from_mapping(config["simulator"])
-    mcmc = config["mcmc"]
-    print("Running local MCMC for the Swiss T=100 series", flush=True)
-    subprocess.run(
-        [
-            rscript,
-            "--vanilla",
-            str(R_RUNNER),
-            "--repo-root",
-            str(ROOT),
-            "--dataset-id",
-            "swiss_t100",
-            "--detections-path",
-            str(detections_path),
-            "--output-dir",
-            str(OUTPUT / "mcmc"),
-            "--latent-prior",
-            "ar1",
-            "--obs-model",
-            "poisson",
-            "--phi",
-            str(simulator.phi),
-            "--innovation-sigma",
-            str(simulator.sigma),
-            "--lam0",
-            str(simulator.lam0),
-            "--seed",
-            str(config["seeds"]["mcmc"]),
-            "--n-chains",
-            str(mcmc["chains"]),
-            "--cores",
-            str(mcmc["cores"]),
-            "--burn-in",
-            str(mcmc["burn_in"]),
-            "--n-samples",
-            str(mcmc["retained_per_chain"]),
-            "--max-retained",
-            str(mcmc["max_retained"]),
-            "--n-pooled",
-            str(mcmc["pooled_draws"]),
-        ],
-        check=True,
-        cwd=ROOT,
-    )
-
+        detections = data["D"]
+    # Canonical rounding is performed once in prepare, never only for R.
+    if not np.isfinite(detections).all() or np.any(detections < 0) or np.any(detections != np.rint(detections)):
+        raise ValueError("rerun prepare to supply canonical integer detections to all methods")
+    expected = {"observation_length":100,"latent":"ou","k_m":28,"k_w":12,"lam0":300.0,"phi":.95,"sigma":.08,"mean_kind":"smooth","observation":"poisson"}
+    if any(config["simulator"].get(k) != v for k,v in expected.items()):
+        raise ValueError("this recipe must match the frozen baseline simulator profile")
+    directory = OUTPUT / "reference_contract"
+    write_contract(directory, detections, dataset_id="swiss_t100",
+                   observed_start=date.fromisoformat(str(config["evaluation"]["start_date"])),
+                   provenance={"recipe":"04_swiss_application","profile":"fresh Experiment01 checkpoints; separate from archived-checkpoint campaign"})
+    settings = config["mcmc"]
+    command = [rscript,"--vanilla",str(R_RUNNER),"--repo-root",str(ROOT),
+               "--manifest",str(directory/"manifest.json"),"--output-dir",str(OUTPUT/"mcmc"),
+               "--seed",str(config["seeds"]["mcmc"])]
+    for argument,key in [("chains","chains"),("cores","cores"),("warmup","warmup"),
+                         ("block","block"),("max-retained","max_retained"),
+                         ("max-seconds","max_seconds"),("boost-i","boost_I")]:
+        command += ["--"+argument,str(settings[key])]
+    subprocess.run(command,check=True,cwd=ROOT)
 
 if __name__ == "__main__":
     main()
