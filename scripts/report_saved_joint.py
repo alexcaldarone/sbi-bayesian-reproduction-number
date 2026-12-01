@@ -31,6 +31,7 @@ for method,path in paths.items():
   q=np.quantile(s[key],[.05,.5,.95]);rows.append({'method':method,'parameter':key,'draws':len(s[key]),'q05':q[0],'median':q[1],'q95':q[2],
     'phi_below_0_82':float(np.mean(s['phi']<.82)),'origin':'recomputed from archived Swiss draws', 'outside_prior_fraction':float(np.mean((s[key] < (.8 if key=='phi' else .03)) | (s[key] > (.99 if key=='phi' else .25))))})
  provenance[method]={'Swiss_draws':str(path),'Swiss_draws_sha256':hash_file(root/path)}
+ provenance[method]['swiss_phi_sigma_pearson_correlation'] = float(np.corrcoef(s['phi'], s['sigma'])[0, 1])
  if method=='cfm':
   raw=load_ch_window(root/'data/raw/COVID19Cases_geoRegion_July14.csv',date(2020,8,31),100)
   smoothed,label=stl_smooth(raw)
@@ -63,6 +64,15 @@ for method,run,filename in [('bayesflow',bf_run,'sbc_ou_li_metrics.json'),('cfm'
    'n_test':200,'n_post':2000 if method=='bayesflow' else 1000,'origin':'archived summary','source':str(source)})
  metrics.append({'method':method,'target':'log1p_I','rmse':None,'coverage90':None,'ks_distance':None,
     'n_test':200,'n_post':2000 if method=='bayesflow' else 1000,'origin':'unavailable; no raw infection test draws','source':str(source)})
+# The joint-prior simulation retries trajectories at fixed hyperparameters.
+quality_source = cfm_run / 'flow_matching_metrics.json'
+quality = json.loads((root / quality_source).read_text())['simulation_quality']
+provenance['cfm']['simulation_quality'] = {
+    'source': str(quality_source),
+    'sha256': hash_file(root / quality_source),
+    'training': quality['training'],
+    'paired_t100': quality['paired_t100'],
+}
 pd.DataFrame(metrics).to_csv(out/'simulation_evidence.csv',index=False)
 # Independently reproduce the BayesFlow L errors/coverage from available test draws.
 raw_path=root/bf_run/'posterior_test_raw.npz';raw=np.load(raw_path)

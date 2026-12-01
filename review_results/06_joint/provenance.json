@@ -2,6 +2,7 @@
   "bayesflow": {
     "Swiss_draws": "results/paper_artifacts/cache/bayesflow_real_samples_2026-07-14-1600-sbi-ou-li-smooth-7084000.npz",
     "Swiss_draws_sha256": "0ef213e78bfbb0d6cd421fc609c94f84f6f477cd61bb7a5b479af931c4892cec",
+    "swiss_phi_sigma_pearson_correlation": -0.4834314203817855,
     "input_limitation": "Swiss cache contains no detection array; historical Python STL profile inferred from generation code, not independently hash-verifiable from this cache.",
     "summary_source": "results/2026-07-14-1600-sbi-ou-li-smooth-7084000/sbc_ou_li_metrics.json",
     "summary_sha256": "bb2e89eb78c55ec6b6607b45e5fbe76da78962985aec359b4f465263da8abdf5",
@@ -23,6 +24,7 @@
   "cfm": {
     "Swiss_draws": "results/2026-08-07-1101-flow-matching-ou-li-infer-phi_sigma-9966452/posterior_real_D.npz",
     "Swiss_draws_sha256": "cfabc034b9300a246de7224fc8709babd0f0c8f45fcb81b6f554ecffdcad7fd1",
+    "swiss_phi_sigma_pearson_correlation": -0.4814833467697913,
     "preprocessing_max_difference_from_current_unrounded_STL": 0.00537109375,
     "detections_fractional": true,
     "stored_D_sha256": "c890de38733fa9d4f3c55c6875f0d057c4ed911aefde6bf5e5611c8e101ab7f3",
@@ -34,7 +36,25 @@
     "mean_kind": "smooth",
     "lam0": 300.0,
     "test_set": "archived 200-case held-out joint-prior T=100 evaluation; methods are not asserted to share identical test cases",
-    "n_post": 1000
+    "n_post": 1000,
+    "simulation_quality": {
+      "source": "results/2026-08-07-1101-flow-matching-ou-li-infer-phi_sigma-9966452/flow_matching_metrics.json",
+      "sha256": "2dd330274f6e1f74bdceda491b334a5ec5b799a5ba109c2a377070b6d76547c9",
+      "training": {
+        "n_trajectories": 100000,
+        "mean_resample_attempts": 0.10356,
+        "max_resample_attempts": 11,
+        "residual_degenerate_count": 0,
+        "residual_degenerate_fraction": 0.0
+      },
+      "paired_t100": {
+        "n_trajectories": 200,
+        "mean_resample_attempts": 0.06,
+        "max_resample_attempts": 2,
+        "residual_degenerate_count": 0,
+        "residual_degenerate_fraction": 0.0
+      }
+    }
   },
   "decisions": {
     "boundary_region": "phi < 0.82; threshold fixed before this analysis",
