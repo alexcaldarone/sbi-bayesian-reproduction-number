@@ -1,0 +1,14 @@
+\begin{table}[ht!]
+\centering\small
+\begin{tabular}{lrrrrrl}
+\toprule
+Data set & $I$ updates & Retained & Minutes & Max $\widehat R$ & Min ESS & Qualified \\
+\midrule
+Case 099 & 1 & 100,000 & 19.29 & 1.0339 & 163.5 & No \\
+Case 099 & 5 & 90,000 & 41.10 & 1.0082 & 439.5 & Yes \\
+Case 099 & 10 & 60,000 & 45.71 & 1.0091 & 437.4 & Yes \\
+\bottomrule
+\end{tabular}
+\caption{Global-reference pilot on four parallel CPU chains (Apple M4). Retained iterations are per chain, following 2,000 warm-up iterations. Minimum ESS is the minimum of bulk and tail ESS across all non-deterministic reported coordinates. Time includes sampling and diagnostic overhead; failed fits remain visible. Dashes indicate undefined diagnostics, which fail qualification.}
+\label{tab:reference-pilot}
+\end{table}

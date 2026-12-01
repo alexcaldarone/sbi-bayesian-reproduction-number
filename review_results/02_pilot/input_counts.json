@@ -1,0 +1,46 @@
+[
+  {
+    "dataset": "baseline_086",
+    "T": 100,
+    "total_detections": 2108,
+    "minimum": 0,
+    "maximum": 61,
+    "zero_days": 1,
+    "latent_I_minimum": 0,
+    "latent_I_maximum": 208,
+    "latent_I_zero_days": 1,
+    "latent_I_below5_days": 23
+  },
+  {
+    "dataset": "baseline_099",
+    "T": 100,
+    "total_detections": 121901,
+    "minimum": 111,
+    "maximum": 3042,
+    "zero_days": 0,
+    "latent_I_minimum": 89,
+    "latent_I_maximum": 3403,
+    "latent_I_zero_days": 0,
+    "latent_I_below5_days": 0
+  },
+  {
+    "dataset": "baseline_143",
+    "T": 100,
+    "total_detections": 26290509,
+    "minimum": 553,
+    "maximum": 1086189,
+    "zero_days": 0,
+    "latent_I_minimum": 247,
+    "latent_I_maximum": 1520289,
+    "latent_I_zero_days": 0,
+    "latent_I_below5_days": 0
+  },
+  {
+    "dataset": "swiss",
+    "T": 100,
+    "total_detections": 322491,
+    "minimum": 257,
+    "maximum": 8161,
+    "zero_days": 0
+  }
+]

@@ -1,0 +1,9 @@
+{
+  "cpu": "Apple M4",
+  "physical_logical_cores_reported": 10,
+  "available_memory_bytes": 34359738368,
+  "cores_used": 4,
+  "blas_threads_per_process": 1,
+  "platform": "macOS-15.7.3-arm64-arm-64bit-Mach-O",
+  "scope": "pilot and subsequent local campaign; archived horizon timings retain GPU provenance"
+}

@@ -1,0 +1,86 @@
+[
+  {
+    "path": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/review_20261129/pilot/baseline_099_boost5/chain_1.rds",
+    "bytes": 182886072,
+    "sha256": "5b2c8618bbdd6d4da230e4d669e1a913c316a5ebe007720c47b54f324178c4a8",
+    "md5": "971d8de686fb98c5d64009103b9d42e9"
+  },
+  {
+    "path": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/review_20261129/pilot/baseline_099_boost5/chain_2.rds",
+    "bytes": 182886072,
+    "sha256": "88be287ee8295c2059771fc1e177404fde605eb3ac2cfb30451e9c1e915f7f88",
+    "md5": "43d103047ada832066042711679b2048"
+  },
+  {
+    "path": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/review_20261129/pilot/baseline_099_boost5/chain_3.rds",
+    "bytes": 182886072,
+    "sha256": "5612c87c4346390ddad36a5c188fdf0c1640ce99cd9f144ab921f8b7b6333c94",
+    "md5": "ba91c832e1c9e8eee005c1fc6727c8f9"
+  },
+  {
+    "path": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/review_20261129/pilot/baseline_099_boost5/chain_4.rds",
+    "bytes": 182886072,
+    "sha256": "401cfb4f2436b8d08e85f9854cef7c3ef46d141b525fa9547d1ce51e88bf9900",
+    "md5": "c13359703d18251e34d0e4533ea23eb6"
+  },
+  {
+    "path": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/review_20261129/pilot/baseline_099_boost5/chain_diagnostics.csv",
+    "bytes": 17251,
+    "sha256": "1ed4a6554b831f40fb0d727cf660fa805c4c42cf29d3b46e716fff80943698b9",
+    "md5": "7a2b852e939da0db4304a8bfc60aa935"
+  },
+  {
+    "path": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/review_20261129/pilot/baseline_099_boost5/chain_summary.csv",
+    "bytes": 333,
+    "sha256": "3ec150870fbf866dd04f81c95ba9d3aa1a011a1cfd52d3845547214595a8fed1",
+    "md5": "4d67a07ca6ed14ff7b37b86e80d6782f"
+  },
+  {
+    "path": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/review_20261129/pilot/baseline_099_boost5/completed.flag",
+    "bytes": 19,
+    "sha256": "c4787d2663f05e7aefedba2f81cff57b7ac3479c3803c8784088d38e462e30a2",
+    "md5": "5a6ebfe0ca1b6376550fee6b2d05ecb8"
+  },
+  {
+    "path": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/review_20261129/pilot/baseline_099_boost5/config.rds",
+    "bytes": 362,
+    "sha256": "793335e2567d4cc3f0b1c4382ba3da8212a16840bc603cf3b677563576377199",
+    "md5": "b96f26a09593fb8513e682a021d7972c"
+  },
+  {
+    "path": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/review_20261129/pilot/baseline_099_boost5/diagnostics_passed.flag",
+    "bytes": 10,
+    "sha256": "f1734a68232317c6dc71cbf33eb5858bf56b703bc1aafd29b7ba4cf893da3f70",
+    "md5": "acf64fa8920d96964bc3a5b8ae8f8cb8"
+  },
+  {
+    "path": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/review_20261129/pilot/baseline_099_boost5/elapsed.rds",
+    "bytes": 39,
+    "sha256": "cadbe37fa5a4902930a7071316302061634acedd898a434f652f628b33f17d61",
+    "md5": "19b68a2d55aab06812f7c82154e48de1"
+  },
+  {
+    "path": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/review_20261129/pilot/baseline_099_boost5/metadata.json",
+    "bytes": 1837,
+    "sha256": "55e09a4a886e0803a424c5ab7be25990805ef775a89b01c89db1513567c4167b",
+    "md5": "b5b9b1ec34035b60c88ba56fcbbb9d04"
+  },
+  {
+    "path": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/review_20261129/pilot/baseline_099_boost5/posterior_I.csv.gz",
+    "bytes": 440284,
+    "sha256": "447f65d797de8b495d56b26dfe522219fb938a6fe468ee770853a372cd8c391b",
+    "md5": "17fca36a0e7452f596fd72ac68132fd8"
+  },
+  {
+    "path": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/review_20261129/pilot/baseline_099_boost5/posterior_L.csv.gz",
+    "bytes": 2135830,
+    "sha256": "6524c86f17c5e89bde0b8af997f958fb042ede66fe7591b962f39ff75848ecb2",
+    "md5": "42ceaf5cf9195eeb61b1c712782ed222"
+  },
+  {
+    "path": "/Users/alexcaldarone/university/sbi-bayesian-reproduction-number/results/review_20261129/pilot/baseline_099_boost5/quantiles_all_retained.csv",
+    "bytes": 40790,
+    "sha256": "4b0be1e0cfb673ee992db97b931891c23baf60530f2a1205b4e1b82b0bfe772a",
+    "md5": "e64f3d69bff34cbfbc4b2d5526efe86c"
+  }
+]
