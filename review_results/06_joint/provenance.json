@@ -1,0 +1,103 @@
+{
+  "bayesflow": {
+    "Swiss_draws": "results/paper_artifacts/cache/bayesflow_real_samples_2026-07-14-1600-sbi-ou-li-smooth-7084000.npz",
+    "Swiss_draws_sha256": "0ef213e78bfbb0d6cd421fc609c94f84f6f477cd61bb7a5b479af931c4892cec",
+    "swiss_phi_sigma_pearson_correlation": -0.4834314203817855,
+    "input_limitation": "Swiss cache contains no detection array; historical Python STL profile inferred from generation code, not independently hash-verifiable from this cache.",
+    "summary_source": "results/2026-07-14-1600-sbi-ou-li-smooth-7084000/sbc_ou_li_metrics.json",
+    "summary_sha256": "bb2e89eb78c55ec6b6607b45e5fbe76da78962985aec359b4f465263da8abdf5",
+    "config_sha256": "71ae0f30e604f8d02fdc3b4766eec9faa8eafecb2ddf4889e66b080699ee668c",
+    "checkpoint": "results/2026-07-14-1600-sbi-ou-li-smooth-7084000/checkpoints/posterior.pkl",
+    "checkpoint_sha256": "12e06bfe34a8c153056924ccf4b10a863aeb82dc6607c0ab733f201c90f7d201",
+    "mean_kind": "smooth",
+    "lam0": 300.0,
+    "test_set": "archived 200-case held-out joint-prior T=100 evaluation; methods are not asserted to share identical test cases",
+    "n_post": 2000,
+    "raw_L_validation": {
+      "rmse_median": 0.16286660730838776,
+      "coverage90": 0.9040944881889764,
+      "origin": "recomputed from raw BayesFlow L draws",
+      "source": "results/2026-07-14-1600-sbi-ou-li-smooth-7084000/posterior_test_raw.npz",
+      "sha256": "cbd1f148d4ac874e4291adaa75c694ef1cc84d5f1033acc079727add251d9f4c"
+    }
+  },
+  "cfm": {
+    "Swiss_draws": "results/2026-08-07-1101-flow-matching-ou-li-infer-phi_sigma-9966452/posterior_real_D.npz",
+    "Swiss_draws_sha256": "cfabc034b9300a246de7224fc8709babd0f0c8f45fcb81b6f554ecffdcad7fd1",
+    "swiss_phi_sigma_pearson_correlation": -0.4814833467697913,
+    "preprocessing_max_difference_from_current_unrounded_STL": 0.00537109375,
+    "detections_fractional": true,
+    "stored_D_sha256": "c890de38733fa9d4f3c55c6875f0d057c4ed911aefde6bf5e5611c8e101ab7f3",
+    "summary_source": "results/2026-08-07-1101-flow-matching-ou-li-infer-phi_sigma-9966452/paired_t100/flow_matching_metrics.json",
+    "summary_sha256": "3675635bc03ab4d070d443e6306a38f078b93f95e615044fd4dce4b1fa03ed03",
+    "config_sha256": "4464ff09f56755a8f83e06d1b418a9d5f3bd5103194b97549bfbd4ea161902e5",
+    "checkpoint": "results/2026-08-07-1101-flow-matching-ou-li-infer-phi_sigma-9966452/checkpoints/flow_matching_li.pt",
+    "checkpoint_sha256": "322ce23c13b88f46b914be4cdebd968c83c9efaa21e07c91d6949b7e044a60bd",
+    "mean_kind": "smooth",
+    "lam0": 300.0,
+    "test_set": "archived 200-case held-out joint-prior T=100 evaluation; methods are not asserted to share identical test cases",
+    "n_post": 1000,
+    "simulation_quality": {
+      "source": "results/2026-08-07-1101-flow-matching-ou-li-infer-phi_sigma-9966452/flow_matching_metrics.json",
+      "sha256": "2dd330274f6e1f74bdceda491b334a5ec5b799a5ba109c2a377070b6d76547c9",
+      "training": {
+        "n_trajectories": 100000,
+        "mean_resample_attempts": 0.10356,
+        "max_resample_attempts": 11,
+        "residual_degenerate_count": 0,
+        "residual_degenerate_fraction": 0.0
+      },
+      "paired_t100": {
+        "n_trajectories": 200,
+        "mean_resample_attempts": 0.06,
+        "max_resample_attempts": 2,
+        "residual_degenerate_count": 0,
+        "residual_degenerate_fraction": 0.0
+      }
+    }
+  },
+  "decisions": {
+    "boundary_region": "phi < 0.82; threshold fixed before this analysis",
+    "prior": {
+      "phi": "Uniform(0.80,0.99)",
+      "sigma": "LogUniform(0.03,0.25)"
+    },
+    "archived_profile": "T=100 observations 2020-08-31 through 2020-12-08; Python unrounded STL, smooth mean, lambda0=300. Separate from the rounded fixed-parameter campaign.",
+    "limits": "No hierarchical MCMC, wider-prior sensitivity experiment or retraining. Boundary mass diagnoses proximity; it does not measure sensitivity to changing the prior.",
+    "log1p_I_errors": "Unavailable; cannot transform raw-I RMSE into log1p-I RMSE."
+  },
+  "joint_density_contours": {
+    "estimator": "Gaussian-smoothed histogram with reflecting prior boundaries",
+    "bins_per_dimension": 128,
+    "bandwidth_phi_sigma": [
+      0.01257368829101324,
+      0.010635792277753353
+    ],
+    "coordinate_scale": [
+      "phi",
+      "sigma"
+    ],
+    "grid_mass_checks": [
+      {
+        "method": "bayesflow",
+        "nominal_mass": 0.9,
+        "enclosed_grid_mass": 0.9000015033276099
+      },
+      {
+        "method": "bayesflow",
+        "nominal_mass": 0.5,
+        "enclosed_grid_mass": 0.5000032544444478
+      },
+      {
+        "method": "cfm",
+        "nominal_mass": 0.9,
+        "enclosed_grid_mass": 0.9000108114979786
+      },
+      {
+        "method": "cfm",
+        "nominal_mass": 0.5,
+        "enclosed_grid_mass": 0.500142109896567
+      }
+    ]
+  }
+}

@@ -1,0 +1,11 @@
+method,target,rmse,coverage90,ks_distance,n_test,n_post,origin,source
+bayesflow,L,0.16286660730838776,0.9040944881889764,0.00703937007874017,200,2000,archived summary,results/2026-07-14-1600-sbi-ou-li-smooth-7084000/sbc_ou_li_metrics.json
+bayesflow,I,21140.875,0.9093700787401574,0.030874015748031496,200,2000,archived summary,results/2026-07-14-1600-sbi-ou-li-smooth-7084000/sbc_ou_li_metrics.json
+bayesflow,phi,0.04343482153862115,0.815,0.11050000000000004,200,2000,archived summary,results/2026-07-14-1600-sbi-ou-li-smooth-7084000/sbc_ou_li_metrics.json
+bayesflow,sigma,0.030233377758179695,0.835,0.09550000000000003,200,2000,archived summary,results/2026-07-14-1600-sbi-ou-li-smooth-7084000/sbc_ou_li_metrics.json
+bayesflow,log1p_I,,,,200,2000,unavailable; no raw infection test draws,results/2026-07-14-1600-sbi-ou-li-smooth-7084000/sbc_ou_li_metrics.json
+cfm,L,0.14302515983581543,0.8587007874015748,0.03255118110236219,200,1000,archived summary,results/2026-08-07-1101-flow-matching-ou-li-infer-phi_sigma-9966452/paired_t100/flow_matching_metrics.json
+cfm,I,34782.0390625,0.8840157480314961,0.06919685039370083,200,1000,archived summary,results/2026-08-07-1101-flow-matching-ou-li-infer-phi_sigma-9966452/paired_t100/flow_matching_metrics.json
+cfm,phi,0.04329026681344305,0.895,0.07100000000000001,200,1000,archived summary,results/2026-08-07-1101-flow-matching-ou-li-infer-phi_sigma-9966452/paired_t100/flow_matching_metrics.json
+cfm,sigma,0.0330798731795514,0.825,0.20899999999999996,200,1000,archived summary,results/2026-08-07-1101-flow-matching-ou-li-infer-phi_sigma-9966452/paired_t100/flow_matching_metrics.json
+cfm,log1p_I,,,,200,1000,unavailable; no raw infection test draws,results/2026-08-07-1101-flow-matching-ou-li-infer-phi_sigma-9966452/paired_t100/flow_matching_metrics.json

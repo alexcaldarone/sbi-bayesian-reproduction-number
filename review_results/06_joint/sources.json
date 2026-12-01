@@ -1,0 +1,10 @@
+{
+  "bayesflow": {
+    "run": "results/2026-07-14-1600-sbi-ou-li-smooth-7084000",
+    "swiss_draws": "results/paper_artifacts/cache/bayesflow_real_samples_2026-07-14-1600-sbi-ou-li-smooth-7084000.npz"
+  },
+  "cfm": {
+    "run": "results/2026-08-07-1101-flow-matching-ou-li-infer-phi_sigma-9966452",
+    "swiss_draws": "results/2026-08-07-1101-flow-matching-ou-li-infer-phi_sigma-9966452/posterior_real_D.npz"
+  }
+}
