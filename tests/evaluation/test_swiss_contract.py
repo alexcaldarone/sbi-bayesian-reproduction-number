@@ -47,3 +47,30 @@ def test_swiss_summary_rejects_unqualified_and_simulated_reference(recipe,tmp_pa
         (reference/'metadata.json').write_text(json.dumps(metadata))
         with pytest.raises(ValueError,match='dataset-specific and diagnostically qualified'):
             recipe['summarize'](recipe['load_config'](),tmp_path)
+
+
+def test_fixed_swiss_report_windows_and_reference_status(tmp_path):
+    report = runpy.run_path(str(ROOT / 'scripts/report_matched_swiss.py'))
+    manifest = json.loads((ROOT / 'review_results/inputs/swiss/manifest.json').read_text())
+    dates = report['swiss_dates'](manifest)
+    quantiles = np.broadcast_to(np.arange(5)[:, None], (5, 127)).copy()
+    quantiles[3:, -14:] += 5
+    posterior = {'R': quantiles, 'I': quantiles}
+    rows, daily = report['summarize']({'cfm': posterior}, dates)
+    assert len(daily) == 254
+    for target, expected in [('R', [99, 14, 85]), ('I', [127, 14, 113])]:
+        regions = rows.loc[rows.target == target].set_index('region')
+        assert regions.days.tolist() == expected
+        assert regions.loc['final14', 'width90'] == 7
+        assert regions.loc['preceding', 'width90'] == 2
+    assert rows.rms_median_difference.isna().all()
+    output = tmp_path / 'table.tex'
+    report['write_table'](rows, output)
+    assert 'Final 14 days' in output.read_text()
+    assert 'RMS median difference' not in output.read_text()
+
+    rows, _ = report['summarize']({'cfm': posterior, 'mcmc': posterior}, dates)
+    np.testing.assert_allclose(rows.loc[rows.method == 'cfm', 'interval_iou90'], 1)
+    report['write_table'](rows, output)
+    assert 'RMS median difference' in output.read_text()
+    assert '100.0' in output.read_text()

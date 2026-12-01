@@ -1,0 +1,32 @@
+{
+  "reference_passed": false,
+  "all_coordinates": 254,
+  "failing_coordinates": 45,
+  "failing_by_type": {
+    "L_": 24,
+    "log1p_I_": 21
+  },
+  "failing_final14": 16,
+  "rhat_failed": 35,
+  "ess_bulk_failed": 30,
+  "ess_tail_failed": 8,
+  "worst_rhat": {
+    "variable": "log1p_I_126",
+    "rhat": 1.07060443114542
+  },
+  "lowest_bulk_ess": {
+    "variable": "log1p_I_126",
+    "ess_bulk": 58.4509470244372
+  },
+  "lowest_tail_ess": {
+    "variable": "L_126",
+    "ess_tail": 181.272609781989
+  },
+  "daily_quantiles_verified": 3810,
+  "regional_rows_verified": 18,
+  "methods": [
+    "bayesflow",
+    "cfm",
+    "transformer"
+  ]
+}

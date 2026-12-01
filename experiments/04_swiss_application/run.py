@@ -54,6 +54,8 @@ def prepare(config: dict, output: Path) -> None:
     start = date.fromisoformat(str(config["evaluation"]["start_date"]))
     raw = load_ch_window(SWISS_DATA, start, T=simulator.observation_length)
     smoothed, method = stl_smooth(raw, period=7)
+    if method != "STL":
+        raise RuntimeError("Swiss preprocessing requires statsmodels STL; no fallback profile")
     output.mkdir(parents=True, exist_ok=True)
     canonical = np.rint(np.maximum(smoothed.numpy().astype(np.float64), 0))
     np.savez_compressed(output / "swiss_observations.npz", raw=raw.numpy(), D=canonical)

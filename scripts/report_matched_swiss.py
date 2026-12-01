@@ -1,90 +1,191 @@
-"""Build the Swiss artifact only from dataset-specific, input-matched posteriors."""
+"""Report fixed-parameter posteriors on the frozen Swiss detections."""
 import argparse
-import hashlib
+from datetime import date, timedelta
 import json
-from datetime import date
 from pathlib import Path
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import matplotlib.pyplot as plt
-from sbi_bayesianreproductionnumber.evaluation.publication import apply_publication_style, METHOD_ORDER, method_line_style, format_date_axis, save_pdf
+
+from sbi_bayesianreproductionnumber.evaluation.publication import (
+    METHOD_ORDER, apply_publication_style, format_date_axis, method_line_style, save_pdf,
+)
 from sbi_bayesianreproductionnumber.evaluation.reference_contract import file_hashes
 
-p=argparse.ArgumentParser();p.add_argument('--manifest',type=Path,default=Path('review_results/inputs/swiss/manifest.json'))
-p.add_argument('--neural-root',type=Path,required=True);p.add_argument('--reference',type=Path)
-p.add_argument('--output',type=Path,default=Path('review_results/04_swiss'))
-a=p.parse_args();out=a.output;out.mkdir(parents=True,exist_ok=True)
-m=json.loads(a.manifest.read_text());assert m['dataset_id']=='swiss' and m['T']==100
-assert (m['observation_dates'][0],m['observation_dates'][-1])==('2020-08-31','2020-12-08')
-assert (m['latent_dates'][0],m['latent_dates'][-1])==('2020-08-03','2020-12-07')
-sha=file_hashes(a.manifest)['sha256'];dates=np.array([date.fromisoformat(s) for s in m['latent_dates']])
-curves={};provenance={'manifest':m,'manifest_sha256':sha,'methods':{},'reference_status':'unavailable'}
-for method in METHOD_ORDER[:-1]:
- folder=a.neural_root/'swiss'/method;meta=json.loads((folder/'metadata.json').read_text())
- assert meta['dataset']=='swiss' and meta['method']==method and meta['contract']['manifest_sha256']==sha
- assert meta['contract']['checkpoint_sha256']==m['checkpoints'][method]['sha256']
- assert meta['contract']['n_draws']==2000 and meta['archive_sha256']==file_hashes(folder/'draws.npz')['sha256']
- d=np.load(folder/'draws.npz');assert d['L'].shape==d['I'].shape==(2000,127)
- curves[method]={target:np.quantile(values,[.025,.05,.5,.95,.975],axis=0) for target,values in [('R',np.exp(d['L'])),('I',d['I'])]}
- provenance['methods'][method]=meta
-if a.reference is not None:
- meta=json.loads((a.reference/'metadata.json').read_text())
- if not meta.get('passed') or meta['dataset']!='swiss':raise ValueError('a completed or simulated fit is not a qualified Swiss reference')
- assert meta['config']['manifest_md5']==file_hashes(a.manifest)['md5']
- assert (a.reference/'diagnostics_passed.flag').exists()
- provenance['reference_quantiles_sha256']=file_hashes(a.reference/'quantiles_all_retained.csv')['sha256']
- table=pd.read_csv(a.reference/'quantiles_all_retained.csv')
- curves['mcmc']={}
- for target in ('R','I'):
-  t=table[table.target==target].sort_values('index');assert t['index'].tolist()==list(range(127))
-  curves['mcmc'][target]=t[['q025','q05','q50','q95','q975']].to_numpy().T
- provenance['methods']['mcmc']=meta;provenance['reference_status']='qualified Swiss posterior'
-rows=[];quantile_rows=[]
-for method,q in curves.items():
- for target in ('R','I'):
-  window=dates>=date(2020,8,31) if target=='R' else np.ones(127,dtype=bool)
-  for region,mask in [('whole',window),('final14',window&(np.arange(127)>=113)),('preceding',window&(np.arange(127)<113))]:
-   own=q[target][:,mask]
-   row={'method':method,'target':target,'region':region,'days':int(mask.sum()),
-     'width90':float(np.mean(own[3]-own[1])),'width95':float(np.mean(own[4]-own[0])),
-     'rms_median_difference':None,'mean_absolute_median_difference':None,'interval_iou90':None}
-   if 'mcmc' in curves and method!='mcmc':
-    ref=curves['mcmc'][target][:,mask];difference=own[2]-ref[2]
-    intersection=np.maximum(0,np.minimum(own[3],ref[3])-np.maximum(own[1],ref[1]))
-    union=np.maximum(own[3],ref[3])-np.minimum(own[1],ref[1]);overlap=np.ones_like(union)
-    np.divide(intersection,union,out=overlap,where=union>0)
-    row.update(rms_median_difference=float(np.sqrt(np.mean(difference**2))),mean_absolute_median_difference=float(np.mean(np.abs(difference))),interval_iou90=float(np.mean(overlap)))
-   rows.append(row)
-  for i,day in enumerate(dates):quantile_rows.append({'method':method,'target':target,'date':str(day),**dict(zip(('q025','q05','q50','q95','q975'),q[target][:,i]))})
-pd.DataFrame(rows).to_csv(out/'swiss_comparison.csv',index=False)
-pd.DataFrame(quantile_rows).to_csv(out/'swiss_quantiles.csv',index=False)
-provenance['interpretation']='Agreement between inference methods under fixed parameters; no real-data ground truth or accuracy claim.'
-provenance['interval_overlap_definition']='Mean intersection/union length of paired central 90% intervals; identical zero-width intervals have overlap1.'
-provenance['historical_reference']='Simulated-replicate quantile summaries are never accepted by this pipeline.'
-(out/'provenance.json').write_text(json.dumps(provenance,indent=2)+'\n')
-apply_publication_style();fig,axes=plt.subplots(1,2,figsize=(7.2,3.4),layout='constrained')
-labels={'bayesflow':'BayesFlow','transformer':'Transformer','cfm':'CFM','mcmc':'MCMC'}
-for method in METHOD_ORDER:
- if method not in curves:continue
- for ax,target in zip(axes,('R','I')):
-  mask=dates>=date(2020,8,31) if target=='R' else np.ones(127,dtype=bool)
-  q=curves[method][target];style=method_line_style(method)
-  ax.plot(dates[mask],q[2,mask],label=labels[method],**style)
-  if method=='mcmc':
-   ax.plot(dates[mask],q[1,mask],**dict(style,linewidth=.8));ax.plot(dates[mask],q[3,mask],**dict(style,linewidth=.8))
-  else:ax.fill_between(dates[mask],q[1,mask],q[3,mask],color=style['color'],alpha=.12)
-for ax,label in zip(axes,('Reproduction number','Infections')):
- ax.set(ylabel=label);format_date_axis(ax);ax.axvspan(date(2020,11,24),date(2020,12,7),color='#aaaaaa',alpha=.08)
-axes[0].legend(ncol=2);save_pdf(fig,out/'swiss_matched_two_panels.pdf')
-lines=[r'\begin{table}[ht!]',r'\centering\small',r'\begin{tabular}{llrrr}',r'\toprule',r'Target & Estimator & RMS median difference & Interval overlap & 90\% width \\',r'\midrule']
-for target in ('R','I'):
- for method in METHOD_ORDER:
-  selected=[r for r in rows if r['method']==method and r['target']==target and r['region']=='whole']
-  if not selected:continue
-  r=selected[0];diff='--' if r['rms_median_difference'] is None else f'{r["rms_median_difference"]:.3f}'
-  overlap='--' if r['interval_iou90'] is None else f'{100*r["interval_iou90"]:.1f}\\%'
-  lines.append(f'${target}$ & {labels[method]} & {diff} & {overlap} & {r["width90"]:.3f}'+r' \\')
-lines+=[r'\bottomrule',r'\end{tabular}',r'\caption{Swiss posterior summaries on canonical rounded STL inputs. Reproduction numbers use 99 days (31 August--7 December); infections use 127 days (3 August--7 December). Median differences and interval intersection-over-union measure agreement with a qualified Swiss reference, not accuracy against real-data truth. Dashes denote unavailable comparisons or the reference itself.}',r'\label{tab:swiss-comparison}',r'\end{table}']
-(out/'swiss_table.tex').write_text('\n'.join(lines)+'\n')
-print(pd.DataFrame(rows).to_string(index=False));print(provenance['reference_status'])
+
+LEVELS = np.array([.025, .05, .50, .95, .975])
+QUANTILES = ['q025', 'q05', 'q50', 'q95', 'q975']
+METHOD_NAMES = {'bayesflow': 'BayesFlow CNN–LSTM', 'transformer': 'BayesFlow Transformer',
+                'cfm': 'CFM', 'mcmc': 'MCMC'}
+TARGET_LABELS = {'R': r'$R_{e,t}$', 'I': r'$I_t$'}
+
+
+def swiss_dates(manifest):
+    first = date(2020, 8, 31)
+    observations = [first + timedelta(days=i) for i in range(100)]
+    latent = [first + timedelta(days=i - 28) for i in range(127)]
+    if (manifest['dataset_id'] != 'swiss' or manifest['T'] != len(observations)
+            or manifest['observation_dates'] != list(map(str, observations))
+            or manifest['latent_dates'] != list(map(str, latent))):
+        raise ValueError('Expected the complete fixed-parameter Swiss calendar')
+    return np.array(latent)
+
+
+def neural_quantiles(folder, method, manifest, manifest_hash):
+    metadata = json.loads((folder / 'metadata.json').read_text())
+    contract = metadata['contract']
+    archive = folder / 'draws.npz'
+    if (metadata['dataset'] != 'swiss' or metadata['method'] != method
+            or contract['manifest_sha256'] != manifest_hash or contract['n_draws'] != 2000
+            or contract['checkpoint_sha256'] != manifest['checkpoints'][method]['sha256']
+            or file_hashes(archive)['sha256'] != metadata['archive_sha256']):
+        raise ValueError(f'{method} archive differs from its Swiss input or checkpoint contract')
+    with np.load(archive) as draws:
+        if any(draws[key].shape != (2000, 127) for key in ('I', 'L')):
+            raise ValueError(f'{method} archive has incomplete trajectories')
+        values = {'R': np.exp(draws['L'].astype(float)), 'I': draws['I']}
+        if any(np.any(~np.isfinite(x)) or np.any(x < 0) for x in values.values()):
+            raise ValueError(f'Invalid {method} posterior output')
+        return {k: np.quantile(x, LEVELS, axis=0) for k, x in values.items()}, metadata
+
+
+def reference_quantiles(folder, manifest_hash):
+    metadata = json.loads((folder / 'metadata.json').read_text())
+    if not (metadata['dataset'] == 'swiss' and metadata.get('completed') is True
+            and metadata.get('passed') is True and metadata.get('stop_reason') == 'diagnostics_passed'
+            and (folder / 'diagnostics_passed.flag').is_file()
+            and metadata['config']['manifest_md5'] == manifest_hash):
+        raise ValueError('The reference must be a qualified fit on the Swiss manifest')
+    path = folder / 'quantiles_all_retained.csv'
+    table = pd.read_csv(path)
+    curves = {}
+    for target in TARGET_LABELS:
+        rows = table.loc[table.target == target].sort_values('index')
+        if rows['index'].tolist() != list(range(127)):
+            raise ValueError(f'Incomplete Swiss reference coordinates for {target}')
+        values = rows[QUANTILES].to_numpy().T
+        if (not np.isfinite(values).all() or (values < 0).any()
+                or (np.diff(values, axis=0) < 0).any()):
+            raise ValueError(f'Invalid Swiss reference quantiles for {target}')
+        curves[target] = values
+    return curves, metadata, file_hashes(path)['sha256']
+
+
+def summarize(curves, dates):
+    rows = []
+    daily = []
+    for method, targets in curves.items():
+        for target, q in targets.items():
+            window = dates >= (date(2020, 8, 31) if target == 'R' else dates[0])
+            final = dates >= date(2020, 11, 24)
+            regions = {'whole': window, 'final14': window & final, 'preceding': window & ~final}
+            for region, mask in regions.items():
+                lo, hi = q[1, mask], q[3, mask]
+                row = dict(method=method, target=target, region=region, days=int(mask.sum()),
+                           width90=float(np.mean(hi - lo)), width95=float(np.mean(q[4, mask] - q[0, mask])),
+                           rms_median_difference=None, mean_absolute_median_difference=None, interval_iou90=None)
+                if method != 'mcmc' and 'mcmc' in curves:
+                    ref = curves['mcmc'][target][:, mask]
+                    diff = q[2, mask] - ref[2]
+                    intersection = np.maximum(0, np.minimum(hi, ref[3]) - np.maximum(lo, ref[1]))
+                    union = np.maximum(hi, ref[3]) - np.minimum(lo, ref[1])
+                    overlap = np.divide(intersection, union, out=np.ones_like(union, dtype=float), where=union > 0)
+                    row.update(rms_median_difference=float(np.sqrt(np.mean(diff**2))),
+                               mean_absolute_median_difference=float(np.mean(np.abs(diff))),
+                               interval_iou90=float(np.mean(overlap)))
+                rows.append(row)
+            for i, day in enumerate(dates):
+                daily.append(dict(method=method, target=target, date=str(day), **dict(zip(QUANTILES, q[:, i]))))
+    return pd.DataFrame(rows), pd.DataFrame(daily)
+
+
+def write_figure(curves, dates, path):
+    apply_publication_style()
+    fig, axes = plt.subplots(1, 2, figsize=(7.2, 3.4), layout='constrained')
+    for ax, target, label in zip(axes, TARGET_LABELS, ('Reproduction number', 'Infections')):
+        mask = dates >= (date(2020, 8, 31) if target == 'R' else dates[0])
+        for method, targets in curves.items():
+            q = targets[target][:, mask]
+            style = method_line_style(method)
+            ax.plot(dates[mask], q[2], label=METHOD_NAMES[method], **style)
+            if method == 'mcmc':
+                for edge in q[[1, 3]]:
+                    ax.plot(dates[mask], edge, **dict(style, linewidth=.8))
+            else:
+                ax.fill_between(dates[mask], q[1], q[3], color=style['color'], alpha=.12)
+        ax.set(ylabel=label)
+        format_date_axis(ax)
+        ax.axvspan(date(2020, 11, 24), dates[-1], color='#aaaaaa', alpha=.08)
+    axes[0].legend()
+    save_pdf(fig, path)
+
+
+def write_table(frame, path):
+    has_reference = 'mcmc' in frame.method.values
+    if has_reference:
+        headings = r'Target & Estimator & RMS median difference & 90\% overlap & 90\% width'
+        description = ('Differences are measured between posterior medians. Overlap is the mean '
+                       'intersection divided by union of the two daily intervals. The reference '
+                       'width uses all retained MCMC draws.')
+    else:
+        headings = 'Target & Estimator & All days & Preceding days & Final 14 days'
+        description = ('Columns give mean central 90\\% interval widths. The final 14 days run from '
+                       '24 November to 7 December. MCMC widths and agreement metrics are unavailable.')
+    lines = [r'\begin{table}[ht!]', r'\centering\small', r'\begin{tabular}{llrrr}',
+             r'\toprule', headings + r' \\', r'\midrule']
+    for target, target_label in TARGET_LABELS.items():
+        data = frame.loc[frame.target == target]
+        for method, group in data.groupby('method', sort=False):
+            summary = group.set_index('region')
+            whole = summary.loc['whole']
+            if has_reference:
+                diff = '--' if method == 'mcmc' else f'{whole.rms_median_difference:.3f}'
+                overlap = '--' if method == 'mcmc' else f'{100 * whole.interval_iou90:.1f}\\%'
+                cells = [diff, overlap, f'{whole.width90:.3f}']
+            else:
+                cells = [f'{summary.loc[window, "width90"]:,.3f}' for window in ('whole', 'preceding', 'final14')]
+            label = METHOD_NAMES[method].replace('–', '--')
+            lines.append(' & '.join([target_label, label, *cells]) + r' \\')
+    lines.extend([r'\bottomrule', r'\end{tabular}',
+                  r'\caption{Fixed-parameter Swiss posterior summaries. ' + description
+                  + ' Reproduction numbers cover 31 August--7 December (99 days), '
+                    'and infections cover 3 August--7 December (127 days).}',
+                  r'\label{tab:swiss-comparison}', r'\end{table}'])
+    path.write_text('\n'.join(lines) + '\n')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--manifest', type=Path, default=Path('review_results/inputs/swiss/manifest.json'))
+    parser.add_argument('--neural-root', type=Path, required=True)
+    parser.add_argument('--reference', type=Path, help='Directory containing a qualified Swiss reference')
+    parser.add_argument('--output', type=Path, default=Path('review_results/04_swiss'))
+    args = parser.parse_args()
+    manifest = json.loads(args.manifest.read_text())
+    hashes = file_hashes(args.manifest)
+    dates = swiss_dates(manifest)
+    curves = {}
+    methods = {}
+    provenance = dict(manifest=manifest, manifest_sha256=hashes['sha256'], methods=methods,
+                      reference_status='unavailable',
+                      interval_overlap_definition='Mean daily intersection/union of 90% intervals. Identical point intervals have overlap one.')
+    for method in METHOD_ORDER[:-1]:
+        folder = args.neural_root / 'swiss' / method
+        curves[method], methods[method] = neural_quantiles(folder, method, manifest, hashes['sha256'])
+    if args.reference:
+        curves['mcmc'], methods['mcmc'], quantile_hash = reference_quantiles(args.reference, hashes['md5'])
+        provenance.update(reference_status='qualified Swiss posterior', reference_quantiles_sha256=quantile_hash)
+    rows, daily = summarize(curves, dates)
+    args.output.mkdir(parents=True, exist_ok=True)
+    rows.to_csv(args.output / 'swiss_comparison.csv', index=False)
+    daily.to_csv(args.output / 'swiss_quantiles.csv', index=False)
+    (args.output / 'provenance.json').write_text(json.dumps(provenance, indent=2) + '\n')
+    write_figure(curves, dates, args.output / 'swiss_matched_two_panels.pdf')
+    write_table(rows, args.output / 'swiss_table.tex')
+    print(rows.to_string(index=False))
+    print(provenance['reference_status'])
+
+
+if __name__ == '__main__':
+    main()

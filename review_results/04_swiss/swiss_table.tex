@@ -1,0 +1,17 @@
+\begin{table}[ht!]
+\centering\small
+\begin{tabular}{llrrr}
+\toprule
+Target & Estimator & All days & Preceding days & Final 14 days \\
+\midrule
+$R_{e,t}$ & BayesFlow CNN--LSTM & 0.322 & 0.315 & 0.361 \\
+$R_{e,t}$ & BayesFlow Transformer & 0.422 & 0.411 & 0.492 \\
+$R_{e,t}$ & CFM & 0.283 & 0.275 & 0.332 \\
+$I_t$ & BayesFlow CNN--LSTM & 724.246 & 626.667 & 1,511.847 \\
+$I_t$ & BayesFlow Transformer & 1,285.344 & 1,115.231 & 2,658.398 \\
+$I_t$ & CFM & 724.053 & 624.522 & 1,527.410 \\
+\bottomrule
+\end{tabular}
+\caption{Fixed-parameter Swiss posterior summaries. Columns give mean central 90\% interval widths. The final 14 days run from 24 November to 7 December. MCMC widths and agreement metrics are unavailable. Reproduction numbers cover 31 August--7 December (99 days), and infections cover 3 August--7 December (127 days).}
+\label{tab:swiss-comparison}
+\end{table}
