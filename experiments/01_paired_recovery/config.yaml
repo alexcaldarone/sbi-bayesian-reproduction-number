@@ -1,0 +1,97 @@
+experiment: 01_paired_recovery
+title: Paired T=100 posterior recovery
+paper_results: [tab:paired-t100, fig:bayesflow-simulated-recovery]
+
+seeds:
+  bayesflow_simulation: 0
+  cfm_simulation: 0
+  evaluation: 50000
+  posterior: 60000
+  mcmc: 20261129
+  cnn_training: 0
+  transformer_training: 0
+  cfm_training: 0
+
+simulator:
+  observation_length: 100
+  k_m: 28
+  k_w: 12
+  lam0: 300.0
+  latent: ou
+  phi: 0.95
+  sigma: 0.08
+  mean_kind: smooth
+  observation: poisson
+
+training:
+  n_simulations: 100000
+  cfm_minimum_length: 60
+  cfm_maximum_length: 180
+
+bayesflow:
+  density_estimator: maf
+  summary_dim: 128
+  cnn_branch_channels: 32
+  lstm_hidden: 128
+  lstm_layers: 2
+  bidirectional: true
+  transformer_d_model: 128
+  transformer_n_heads: 4
+  transformer_n_encoder_layers: 1
+  transformer_n_cross_layers: 1
+  transformer_dim_feedforward: 256
+  transformer_dropout: 0.1
+  transformer_use_delay_bias: true
+  transformer_num_summary_tokens: 1
+  transformer_use_latent_self_attention: false
+  hidden_features: 128
+  num_transforms: 8
+  batch_size: 256
+  learning_rate: 0.0001
+  validation_fraction: 0.10
+  max_num_epochs: 2147483647
+  stop_after_epochs: 30
+  clip_max_norm: 5.0
+  device: cuda
+
+cfm:
+  d_model: 128
+  n_heads: 4
+  n_encoder_layers: 2
+  n_vector_layers: 3
+  dim_feedforward: 256
+  dropout: 0.1
+  epochs: 100
+  batch_size: 128
+  physical_batch_size: 128
+  learning_rate: 0.0001
+  device: cuda
+
+evaluation:
+  pool_size: 200
+  n_cases: 25
+  posterior_draws: 2000
+  interval_level: 0.90
+  cfm_ode_steps: 100
+  cfm_sample_batch: 128
+  plotted_cases: 4
+
+smoke:
+  observation_length: 12
+  n_simulations: 16
+  cfm_minimum_length: 8
+  cfm_maximum_length: 14
+  n_cases: 2
+  posterior_draws: 4
+  cfm_ode_steps: 2
+
+examples: {indices: [10, 60, 110, 160], seed: 20260725, posterior_draws: 1000, chains: 4, burn_in: 2500, retained_per_chain: 17500, cores: 4, boost_i: 1}
+outputs: [simulated_recovery_all_methods.pdf, paired_t100_metrics.csv]
+
+mcmc: {chains: 4, cores: 4, burn_in: 2000, retained_per_chain: 18000, boost_i: 1}
+
+# SHA-256 over archived I, D matrices in case order (little-endian float32).
+input_sha256:
+  baseline: 1e309d0b92bdcf376e5a71397222afe04d874ef43a908e6e68202802a7e451a1
+  # Figure 3 uses the four detection arrays in examples.npz.
+  examples: 7cc93f6a8ad7db7076ad43fb477ac4c9a12b0776f8a82136ee4cbb319f5a4d2e

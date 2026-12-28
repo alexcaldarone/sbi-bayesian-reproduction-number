@@ -1,0 +1,7 @@
+experiment: 06_runtime
+title: Repeated inference on the horizon checkpoints from Experiment 07
+paper_results: [tab:horizon-runtime]
+seed: 20260730
+evaluation: {n_cases: 25, posterior_draws: 1000, repeats: 10, cfm_ode_steps: 100, device: cuda}
+smoke: {n_cases: 1, posterior_draws: 4, repeats: 1, cfm_ode_steps: 2, device: cpu}
+outputs: [computational_cost.csv, inference_timings.csv]

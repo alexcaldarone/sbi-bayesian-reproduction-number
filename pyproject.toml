@@ -1,0 +1,60 @@
+[project]
+name = "sbi-bayesian-reproduction-number"
+version = "0.2.0"
+description = "Paper-faithful simulation-based inference for epidemic reproduction numbers"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "matplotlib>=3.9",
+    "numpy>=2.0",
+    "nvidia-cudnn-cu12>=9.23.0.39; sys_platform == 'linux'",
+    "nvidia-cusparse-cu12>=12.5.10.65; sys_platform == 'linux'",
+    "nvidia-cusparselt-cu12>=0.8.1; sys_platform == 'linux'",
+    "pandas>=2.2",
+    "pyyaml>=6.0",
+    "sbi>=0.22",
+    "scipy>=1.13",
+    "statsmodels>=0.14",
+    "torch>=2.11.0",
+]
+
+[project.urls]
+Repository = "https://github.com/alexcaldarone/sbi-bayesian-reproduction-number"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+exclude = ["R", "R.*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra -q"
+
+[dependency-groups]
+dev = [
+    "ipykernel>=6.29",
+    "jupyter>=1.1",
+    "pyright>=1.1.410",
+    "pytest>=8.0",
+]
+
+[tool.pyright]
+include = ["src"]
+venvPath = "."
+venv = ".venv"
+reportAttributeAccessIssue = "none"
+reportArgumentType = "none"
+reportCallIssue = "none"
+reportIndexIssue = "none"
+reportOperatorIssue = "none"
+reportReturnType = "none"
+reportAssignmentType = "none"
+reportOptionalMemberAccess = "warning"
+reportOptionalSubscript = "warning"
+reportGeneralTypeIssues = "warning"
+reportPossiblyUnboundVariable = "warning"

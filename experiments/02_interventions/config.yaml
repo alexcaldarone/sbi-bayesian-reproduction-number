@@ -1,0 +1,43 @@
+experiment: 02_interventions
+title: Eight scripted intervention settings
+paper_results: [tab:intervention-results, fig:intervention]
+seeds: {simulation: 20260715, posterior: 20260715, mcmc: 20260715}
+simulator:
+  observation_length: 100
+  k_m: 28
+  k_w: 12
+  lam0: 300.0
+  latent: ou
+  phi: 0.95
+  sigma: 0.08
+  mean_kind: smooth
+  observation: poisson
+evaluation:
+  n_cases: 25
+  posterior_draws: 1000
+  interval_level: 0.90
+  change_day: 50
+  scenarios:
+    O1: {mode: sustained, R_pre: 1.3, R_post: 0.7, ramp: 6}
+    O2: {mode: transient, R_pre: 1.3, R_post: 0.7, ramp: 6, hold: 14, decay: 14}
+    O3: {mode: sustained, R_pre: 1.3, R_post: 0.7, ramp: 3}
+    O4: {mode: sustained, R_pre: 1.3, R_post: 0.7, ramp: 1}
+    O5: {mode: sustained, R_pre: 1.6, R_post: 0.5, ramp: 1}
+    O6: {mode: sustained, R_pre: 2.0, R_post: 0.4, ramp: 1}
+    O7: {mode: sustained, R_pre: 2.5, R_post: 0.35, ramp: 1}
+    O8: {mode: transient, R_pre: 2.0, R_post: 0.5, ramp: 1, hold: 10, decay: 3}
+smoke: {n_cases: 1, posterior_draws: 4, cfm_ode_steps: 2}
+outputs: [intervention_O3_method_comparison.pdf, intervention_results.csv]
+
+mcmc: {chains: 4, cores: 4, burn_in: 2000, retained_per_chain: 18000, boost_i: 1}
+
+# SHA-256 over archived I, D matrices in case order (little-endian float32).
+input_sha256:
+  O1: a426bd2f2ad637243f5041eff1739ee307c4c70270b611fdd6ce3eb03e94c642
+  O2: cc482faa76d2046017e6ef0c176679c0fb92a08662961d1476802c0d97ec8bcd
+  O3: 0f83c44164e0432d1b9bf935875cb3ecab3357aaa5d0b360a5dd0b349fde3c89
+  O4: 59e1a788f7c7559d7d10d7348ddbf5475f2c2601a9fd88912660492432f63bb1
+  O5: 43f107e77853a92aa66ff14aa1fc06c692aa7a871000892bf647f780429af8bf
+  O6: e794fc6a42d4f0853c13d552da605cac8bfd50d3fb4968b9f8ebce8ba8758b72
+  O7: 384a073ef08e666fd7e0a1d3e3fe15f0770302ed1bde323ffe04a99e29b7ca8f
+  O8: aee1470bbccdf5f1601488ac7fdec60abb474e61f1342b5e590f9584fcf4cf9b

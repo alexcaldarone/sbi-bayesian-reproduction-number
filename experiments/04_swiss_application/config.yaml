@@ -1,0 +1,23 @@
+experiment: 04_swiss_application
+title: Fixed-period Swiss posterior comparison
+paper_results: [tab:swiss-comparison, fig:swiss-comparison]
+seeds: {posterior: 61000, mcmc: 20261129}
+simulator:
+  observation_length: 100
+  k_m: 28
+  k_w: 12
+  lam0: 300.0
+  latent: ou
+  phi: 0.95
+  sigma: 0.08
+  mean_kind: smooth
+  observation: poisson
+evaluation: {posterior_draws: 2000, interval_level: 0.90, start_date: 2020-08-31, cfm_ode_steps: 100}
+smoke: {posterior_draws: 4, cfm_ode_steps: 2}
+outputs: [swiss_fixed_matched.pdf, swiss_comparison.csv, agreement.csv]
+
+mcmc: {chains: 4, cores: 4, burn_in: 2000, retained_per_chain: 100000, boost_i: 5}
+
+# SHA-256 over rounded matched detections (little-endian float32).
+input_sha256:
+  swiss: 98d62229f241fc0d90b4a3187f2ccee49c92ecff88a166e1a439de30e76e2aab

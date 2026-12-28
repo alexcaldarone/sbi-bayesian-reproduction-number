@@ -1,0 +1,78 @@
+experiment: 07_horizon_scaling
+title: Fixed-horizon scaling and long Swiss comparison
+paper_results: [fig:thesis-swiss-direct-vs-rolling, tab:horizon-accuracy, tab:horizon-runtime, tab:swiss-long-agreement, fig:thesis-recovery-vs-horizon]
+
+seeds: {simulation: 20260729, evaluation: 20260730}
+
+simulator:
+  observation_length: 100
+  k_m: 28
+  k_w: 12
+  lam0: 300.0
+  latent: ou
+  phi: 0.95
+  sigma: 0.08
+  mean_kind: flat
+  observation: poisson
+
+training:
+  n_simulations: 100000
+  n_validation: 2000
+  seeds: [0, 1, 2]
+
+bayesflow:
+  architecture: cnn_lstm
+  density_estimator: maf
+  summary_dim: 128
+  cnn_branch_channels: 32
+  lstm_hidden: 128
+  lstm_layers: 2
+  bidirectional: true
+  hidden_features: 128
+  num_transforms: 8
+  batch_size: 128
+  learning_rate: 0.0001
+  validation_fraction: 0.10
+  max_num_epochs: 100
+  stop_after_epochs: 30
+  clip_max_norm: 5.0
+  device: cuda
+
+cfm:
+  d_model: 128
+  n_heads: 4
+  n_encoder_layers: 2
+  n_vector_layers: 3
+  dim_feedforward: 256
+  dropout: 0.1
+  epochs: 100
+  batch_size: 128
+  learning_rate: 0.0001
+  device: cuda
+
+evaluation:
+  n_cases: 200
+  posterior_draws: 1000
+  interval_level: 0.90
+  cfm_ode_steps: 100
+  horizons: [100, 200, 308, 400, 500]
+
+smoke:
+  horizons: [8, 12]
+  training_seeds: [7]
+  n_simulations: 8
+  n_validation: 2
+  n_cases: 1
+  posterior_draws: 4
+  cfm_ode_steps: 2
+
+outputs: [horizon_accuracy_revised.pdf, horizon_metrics.csv, training_times.csv]
+
+
+# Reconstructed held-out D, checked against surviving example cases for each T.
+test_sha256:
+  100: 8b71fd55feded2e691f5c7a5df552b45550da5a2c6d3071802450d5098c7feef
+  200: 81959a37081f8defca5261e858b62d10b646c7bda3136285e414c142619da238
+  308: 64b4606c42e18333109d3575e4ab881466830f0da84215fc0c36de7b3cf8cb74
+  400: ae010d374519a43936f65c9717173bc3596b8018d7bb1e1119d408e6d9cdb291
+  500: c563884b6f6fe5a5ab03b185794bf8e4ea6bb71c6c7ae60420ba99375ea9ce3a

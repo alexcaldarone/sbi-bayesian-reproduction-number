@@ -1,0 +1,370 @@
+[
+  {
+    "study": "fixed Swiss",
+    "method": "bayesflow",
+    "filename": "posterior.pkl",
+    "sha256": "e66ce7ca14936ae9b062f98a314f2997e46bff855ac22aeb97aea1240629c183",
+    "T": 100,
+    "sampling_seed": 61000
+  },
+  {
+    "study": "fixed Swiss",
+    "method": "transformer",
+    "filename": "posterior.pkl",
+    "sha256": "7254cd598be933c135629d6fde105f04bc3e70c737f079d2c6059d3e3742a147",
+    "T": 100,
+    "sampling_seed": 261000
+  },
+  {
+    "study": "fixed Swiss",
+    "method": "cfm",
+    "filename": "flow_matching_li.pt",
+    "sha256": "d81bbae2490a9271c7d7ebd3ec3ef0a26725fb7f90e1c24de737a7be0de55d0c",
+    "T": 100,
+    "sampling_seed": 161000
+  },
+  {
+    "study": "joint",
+    "method": "bayesflow",
+    "filename": "posterior.pkl",
+    "sha256": "12e06bfe34a8c153056924ccf4b10a863aeb82dc6607c0ab733f201c90f7d201",
+    "T": 100
+  },
+  {
+    "study": "joint",
+    "method": "cfm",
+    "filename": "flow_matching_li.pt",
+    "sha256": "322ce23c13b88f46b914be4cdebd968c83c9efaa21e07c91d6949b7e044a60bd",
+    "T": 100
+  },
+  {
+    "study": "horizon",
+    "method": "bayesflow",
+    "filename": "horizon_scaling/models/T0100/bayesflow/seed0/checkpoints/posterior.pkl",
+    "sha256": "dea7abd1740a2fd4a253cc61649ed4ce3a68c3286d9f6f887bbb95fd50d0f930",
+    "T": 100,
+    "training_seed": 0,
+    "sampling_seed": 20260730,
+    "evaluation_gpu": "NVIDIA GeForce RTX 2080 Ti",
+    "sample_batch": 128
+  },
+  {
+    "study": "horizon",
+    "method": "bayesflow",
+    "filename": "horizon_scaling/models/T0100/bayesflow/seed1/checkpoints/posterior.pkl",
+    "sha256": "a0270153dad147fb824a1f002138e4733654ba732b2bd84925f65b4a2565635b",
+    "T": 100,
+    "training_seed": 1,
+    "sampling_seed": 20260730,
+    "evaluation_gpu": "NVIDIA GeForce RTX 2080 Ti",
+    "sample_batch": 128
+  },
+  {
+    "study": "horizon",
+    "method": "bayesflow",
+    "filename": "horizon_scaling/models/T0100/bayesflow/seed2/checkpoints/posterior.pkl",
+    "sha256": "465eb589766c74fbacfcdcbea631171766e642f4d0dd1505e03a77d6e8eca3ec",
+    "T": 100,
+    "training_seed": 2,
+    "sampling_seed": 20260730,
+    "evaluation_gpu": "NVIDIA GeForce RTX 2080 Ti",
+    "sample_batch": 128
+  },
+  {
+    "study": "horizon",
+    "method": "cfm",
+    "filename": "horizon_scaling/models/T0100/cfm/seed0/checkpoints/flow_matching_li.pt",
+    "sha256": "e95981815ee32923350a1943fc8a1e6abba40d393d98f94f791565f9f0994860",
+    "T": 100,
+    "training_seed": 0,
+    "sampling_seed": 20260730,
+    "evaluation_gpu": "NVIDIA GeForce RTX 2080 Ti",
+    "sample_batch": 128
+  },
+  {
+    "study": "horizon",
+    "method": "cfm",
+    "filename": "horizon_scaling/models/T0100/cfm/seed1/checkpoints/flow_matching_li.pt",
+    "sha256": "0916b1126217d324f2a6d1357cac9ca2309fea8b8ec007b7c0f13d702810ef56",
+    "T": 100,
+    "training_seed": 1,
+    "sampling_seed": 20260730,
+    "evaluation_gpu": "NVIDIA GeForce RTX 2080 Ti",
+    "sample_batch": 128
+  },
+  {
+    "study": "horizon",
+    "method": "cfm",
+    "filename": "horizon_scaling/models/T0100/cfm/seed2/checkpoints/flow_matching_li.pt",
+    "sha256": "da0241dde5f7d34a6c3773261254ce165bd85c5782c46237b8a55d6422b73cbf",
+    "T": 100,
+    "training_seed": 2,
+    "sampling_seed": 20260730,
+    "evaluation_gpu": "NVIDIA GeForce RTX 2080 Ti",
+    "sample_batch": 128
+  },
+  {
+    "study": "horizon",
+    "method": "bayesflow",
+    "filename": "horizon_scaling/models/T0200/bayesflow/seed0/checkpoints/posterior.pkl",
+    "sha256": "36bf97c16ba0f859846284ff6f416c331b8f09c838b88e162b277ad726cbdc1e",
+    "T": 200,
+    "training_seed": 0,
+    "sampling_seed": 20260730,
+    "evaluation_gpu": "NVIDIA GeForce RTX 2080 Ti",
+    "sample_batch": 64
+  },
+  {
+    "study": "horizon",
+    "method": "bayesflow",
+    "filename": "horizon_scaling/models/T0200/bayesflow/seed1/checkpoints/posterior.pkl",
+    "sha256": "702ecfbb8dbb8b03398fcb5e57196e5d533d4aa02e5ab13891b68ff3dae2f37f",
+    "T": 200,
+    "training_seed": 1,
+    "sampling_seed": 20260730,
+    "evaluation_gpu": "NVIDIA GeForce RTX 2080 Ti",
+    "sample_batch": 64
+  },
+  {
+    "study": "horizon",
+    "method": "bayesflow",
+    "filename": "horizon_scaling/models/T0200/bayesflow/seed2/checkpoints/posterior.pkl",
+    "sha256": "a4c98b265e7b77eb30511c5f21c1b78550fda857ec3a6dcd772e37064a529095",
+    "T": 200,
+    "training_seed": 2,
+    "sampling_seed": 20260730,
+    "evaluation_gpu": "NVIDIA GeForce RTX 2080 Ti",
+    "sample_batch": 64
+  },
+  {
+    "study": "horizon",
+    "method": "cfm",
+    "filename": "horizon_scaling/models/T0200/cfm/seed0/checkpoints/flow_matching_li.pt",
+    "sha256": "65dfe7a887e2f0aa5988771c39fc801e87df862eb0c7ffa35ef8c99e24c3c296",
+    "T": 200,
+    "training_seed": 0,
+    "sampling_seed": 20260730,
+    "evaluation_gpu": "NVIDIA GeForce RTX 2080 Ti",
+    "sample_batch": 64
+  },
+  {
+    "study": "horizon",
+    "method": "cfm",
+    "filename": "horizon_scaling/models/T0200/cfm/seed1/checkpoints/flow_matching_li.pt",
+    "sha256": "ca1a213c6fce29031261bdf90a90975935bb939c320f3a119382b8e104f0b062",
+    "T": 200,
+    "training_seed": 1,
+    "sampling_seed": 20260730,
+    "evaluation_gpu": "NVIDIA GeForce RTX 2080 Ti",
+    "sample_batch": 64
+  },
+  {
+    "study": "horizon",
+    "method": "cfm",
+    "filename": "horizon_scaling/models/T0200/cfm/seed2/checkpoints/flow_matching_li.pt",
+    "sha256": "31564b38529444d226cf2f06d3a0de22dafb441d8dc06a65ac7490e035c9e742",
+    "T": 200,
+    "training_seed": 2,
+    "sampling_seed": 20260730,
+    "evaluation_gpu": "NVIDIA GeForce RTX 2080 Ti",
+    "sample_batch": 64
+  },
+  {
+    "study": "horizon",
+    "method": "bayesflow",
+    "filename": "horizon_scaling/models/T0308/bayesflow/seed0/checkpoints/posterior.pkl",
+    "sha256": "0cbbc99829ce454e1ceb79c5ed53bd0f294c3c5f0f52683ca68f1e5dc7d70049",
+    "T": 308,
+    "training_seed": 0,
+    "sampling_seed": 20260730,
+    "evaluation_gpu": "NVIDIA GeForce RTX 2080 Ti",
+    "sample_batch": 32
+  },
+  {
+    "study": "horizon",
+    "method": "bayesflow",
+    "filename": "horizon_scaling/models/T0308/bayesflow/seed1/checkpoints/posterior.pkl",
+    "sha256": "29c7fbf15e4f10c5e9924c8a546baa3fb0888be50b2c92acf9c1b6bfa977948d",
+    "T": 308,
+    "training_seed": 1,
+    "sampling_seed": 20260730,
+    "evaluation_gpu": "NVIDIA GeForce RTX 2080 Ti",
+    "sample_batch": 32
+  },
+  {
+    "study": "horizon",
+    "method": "bayesflow",
+    "filename": "horizon_scaling/models/T0308/bayesflow/seed2/checkpoints/posterior.pkl",
+    "sha256": "88f7f0f82b3fe67b09086492629a4aeae2b436d38f1f5c62c44cba59e1fa40b6",
+    "T": 308,
+    "training_seed": 2,
+    "sampling_seed": 20260730,
+    "evaluation_gpu": "NVIDIA GeForce RTX 2080 Ti",
+    "sample_batch": 32
+  },
+  {
+    "study": "horizon",
+    "method": "cfm",
+    "filename": "horizon_scaling/models/T0308/cfm/seed0/checkpoints/flow_matching_li.pt",
+    "sha256": "aa1b0b5a9932b08a0abd1d0cdf138f9221b7cf5c5aea821c723674fbb58c96c2",
+    "T": 308,
+    "training_seed": 0,
+    "sampling_seed": 20260730,
+    "evaluation_gpu": "NVIDIA GeForce RTX 2080 Ti",
+    "sample_batch": 32
+  },
+  {
+    "study": "horizon",
+    "method": "cfm",
+    "filename": "horizon_scaling/models/T0308/cfm/seed1/checkpoints/flow_matching_li.pt",
+    "sha256": "f6e5e1a090e07b40758ae2f01ef0275f39d7411aa16948292119bb9be1604ba9",
+    "T": 308,
+    "training_seed": 1,
+    "sampling_seed": 20260730,
+    "evaluation_gpu": "NVIDIA GeForce RTX 2080 Ti",
+    "sample_batch": 32
+  },
+  {
+    "study": "horizon",
+    "method": "cfm",
+    "filename": "horizon_scaling/models/T0308/cfm/seed2/checkpoints/flow_matching_li.pt",
+    "sha256": "19a2e759d09914a27cfcf8d33123a655723c2cfc2fd34d47e1e155da2dff3e05",
+    "T": 308,
+    "training_seed": 2,
+    "sampling_seed": 20260730,
+    "evaluation_gpu": "NVIDIA GeForce RTX 2080 Ti",
+    "sample_batch": 32
+  },
+  {
+    "study": "horizon",
+    "method": "bayesflow",
+    "filename": "horizon_scaling/models/T0400/bayesflow/seed0/checkpoints/posterior.pkl",
+    "sha256": "6ed196e77459faa72f33e740b0b6a8fb643d01a509b1aab792c525c0c50d9f3e",
+    "T": 400,
+    "training_seed": 0,
+    "sampling_seed": 20260730,
+    "evaluation_gpu": "NVIDIA GeForce RTX 2080 Ti",
+    "sample_batch": 16
+  },
+  {
+    "study": "horizon",
+    "method": "bayesflow",
+    "filename": "horizon_scaling/models/T0400/bayesflow/seed1/checkpoints/posterior.pkl",
+    "sha256": "c794cc4a1bbb7041de5a666b7e5a1a83e27f1e6bd8ed6e4de41bcf8773eaf088",
+    "T": 400,
+    "training_seed": 1,
+    "sampling_seed": 20260730,
+    "evaluation_gpu": "NVIDIA GeForce RTX 2080 Ti",
+    "sample_batch": 16
+  },
+  {
+    "study": "horizon",
+    "method": "bayesflow",
+    "filename": "horizon_scaling/models/T0400/bayesflow/seed2/checkpoints/posterior.pkl",
+    "sha256": "60bdf3351b5b1da48c3849563ba3cbc8cf17debf7a502e6bf58cc074e1b1cb37",
+    "T": 400,
+    "training_seed": 2,
+    "sampling_seed": 20260730,
+    "evaluation_gpu": "NVIDIA GeForce RTX 2080 Ti",
+    "sample_batch": 16
+  },
+  {
+    "study": "horizon",
+    "method": "cfm",
+    "filename": "horizon_scaling/models/T0400/cfm/seed0/checkpoints/flow_matching_li.pt",
+    "sha256": "f78db82f174c99771fe91537ed0ea44c0b4be6c560b4158a00cb70608fc5b365",
+    "T": 400,
+    "training_seed": 0,
+    "sampling_seed": 20260730,
+    "evaluation_gpu": "NVIDIA GeForce RTX 2080 Ti",
+    "sample_batch": 16
+  },
+  {
+    "study": "horizon",
+    "method": "cfm",
+    "filename": "horizon_scaling/models/T0400/cfm/seed1/checkpoints/flow_matching_li.pt",
+    "sha256": "d8e15eae791e6b679fbcd557227919aa73004834531197fae312a8d2d95fdf34",
+    "T": 400,
+    "training_seed": 1,
+    "sampling_seed": 20260730,
+    "evaluation_gpu": "NVIDIA GeForce RTX 2080 Ti",
+    "sample_batch": 16
+  },
+  {
+    "study": "horizon",
+    "method": "cfm",
+    "filename": "horizon_scaling/models/T0400/cfm/seed2/checkpoints/flow_matching_li.pt",
+    "sha256": "30ccaf821d3f90030aa8b5e42f4c47e03b25be8ee5cd845b46f3ce962e15b2ec",
+    "T": 400,
+    "training_seed": 2,
+    "sampling_seed": 20260730,
+    "evaluation_gpu": "NVIDIA GeForce RTX 2080 Ti",
+    "sample_batch": 16
+  },
+  {
+    "study": "horizon",
+    "method": "bayesflow",
+    "filename": "horizon_scaling/models/T0500/bayesflow/seed0/checkpoints/posterior.pkl",
+    "sha256": "38a3daa796f7a4c9759dd3fa56d1f9b0d63542df2dc15f9fe529fdc3f4530ed6",
+    "T": 500,
+    "training_seed": 0,
+    "sampling_seed": 20260730,
+    "evaluation_gpu": "NVIDIA GeForce RTX 2080 Ti",
+    "sample_batch": 8
+  },
+  {
+    "study": "horizon",
+    "method": "bayesflow",
+    "filename": "horizon_scaling/models/T0500/bayesflow/seed1/checkpoints/posterior.pkl",
+    "sha256": "50c539841a17eec9d2ed3cbd76e663afa18cea65e4f6c9a3e45cb5cb35d3158f",
+    "T": 500,
+    "training_seed": 1,
+    "sampling_seed": 20260730,
+    "evaluation_gpu": "NVIDIA GeForce RTX 2080 Ti",
+    "sample_batch": 8
+  },
+  {
+    "study": "horizon",
+    "method": "bayesflow",
+    "filename": "horizon_scaling/models/T0500/bayesflow/seed2/checkpoints/posterior.pkl",
+    "sha256": "630619d0d6083afd3c371f7d19dba8a77e91283afa80c12ad172b0b328e6212e",
+    "T": 500,
+    "training_seed": 2,
+    "sampling_seed": 20260730,
+    "evaluation_gpu": "NVIDIA GeForce RTX 2080 Ti",
+    "sample_batch": 8
+  },
+  {
+    "study": "horizon",
+    "method": "cfm",
+    "filename": "horizon_scaling/models/T0500/cfm/seed0/checkpoints/flow_matching_li.pt",
+    "sha256": "1c82c0477f5f2a8706e3a5111cb83ae6c1b48b1b5835b6d691faea599d8a01eb",
+    "T": 500,
+    "training_seed": 0,
+    "sampling_seed": 20260730,
+    "evaluation_gpu": "NVIDIA GeForce RTX 2080 Ti",
+    "sample_batch": 8
+  },
+  {
+    "study": "horizon",
+    "method": "cfm",
+    "filename": "horizon_scaling/models/T0500/cfm/seed1/checkpoints/flow_matching_li.pt",
+    "sha256": "af10680fdf8dd16fd8c67807cc705722dafb2515c256d79b554bfd3ac602e218",
+    "T": 500,
+    "training_seed": 1,
+    "sampling_seed": 20260730,
+    "evaluation_gpu": "NVIDIA TITAN RTX",
+    "sample_batch": 8
+  },
+  {
+    "study": "horizon",
+    "method": "cfm",
+    "filename": "horizon_scaling/models/T0500/cfm/seed2/checkpoints/flow_matching_li.pt",
+    "sha256": "a6a18b78c9cbaee72e77ef365d70f34baa9ccf25bd08ea8b0f51a493319b7764",
+    "T": 500,
+    "training_seed": 2,
+    "sampling_seed": 20260730,
+    "evaluation_gpu": "NVIDIA GeForce RTX 2080 Ti",
+    "sample_batch": 8
+  }
+]

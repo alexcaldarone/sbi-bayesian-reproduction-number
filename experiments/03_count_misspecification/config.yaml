@@ -1,0 +1,28 @@
+experiment: 03_count_misspecification
+title: Poisson to negative-binomial misspecification
+paper_results: [tab:misspecification-results, fig:misspecification-examples]
+seeds: {simulation: 1207, posterior: 1207, mcmc: 1207}
+simulator:
+  observation_length: 100
+  k_m: 28
+  k_w: 12
+  lam0: 300.0
+  latent: ou
+  phi: 0.95
+  sigma: 0.08
+  mean_kind: smooth
+  observation: poisson
+evaluation: {n_cases: 25, posterior_draws: 1000, interval_level: 0.90, gamma_grid: [1000, 300, 100, 30, 10]}
+smoke: {n_cases: 1, posterior_draws: 4, cfm_ode_steps: 2}
+outputs: [negative_binomial.pdf, misspecification_results.csv]
+
+mcmc: {chains: 4, cores: 4, burn_in: 2000, retained_per_chain: 18000, boost_i: 1}
+
+# SHA-256 over archived I, D matrices in case order (little-endian float32).
+input_sha256:
+  gamma_10: a2107d0b1e53be41270b705d506d937bb9649d76ad02f0607e352140396ccab0
+  gamma_100: cfc0a844ef6e9697b14c63ffe2adcb84bb27bae7f0a072567ba1aab8c7f7eff9
+  gamma_1000: 4caa06f754234a476c3107b9b0c5e6e43f78e976934ced5269e70fd9e298b8c9
+  gamma_30: da9bd4b7e803b9819dde23f62e67a3eaa81b69933d77a97ee86bd881366e2965
+  gamma_300: 2aa74b193ae4cc88e6b9ef59e4e31ee315b577e4879a9c08a896baf2f73bf347
+  poisson: 3a57e464d60bc78afd0c85d82846850d159f2b3acf0b4ac5bca05e31a66ee680
